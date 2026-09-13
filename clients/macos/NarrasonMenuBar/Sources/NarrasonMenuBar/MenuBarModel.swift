@@ -1,0 +1,701 @@
+import AppKit
+import Foundation
+import NarrasonTerminalCore
+
+enum ServiceState: Equatable {
+    case checking
+    case restarting
+    case online(configured: Bool)
+    case offline
+    case restartFailed
+
+    var menuBarOpacity: Double {
+        switch self {
+        case .checking: 0.55
+        case .restarting: 0.72
+        case .online(true): 1
+        case .online(false): 0.82
+        case .offline: 0.55
+        case .restartFailed: 0.55
+        }
+    }
+}
+
+struct ClipboardEntry: Identifiable, Equatable {
+    let id: UUID
+    let text: String
+    let capturedAt: Date
+}
+
+struct ClipboardHistory {
+    let maximumEntries: Int
+    private(set) var entries: [ClipboardEntry] = []
+    private(set) var selectedEntryId: ClipboardEntry.ID?
+
+    var selectedEntry: ClipboardEntry? {
+        guard let selectedEntryId else { return entries.first }
+        return entries.first(where: { $0.id == selectedEntryId }) ?? entries.first
+    }
+
+    mutating func record(_ text: String, capturedAt: Date = Date()) {
+        let existing = entries.first(where: { $0.text == text })
+        entries.removeAll(where: { $0.text == text })
+        let entry = ClipboardEntry(id: existing?.id ?? UUID(), text: text, capturedAt: capturedAt)
+        entries.insert(entry, at: 0)
+        if entries.count > maximumEntries {
+            entries.removeLast(entries.count - maximumEntries)
+        }
+        selectedEntryId = entry.id
+    }
+
+    mutating func select(_ entry: ClipboardEntry) {
+        guard entries.contains(where: { $0.id == entry.id }) else { return }
+        selectedEntryId = entry.id
+    }
+}
+
+@MainActor
+final class MenuBarModel: ObservableObject {
+    @Published private(set) var serviceState: ServiceState = .checking
+    @Published private(set) var health: HealthSnapshot?
+    @Published private(set) var configuration: ConfigurationSnapshot?
+    @Published private(set) var isGenerating = false
+    @Published var selectedPersonaId = ""
+    @Published var selectedCompressionRatio = NarrasonTerminalContract.defaultCompression
+    @Published var selectedSpeed = NarrasonTerminalContract.defaultSpeed
+    @Published private(set) var startNarrationShortcut = NarrasonShortcut.defaultStartNarration
+    @Published private(set) var togglePlaybackShortcut = NarrasonShortcut.defaultTogglePlayback
+    @Published private(set) var shortcutMessage: String?
+    @Published private(set) var activeShortcutAction: ShortcutAction?
+    @Published private(set) var clipboardHistory = ClipboardHistory(maximumEntries: 5)
+    @Published private(set) var historyEntries = (try? TerminalHistoryStore().entries()) ?? []
+    @Published var historyError: String?
+    @Published private(set) var historyStatistics: TerminalTextStatistics?
+    func replayHistory(_ entry: TerminalHistoryEntry) {
+        guard clientEnabled, !isGenerating else { return }
+        do {
+            try player.load(data: TerminalHistoryStore().wavData(for: entry))
+            subtitleText = entry.script
+            historyStatistics = entry.statistics
+            pendingInputChars = entry.inputChars
+            message = "正在播放本地历史"
+        } catch { historyError = "历史播放失败：" + error.localizedDescription }
+    }
+    @Published var message: String?
+    @Published private(set) var subtitleText = "复制文字后，点击中央图标开始讲述。"
+    @Published private(set) var requestProgress: PipelineProgressSnapshot?
+
+    let player = AudioPlayerController()
+    @Published private(set) var clientInstalled = UserDefaults.standard.object(forKey: "Narrason.clientInstalled") as? Bool ?? true
+    @Published private(set) var clientEnabled = UserDefaults.standard.object(forKey: "Narrason.clientEnabled") as? Bool ?? true
+    @Published private(set) var serverRunning = false
+    @Published private(set) var serverInstalled = false
+    @Published private(set) var serverLegacy = false
+    @Published var settingsMessage: String?
+    @Published var serverBusy = false
+    @Published var serverAddress = UserDefaults.standard.string(forKey: "Narrason.serverAddress") ?? "http://127.0.0.1:17831"
+    private(set) var serviceURL = URL(string: UserDefaults.standard.string(forKey: "Narrason.serverAddress") ?? "http://127.0.0.1:17831") ?? URL(string: "http://127.0.0.1:17831")!
+
+    private var client: NarrasonClient
+    private let pasteboard: NSPasteboard
+    private let launchAgent: NarrasonLaunchAgent
+    private var monitoringTask: Task<Void, Never>?
+    private var clipboardMonitoringTask: Task<Void, Never>?
+    private var generationTask: Task<Void, Never>?
+    private var generationCancellation: TerminalCancellation?
+    private var pauseTimeoutTask: Task<Void, Never>?
+    private var restartTask: Task<Void, Never>?
+    private var shortcutMonitor: GlobalShortcutMonitor?
+    private var hasInitializedSelections = false
+    private var lastPasteboardChangeCount: Int
+    private var pendingInputChars: Int?
+
+    private static let maximumInputCharacters = 200_000
+
+    let compressionRatios = NarrasonTerminalContract.compressionOptions.map(\.value)
+    let speeds = NarrasonTerminalContract.speedOptions.map(\.value)
+
+    init(
+        client: NarrasonClient? = nil,
+        pasteboard: NSPasteboard = .general,
+        launchAgent: NarrasonLaunchAgent = NarrasonLaunchAgent()
+    ) {
+        self.client = client ?? NarrasonClient()
+        self.pasteboard = pasteboard
+        self.launchAgent = launchAgent
+        serverRunning = launchAgent.isRunning
+        serverInstalled = launchAgent.isInstalled
+        serverLegacy = launchAgent.isLegacyInstallation
+        lastPasteboardChangeCount = pasteboard.changeCount
+        self.client = client ?? NarrasonClient(baseURL: serviceURL)
+        startNarrationShortcut = Self.loadShortcut(forKey: "startNarration") ?? .defaultStartNarration
+        togglePlaybackShortcut = Self.loadShortcut(forKey: "togglePlayback") ?? .defaultTogglePlayback
+        if clientEnabled { captureCurrentClipboard() }
+        player.onPaused = { [weak self] in self?.schedulePauseTimeoutIfStreaming() }
+        player.onResumed = { [weak self] in self?.pauseTimeoutTask?.cancel(); self?.pauseTimeoutTask = nil }
+        startMonitoring()
+        if clientEnabled { startClipboardMonitoring(); installShortcuts() }
+    }
+
+    private func installShortcuts() {
+        shortcutMonitor = GlobalShortcutMonitor(
+            startNarrationShortcut: startNarrationShortcut,
+            togglePlaybackShortcut: togglePlaybackShortcut,
+            onStartNarration: { [weak self] in
+                Task { @MainActor [weak self] in self?.performPrimaryAction() }
+            },
+            onTogglePlayback: { [weak self] in
+                Task { @MainActor [weak self] in self?.togglePlayback() }
+            },
+            onShortcutCaptured: { [weak self] shortcut in
+                Task { @MainActor [weak self] in
+                    guard let self, let action = self.activeShortcutAction else { return }
+                    self.setShortcut(action, to: shortcut)
+                }
+            },
+            onRecordingCancelled: { [weak self] in
+                Task { @MainActor [weak self] in self?.finishShortcutRecording() }
+            },
+            onInvalidShortcut: { [weak self] in
+                Task { @MainActor [weak self] in self?.shortcutRecordingDidReceiveInvalidKey() }
+            }
+        )
+    }
+
+    deinit {
+        monitoringTask?.cancel()
+        clipboardMonitoringTask?.cancel()
+        generationTask?.cancel()
+        restartTask?.cancel()
+    }
+
+    func startMonitoring() {
+        guard monitoringTask == nil else { return }
+        monitoringTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                let seconds = self?.isGenerating == true ? 1.0 : 5.0
+                try? await Task.sleep(for: .seconds(seconds))
+            }
+        }
+    }
+
+    func startClipboardMonitoring() {
+        guard clipboardMonitoringTask == nil else { return }
+        clipboardMonitoringTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.captureClipboardIfChanged()
+            }
+        }
+    }
+
+    var selectedClipboardEntry: ClipboardEntry? {
+        clipboardHistory.selectedEntry
+    }
+
+    var isRestarting: Bool {
+        serviceState == .restarting
+    }
+
+    var clipboardEntries: [ClipboardEntry] {
+        clipboardHistory.entries
+    }
+
+    var selectedClipboardEntryId: ClipboardEntry.ID? {
+        clipboardHistory.selectedEntryId
+    }
+
+    var selectedClipboardPosition: Int? {
+        guard let selectedClipboardEntry,
+              let index = clipboardEntries.firstIndex(where: { $0.id == selectedClipboardEntry.id }) else { return nil }
+        return index + 1
+    }
+
+    func selectClipboardEntry(_ entry: ClipboardEntry) {
+        clipboardHistory.select(entry)
+    }
+
+    var liveProgressText: String? {
+        guard isGenerating, let progress = requestProgress else { return nil }
+        let elapsed = Self.duration(progress.elapsedMs)
+        switch progress.stage {
+        case "preparing":
+            return "正在整理输入 · 已用 \(elapsed)"
+        case "oralizing":
+            return "正在改写口播稿 \(progress.current)/\(progress.total) · 已用 \(elapsed)"
+        case "synthesizing":
+            return "正在生成语音 \(progress.current)/\(progress.total) · 已用 \(elapsed)"
+        case "downloading":
+            return "正在接收音频 \(progress.current)/\(progress.total) · 已用 \(elapsed)"
+        case "merging":
+            return "正在合并 \(progress.total) 段音频 · 已用 \(elapsed)"
+        default:
+            return "正在生成讲述 · 已用 \(elapsed)"
+        }
+    }
+
+    var lastTimingHeadline: String? {
+        guard let timings = health?.pipeline?.lastRun?.timings else { return nil }
+        return "上次总耗时 \(Self.duration(timings.totalMs)) · \(timings.segments) 段"
+    }
+
+    var fallbackStatusText: String? {
+        switch health?.pipeline?.lastRun?.fallbackReason {
+        case "token-plan-quota":
+            return "7天流量用尽，已自动启用流量接入点"
+        case "token-plan-unpurchased":
+            return "Token Plan 无模型权限，已自动启用流量接入点"
+        default:
+            return nil
+        }
+    }
+
+    var lastTimingBreakdown: String? {
+        guard let timings = health?.pipeline?.lastRun?.timings else { return nil }
+        return [
+            "排队 \(Self.duration(timings.queueWaitMs))",
+            "改写 \(Self.duration(timings.oralizeMs))",
+            "TTS \(Self.duration(timings.ttsMs))",
+            "音频接收 \(Self.duration(timings.downloadMs))",
+            "合并 \(Self.duration(timings.mergeMs))",
+        ].joined(separator: " · ")
+    }
+
+    var displayedTextStats: TextStatisticsSnapshot? {
+        if isGenerating, let active = requestProgress?.textStats {
+            return active
+        }
+        return historyStatistics ?? health?.pipeline?.lastRun?.textStats
+    }
+
+    var characterCountsText: String {
+        TerminalInformationFormatter.characterCounts(
+            statistics: displayedTextStats,
+            pendingInputChars: pendingInputChars
+        )
+    }
+
+    func refresh() async {
+        serverRunning = launchAgent.isRunning
+        serverInstalled = launchAgent.isInstalled
+        serverLegacy = launchAgent.isLegacyInstallation
+        guard !isRestarting, clientEnabled else { return }
+        let requestedURL = serviceURL
+        do {
+            async let health = client.health()
+            async let configuration = client.configuration()
+            let snapshot = try await (health, configuration)
+            guard clientEnabled, requestedURL == serviceURL, !Task.isCancelled else { return }
+            self.health = snapshot.0
+            self.configuration = snapshot.1
+            synchronizeSelections(with: snapshot.1)
+            serviceState = .online(configured: snapshot.0.configured)
+            if message == "无法连接 Narrason 服务。" {
+                message = nil
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard clientEnabled, requestedURL == serviceURL, !Task.isCancelled else { return }
+            health = nil
+            serviceState = .offline
+            if !isGenerating {
+                message = "无法连接 Narrason 服务。"
+            }
+        }
+    }
+
+    func narrateSelectedClipboard() {
+        guard clientEnabled, generationTask == nil else { return }
+        guard case .online(let configured) = serviceState, configured else {
+            message = serviceState == .offline ? "服务未运行，暂时不能讲述。" : "请先在网页中完成服务配置。"
+            return
+        }
+        captureClipboardIfChanged()
+        guard let clipboard = selectedClipboardEntry?.text else {
+            message = "最近复制中没有可讲述的文字。"
+            return
+        }
+        guard clipboard.count <= Self.maximumInputCharacters else {
+            message = "剪贴板文字超过 20 万字符，请缩短后再试。"
+            return
+        }
+
+        let voice = selectedPersonaId.isEmpty ? (configuration?.defaultPersonaID ?? "") : selectedPersonaId
+        guard !voice.isEmpty else {
+            message = "服务没有可用的讲述人格。"
+            return
+        }
+        let ratio = selectedCompressionRatio
+        let speed = selectedSpeed
+        if let configuration {
+            resetRequestSelections(with: configuration)
+        }
+        player.stop()
+        historyStatistics = nil
+        pendingInputChars = clipboard.count
+        subtitleText = "正在生成口播稿…"
+        requestProgress = nil
+        isGenerating = true
+        message = "正在生成讲述…"
+        restartMonitoring()
+        let cancellation = TerminalCancellation()
+        generationCancellation = cancellation
+        generationTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isGenerating = false
+                self.requestProgress = nil
+                self.generationTask = nil
+                self.restartMonitoring()
+            }
+            do {
+                let completion = try await self.client.synthesizeStreaming(
+                    text: clipboard,
+                    voice: voice,
+                    oralizationRatio: ratio,
+                    speed: speed,
+                    cancellation: cancellation,
+                    onAccepted: { sampleRate in
+                        try self.player.beginPCMStream(sampleRate: sampleRate)
+                        self.message = "等待首帧音频…"
+                    },
+                    onProgress: { progress in
+                        self.requestProgress = progress
+                    },
+                    onScript: { script in
+                        self.subtitleText = self.subtitleText == "正在生成口播稿…" ? script : self.subtitleText + "  " + script
+                    },
+                    onAudio: { data in
+                        try self.player.appendPCM(data)
+                        self.message = "正在实时播放"
+                    }
+                )
+                self.player.finishPCMStream()
+                self.historyEntries = (try? TerminalHistoryStore().entries()) ?? self.historyEntries
+                self.historyError = completion.historySaveError
+                self.historyStatistics = completion.textStats
+                self.message = completion.historySaveError.map { "已生成，但历史保存失败：" + $0 } ?? "讲述已保存到历史"
+                await self.refresh()
+            } catch is CancellationError {
+                self.player.stop()
+                self.subtitleText = "本次讲述已取消。"
+                self.message = "已取消生成"
+            } catch {
+                self.player.stop()
+                self.subtitleText = "本次讲述未能完成。"
+                self.message = error.localizedDescription
+            }
+        }
+    }
+
+    func cancelGeneration() {
+        generationCancellation?.cancel(.userCancelled)
+        generationTask?.cancel()
+    }
+
+    func togglePlayback() { if clientEnabled { player.togglePlayback() } }
+
+    func beginShortcutRecording(for action: ShortcutAction) {
+        activeShortcutAction = action
+        shortcutMessage = nil
+        shortcutMonitor?.beginRecording()
+    }
+
+    func finishShortcutRecording() {
+        activeShortcutAction = nil
+        shortcutMonitor?.finishRecording()
+    }
+
+    func shortcutRecordingDidReceiveInvalidKey() {
+        shortcutMessage = "请至少使用一个修饰键，例如 ⌘。或 ⌘,。"
+    }
+
+    func setShortcut(_ action: ShortcutAction, to shortcut: NarrasonShortcut) {
+        guard shortcut != startNarrationShortcut || action != .togglePlayback,
+              shortcut != togglePlaybackShortcut || action != .startNarration else {
+            shortcutMessage = "两个快捷键不能相同。"
+            finishShortcutRecording()
+            return
+        }
+
+        var nextStartShortcut = startNarrationShortcut
+        var nextToggleShortcut = togglePlaybackShortcut
+        switch action {
+        case .startNarration:
+            nextStartShortcut = shortcut
+        case .togglePlayback:
+            nextToggleShortcut = shortcut
+        }
+        if shortcutMonitor?.update(
+            startNarrationShortcut: nextStartShortcut,
+            togglePlaybackShortcut: nextToggleShortcut
+        ) == false {
+            shortcutMessage = "该快捷键已被系统或其他 App 占用，请换一个组合键。"
+            finishShortcutRecording()
+            return
+        }
+
+        startNarrationShortcut = nextStartShortcut
+        togglePlaybackShortcut = nextToggleShortcut
+        Self.saveShortcut(startNarrationShortcut, forKey: "startNarration")
+        Self.saveShortcut(togglePlaybackShortcut, forKey: "togglePlayback")
+        activeShortcutAction = nil
+        shortcutMessage = "快捷键已保存。"
+        finishShortcutRecording()
+    }
+
+    func resetShortcuts() {
+        let defaultStartShortcut = NarrasonShortcut.defaultStartNarration
+        let defaultToggleShortcut = NarrasonShortcut.defaultTogglePlayback
+        if shortcutMonitor?.update(
+            startNarrationShortcut: defaultStartShortcut,
+            togglePlaybackShortcut: defaultToggleShortcut
+        ) == false {
+            shortcutMessage = "默认快捷键已被系统或其他 App 占用。"
+            finishShortcutRecording()
+            return
+        }
+        startNarrationShortcut = defaultStartShortcut
+        togglePlaybackShortcut = defaultToggleShortcut
+        Self.saveShortcut(startNarrationShortcut, forKey: "startNarration")
+        Self.saveShortcut(togglePlaybackShortcut, forKey: "togglePlayback")
+        shortcutMessage = "已恢复默认快捷键。"
+        finishShortcutRecording()
+    }
+
+    private func schedulePauseTimeoutIfStreaming() {
+        guard generationTask != nil else { return }
+        pauseTimeoutTask?.cancel()
+        pauseTimeoutTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(NarrasonTerminalContract.pauseTimeoutMs)) }
+            catch { return }
+            guard let self, !self.player.isPlaying, self.generationTask != nil else { return }
+            self.generationCancellation?.cancel(.pauseTimeout)
+            self.generationTask?.cancel()
+            self.player.stop()
+            self.message = "暂停超时，已停止讲述"
+        }
+    }
+
+    func performPrimaryAction() {
+        if isGenerating {
+            cancelGeneration()
+        } else {
+            narrateSelectedClipboard()
+        }
+    }
+
+    func openConfiguration() {
+        NSWorkspace.shared.open(serviceURL)
+    }
+
+    func restartService() {
+        guard restartTask == nil else { return }
+        guard !isGenerating else {
+            message = "请先取消当前讲述，再重启服务。"
+            return
+        }
+        do {
+            try launchAgent.restart()
+            serviceState = .restarting
+            health = nil
+            message = "正在重启服务…"
+            restartTask = Task { [weak self] in
+                await self?.waitForRestartRecovery()
+            }
+        } catch {
+            serviceState = .restartFailed
+            message = "无法发起服务重启：\(error.localizedDescription)"
+        }
+    }
+
+    func installClient() {
+        clientInstalled = true
+        UserDefaults.standard.set(true, forKey: "Narrason.clientInstalled")
+        setClientEnabled(true)
+    }
+
+    func uninstallClient() {
+        setClientEnabled(false)
+        clientInstalled = false
+        UserDefaults.standard.set(false, forKey: "Narrason.clientInstalled")
+        for key in ["Narrason.serverAddress", "Narrason.shortcut.v2.startNarration", "Narrason.shortcut.v2.togglePlayback"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        startNarrationShortcut = .defaultStartNarration
+        togglePlaybackShortcut = .defaultTogglePlayback
+        serverAddress = "http://127.0.0.1:17831"
+        serviceURL = URL(string: serverAddress)!
+        client = NarrasonClient()
+        configuration = nil
+        health = nil
+        hasInitializedSelections = false
+        selectedPersonaId = ""
+        selectedCompressionRatio = NarrasonTerminalContract.defaultCompression
+        selectedSpeed = NarrasonTerminalContract.defaultSpeed
+        subtitleText = "客户端尚未安装。"
+        pendingInputChars = nil
+        settingsMessage = "客户端已卸载，快捷键与连接设置已清除。"
+    }
+
+    func setClientEnabled(_ enabled: Bool) {
+        guard !enabled || clientInstalled else { return }
+        clientEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "Narrason.clientEnabled")
+        if enabled {
+            captureCurrentClipboard()
+            startClipboardMonitoring()
+            installShortcuts()
+        } else {
+            finishShortcutRecording()
+            shortcutMonitor = nil
+            clipboardMonitoringTask?.cancel()
+            clipboardMonitoringTask = nil
+            pauseTimeoutTask?.cancel()
+            cancelGeneration()
+            player.stop()
+            clipboardHistory = ClipboardHistory(maximumEntries: 5)
+        }
+    }
+
+    func saveServerAddress() {
+        guard let url = URL(string: serverAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
+              ["http", "https"].contains(url.scheme ?? ""), url.host != nil,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
+            settingsMessage = "请输入有效的 HTTP 或 HTTPS 服务地址。"
+            return
+        }
+        guard !isGenerating else { settingsMessage = "请先停止当前讲述。"; return }
+        serverAddress = url.absoluteString
+        serviceURL = url
+        UserDefaults.standard.set(serverAddress, forKey: "Narrason.serverAddress")
+        client = NarrasonClient(baseURL: url)
+        configuration = nil
+        health = nil
+        hasInitializedSelections = false
+        restartMonitoring()
+        settingsMessage = "连接地址已保存。"
+    }
+
+    func manageServer(_ action: ServerAction) {
+        guard !serverBusy else { return }
+        serverBusy = true
+        settingsMessage = nil
+        Task {
+            defer { serverBusy = false }
+            do {
+                let agent = launchAgent
+                try await Task.detached {
+                    switch action {
+                    case .install: try agent.install()
+                    case .start: try agent.start()
+                    case .stop: try agent.stop()
+                    case .uninstall: try agent.uninstall()
+                    }
+                }.value
+                if action == .start {
+                    let localClient = NarrasonClient()
+                    var recovered = false
+                    for _ in 0..<24 {
+                        if (try? await localClient.health()) != nil { recovered = true; break }
+                        try await Task.sleep(for: .milliseconds(500))
+                    }
+                    guard recovered else {
+                        settingsMessage = "启动命令已提交，但本机服务尚未恢复，请检查服务日志。"
+                        await refresh()
+                        return
+                    }
+                }
+                settingsMessage = action == .uninstall ? "服务端已卸载。" : "服务操作已完成。"
+            } catch { settingsMessage = error.localizedDescription }
+            await refresh()
+        }
+    }
+
+    enum ServerAction: Sendable { case install, start, stop, uninstall }
+
+    func quit() {
+        NSApplication.shared.terminate(nil)
+    }
+
+    private func restartMonitoring() {
+        monitoringTask?.cancel()
+        monitoringTask = nil
+        startMonitoring()
+    }
+
+    private func waitForRestartRecovery() async {
+        defer { restartTask = nil }
+        for _ in 0..<24 {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            do {
+                async let health = client.health()
+                async let configuration = client.configuration()
+                let snapshot = try await (health, configuration)
+                self.health = snapshot.0
+                self.configuration = snapshot.1
+                synchronizeSelections(with: snapshot.1)
+                serviceState = .online(configured: snapshot.0.configured)
+                message = "服务已恢复"
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                continue
+            }
+        }
+        serviceState = .restartFailed
+        message = "服务在 12 秒内未恢复"
+    }
+
+    private func captureClipboardIfChanged() {
+        guard clientEnabled else { return }
+        let changeCount = pasteboard.changeCount
+        guard changeCount != lastPasteboardChangeCount else { return }
+        lastPasteboardChangeCount = changeCount
+        captureCurrentClipboard()
+    }
+
+    private func captureCurrentClipboard() {
+        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty,
+              text.count <= Self.maximumInputCharacters else { return }
+
+        clipboardHistory.record(text)
+    }
+
+    private func synchronizeSelections(with configuration: ConfigurationSnapshot) {
+        if !hasInitializedSelections {
+            resetRequestSelections(with: configuration)
+            hasInitializedSelections = true
+            return
+        }
+        if !configuration.personas.contains(where: { $0.id == selectedPersonaId }) {
+            resetRequestSelections(with: configuration)
+        }
+    }
+
+    private func resetRequestSelections(with configuration: ConfigurationSnapshot) {
+        selectedPersonaId = configuration.defaultPersonaID
+        selectedCompressionRatio = NarrasonTerminalContract.defaultCompression
+        selectedSpeed = NarrasonTerminalContract.defaultSpeed
+    }
+
+    private static func duration(_ milliseconds: Int) -> String {
+        if milliseconds < 1_000 { return "\(milliseconds)ms" }
+        return String(format: "%.1f秒", Double(milliseconds) / 1_000)
+    }
+
+    private static func loadShortcut(forKey key: String) -> NarrasonShortcut? {
+        guard let data = UserDefaults.standard.data(forKey: "Narrason.shortcut.v2.\(key)") else { return nil }
+        return try? JSONDecoder().decode(NarrasonShortcut.self, from: data)
+    }
+
+    private static func saveShortcut(_ shortcut: NarrasonShortcut, forKey key: String) {
+        guard let data = try? JSONEncoder().encode(shortcut) else { return }
+        UserDefaults.standard.set(data, forKey: "Narrason.shortcut.v2.\(key)")
+    }
+}

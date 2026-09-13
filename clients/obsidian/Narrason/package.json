@@ -1,0 +1,17 @@
+{
+  "name": "narrason-obsidian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../terminal-core/scripts/generate.mjs && tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "dev": "node ../../terminal-core/scripts/generate.mjs && node esbuild.config.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.10",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.25.4",
+    "obsidian": "^1.13.1",
+    "typescript": "^5.3.2"
+  }
+}

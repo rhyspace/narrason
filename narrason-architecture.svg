@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="920" viewBox="0 0 1800 920">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fafaff"/><stop offset="100%" stop-color="#f1efff"/></linearGradient>
+    <linearGradient id="service" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f5f2ff"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#5f53a8" flood-opacity=".12"/></filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 Z" fill="#7568d8"/></marker>
+    <style>
+      .title{font:800 30px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#302b5f}
+      .subtitle{font:500 16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#7c7b99}
+      .section{font:800 18px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#453c9a;letter-spacing:.8px}
+      .label{font:750 20px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#37345d}
+      .body{font:500 16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#6c6b85}
+      .small{font:600 14px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#8b89a2}
+      .white-label{font:800 19px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#fff}
+      .white-body{font:600 15px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#e9e7ff}
+    </style>
+  </defs>
+  <rect width="1800" height="920" fill="url(#bg)"/>
+  <text x="70" y="64" class="title">Narrason Architecture · Service + Clients</text>
+  <text x="70" y="91" class="subtitle">Mac Service owns the narration capability; clients own connection, playback, and lightweight request controls.</text>
+
+  <rect x="55" y="125" width="535" height="700" rx="28" fill="url(#service)" stroke="#cfc9ff" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="55" y="125" width="535" height="74" rx="28" fill="#6756e8"/><rect x="55" y="170" width="535" height="29" fill="#6756e8"/>
+  <text x="88" y="171" class="white-label">NARRASON SERVICE · MAC</text><text x="88" y="192" class="white-body">single source of truth</text>
+
+  <rect x="88" y="225" width="469" height="340" rx="18" fill="#fff" stroke="#dedaff" stroke-width="2"/>
+  <text x="118" y="265" class="section">SERVICE CORE</text><line x1="118" y1="283" x2="527" y2="283" stroke="#eeeaff" stroke-width="2"/>
+  <circle cx="129" cy="321" r="5" fill="#6756e8"/><text x="148" y="327" class="label">Models</text>
+  <circle cx="129" cy="365" r="5" fill="#6756e8"/><text x="148" y="371" class="label">Text normalization + oralization</text>
+  <circle cx="129" cy="409" r="5" fill="#6756e8"/><text x="148" y="415" class="label">Personas + language traits</text>
+  <circle cx="129" cy="453" r="5" fill="#6756e8"/><text x="148" y="459" class="label">Voice cloning + voice identity</text>
+  <circle cx="129" cy="497" r="5" fill="#6756e8"/><text x="148" y="503" class="label">Qwen TTS + provider routing</text>
+  <circle cx="129" cy="541" r="5" fill="#6756e8"/><text x="148" y="547" class="label">Queue + persistence + observability</text>
+
+  <rect x="88" y="595" width="469" height="178" rx="18" fill="#f4f1ff" stroke="#d6d0ff" stroke-width="2"/>
+  <text x="118" y="635" class="section">WEB SETTINGS UI</text><text x="118" y="670" class="label">configuration only</text><text x="118" y="700" class="body">Served by the Mac Service</text><text x="118" y="730" class="body">No narration workbench · no playback</text>
+
+  <rect x="650" y="205" width="350" height="150" rx="20" fill="#6756e8" filter="url(#shadow)"/>
+  <text x="680" y="248" class="white-label">NATIVE WEBSOCKET</text><text x="680" y="278" class="white-body">default for new clients</text><line x1="680" y1="297" x2="970" y2="297" stroke="#968cef" stroke-width="1"/><text x="680" y="327" class="white-body">JSON status + binary audio</text>
+
+  <rect x="650" y="415" width="350" height="150" rx="20" fill="#fff" stroke="#bfb8fa" stroke-width="2" filter="url(#shadow)"/>
+  <text x="680" y="458" class="section">OPENAI-COMPATIBLE HTTP</text><text x="680" y="490" class="body">POST /v1/audio/speech</text><text x="680" y="530" class="body">buffered complete audio response</text>
+
+  <rect x="1070" y="190" width="355" height="405" rx="22" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/>
+  <text x="1105" y="234" class="section">CLIENT SDK / CLIENTKIT</text><text x="1105" y="265" class="small">shared client-side kernel</text><line x1="1105" y1="285" x2="1390" y2="285" stroke="#eeeaff" stroke-width="2"/>
+  <text x="1105" y="325" class="label">Connection + health/state</text><text x="1105" y="369" class="label">Streaming session</text><text x="1105" y="413" class="label">Persona · speed · compression</text><text x="1105" y="457" class="label">Audio frame delivery</text><text x="1105" y="501" class="label">Pause · stop · cancellation</text><text x="1105" y="550" class="small">Business logic remains on the Service</text>
+
+  <rect x="1500" y="150" width="245" height="116" rx="18" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/><circle cx="1538" cy="190" r="15" fill="#ece9ff"/><text x="1533" y="197" class="section">M</text><text x="1570" y="196" class="label">macOS menu bar</text><text x="1538" y="232" class="body">local playback client</text>
+  <rect x="1500" y="310" width="245" height="116" rx="18" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/><circle cx="1538" cy="350" r="15" fill="#ece9ff"/><text x="1533" y="357" class="section">i</text><text x="1570" y="356" class="label">iOS app</text><text x="1538" y="392" class="body">remote playback client</text>
+  <rect x="1500" y="470" width="245" height="116" rx="18" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/><circle cx="1538" cy="510" r="15" fill="#ece9ff"/><text x="1533" y="517" class="section">O</text><text x="1570" y="516" class="label">Obsidian plugin</text><text x="1538" y="552" class="body">context-aware client</text>
+
+  <path d="M590 305 C615 305 625 280 650 280" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M590 480 C615 480 625 490 650 490" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M1000 280 C1030 280 1035 300 1070 300" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M1000 490 C1030 490 1035 455 1070 455" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M1425 300 C1460 300 1465 208 1500 208" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M1425 390 L1500 368" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M1425 475 C1460 475 1465 528 1500 528" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <rect x="650" y="680" width="1095" height="100" rx="20" fill="#eeebff" stroke="#d5cffd" stroke-width="2"/><text x="690" y="720" class="section">BOUNDARY</text><text x="690" y="752" class="body">Service generates narration. ClientKit transports state and audio. Platform shells provide playback UI and system integration.</text>
+</svg>

@@ -1,0 +1,32 @@
+flowchart LR
+    subgraph S["NARRASON SERVICE · MAC"]
+        CORE["SERVICE CORE<br/>Models · Text · Personas<br/>Language traits · Voice cloning<br/>Qwen TTS · Provider routing<br/>Queue · Persistence · Observability"]
+        SETTINGS["WEB SETTINGS UI<br/>configuration only · no playback"]
+        CORE --- SETTINGS
+    end
+
+    WS["NATIVE WEBSOCKET · DEFAULT<br/>JSON status + binary audio"]
+    HTTP["OPENAI-COMPATIBLE HTTP<br/>POST /v1/audio/speech<br/>buffered complete audio"]
+
+    subgraph K["CLIENT SDK / CLIENTKIT"]
+        SDK["Connection · health/state<br/>Streaming session<br/>Persona · speed · compression<br/>Audio frame delivery<br/>Pause · stop · cancellation"]
+    end
+
+    MAC["macOS menu bar<br/>local playback client"]
+    IOS["iOS app<br/>remote playback client"]
+    OBS["Obsidian plugin<br/>context-aware client"]
+
+    CORE --> WS
+    CORE --> HTTP
+    WS --> SDK
+    HTTP --> SDK
+    SDK --> MAC
+    SDK --> IOS
+    SDK --> OBS
+
+    classDef service fill:#f5f2ff,stroke:#6756e8,stroke-width:2px,color:#302b5f;
+    classDef transport fill:#ffffff,stroke:#9d94ec,stroke-width:2px,color:#302b5f;
+    classDef client fill:#ffffff,stroke:#bdb6f4,stroke-width:2px,color:#302b5f;
+    class S,CORE,SETTINGS service;
+    class WS,HTTP transport;
+    class K,SDK,MAC,IOS,OBS client;

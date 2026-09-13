@@ -1,0 +1,11 @@
+node_modules/
+dist/
+clients/macos/NarrasonMenuBar/.build/
+**/xcuserdata/
+*.xcuserstate
+.env
+.narrason/
+.DS_Store
+design-qa-*.png
+implementation-*.png
+*.log
