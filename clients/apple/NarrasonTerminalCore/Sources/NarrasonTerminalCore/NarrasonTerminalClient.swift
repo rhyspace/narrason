@@ -100,8 +100,8 @@ public struct NarrasonTerminalClient: Sendable {
                     case "completed":
                         task.cancel(with: .normalClosure, reason: nil)
                         if let title = envelope.displayTitle { recording.title = title }
-                        var completion = TerminalStreamingCompletion(timings: envelope.timings, textStats: envelope.textStats, displayTitle: envelope.displayTitle)
-                        completion.historySaveError = recording.finish(request: request, statistics: envelope.textStats)
+                        var completion = TerminalStreamingCompletion(timings: envelope.timings, textStats: envelope.textStats, displayTitle: envelope.displayTitle, personaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression)
+                        completion.historySaveError = recording.finish(request: request, statistics: envelope.textStats, resolvedPersonaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression, iconName: envelope.iconName)
                         return completion
                     case "error":
                         throw NarrasonTerminalError.service(envelope.error?.message ?? "实时语音生成失败。")

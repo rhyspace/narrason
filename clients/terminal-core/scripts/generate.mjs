@@ -35,6 +35,12 @@ public enum NarrasonTerminalContract {
     public static let pcmChannels = ${contract.audio.channels}
     public static let pcmBytesPerSample = ${contract.audio.bytesPerSample}
     public static let defaultPersonaName = "${contract.defaultRequest.personaName}"
+    public static let autoPersonaID = "${contract.autoPersona.id}"
+    public static let autoPersonaName = "${contract.autoPersona.name}"
+    public static let defaultSelectedPersonaID = "${contract.defaultSelection.persona}"
+    public static let defaultSelectedCompression: Double? = ${contract.defaultSelection.compression === "auto" ? "nil" : Number(contract.defaultSelection.compression).toFixed(1)}
+    public static let defaultSelectedSpeed: Double? = ${contract.defaultSelection.speed === "auto" ? "nil" : Number(contract.defaultSelection.speed).toFixed(1)}
+    public static let automaticSettingName = "${contract.autoPersona.name}"
     public static let defaultCompression = ${Number(contract.defaultRequest.compression).toFixed(1)}
     public static let defaultSpeed = ${Number(contract.defaultRequest.speed).toFixed(1)}
     public static let compressionOptions = [${swiftOptions(contract.compressionOptions)}]

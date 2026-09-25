@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10000000000000000000001 /* LucideArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* LucideArtwork.swift */; };
+		A10000000000000000000003 /* lucide.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* lucide.ttf */; };
+		A10000000000000000000005 /* codepoints.json in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* codepoints.json */; };
+		A10000000000000000000007 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* LICENSE */; };
 		0643F30B63D7709F1D8981BD /* NarrasonShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 670ABD02A045C6A9F923C317 /* NarrasonShortcuts.swift */; };
 		0E19CB14D7D60FDD0C88C3B8 /* NarrateTextIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DA3784A357FEB597488864 /* NarrateTextIntent.swift */; };
 		122283E15DA7EA40543B764D /* NarrasonError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EB1163C67C6F3181DB0261D /* NarrasonError.swift */; };
@@ -22,13 +26,11 @@
 		FA7FEE03A934C79597969FBE /* NarrasonSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD49CD3BCDC3D2DA8397A4A5 /* NarrasonSettings.swift */; };
 /* End PBXBuildFile section */
 
-/* Begin PBXContainerItemProxy section */
-/* End PBXContainerItemProxy section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-/* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
+		A10000000000000000000002 /* LucideArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LucideArtwork.swift; sourceTree = "<group>"; };
+		A10000000000000000000004 /* lucide.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = lucide.ttf; sourceTree = "<group>"; };
+		A10000000000000000000006 /* codepoints.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = codepoints.json; sourceTree = "<group>"; };
+		A10000000000000000000008 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		0244717F70DB6A2F442D8C06 /* NarrasonApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrasonApp.swift; sourceTree = "<group>"; };
 		04F7B4B9CC0FDB24F1D738BE /* NarrationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrationManager.swift; sourceTree = "<group>"; };
 		0EB1163C67C6F3181DB0261D /* NarrasonError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrasonError.swift; sourceTree = "<group>"; };
@@ -118,6 +120,7 @@
 		41B8EE1FCC81D2F187866DEA /* App */ = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000002 /* LucideArtwork.swift */,
 				B54A1F5D839CC0FA8F0C1ECA /* ContentView.swift */,
 				0244717F70DB6A2F442D8C06 /* NarrasonApp.swift */,
 			);
@@ -153,10 +156,21 @@
 		D27F8B466E1D796044987FAE /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000009 /* Lucide */,
 				E103482DDE4CEE6E5578E411 /* Assets.xcassets */,
 				194F9A760D0F14EE29ECBEB1 /* Info.plist */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000009 /* Lucide */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000004 /* lucide.ttf */,
+				A10000000000000000000006 /* codepoints.json */,
+				A10000000000000000000008 /* LICENSE */,
+			);
+			path = Lucide;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -189,7 +203,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					87B8A1658A1E4E2DBD602ACD = {
 						ProvisioningStyle = Automatic;
@@ -223,6 +237,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000003 /* lucide.ttf in Resources */,
+				A10000000000000000000005 /* codepoints.json in Resources */,
+				A10000000000000000000007 /* LICENSE in Resources */,
 				6B49EB73F68D2C70A2E73DB7 /* Assets.xcassets in Resources */,
 				146168A43D774F7506777EAE /* SharedAssets.xcassets in Resources */,
 			);
@@ -235,6 +252,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000001 /* LucideArtwork.swift in Sources */,
 				188CE9969335A85D728486C7 /* AudioPlaybackManager.swift in Sources */,
 				459E2AD1F38A3A1796CC2C12 /* ContentView.swift in Sources */,
 				6817C27F94256255227C4345 /* NarrasonApp.swift in Sources */,
@@ -250,14 +268,12 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
-/* Begin PBXTargetDependency section */
-/* End PBXTargetDependency section */
-
 /* Begin XCBuildConfiguration section */
 		09090998A91B87115CE3BC69 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(NARRASON_ICLOUD_ENTITLEMENTS_FILE)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DEVELOPMENT_TEAM = S79N36J3FG;
 				INFOPLIST_FILE = Narrason/Resources/Info.plist;
@@ -267,9 +283,10 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.narrason.ios;
 				PRODUCT_NAME = Narrason;
+				NARRASON_ICLOUD_ENTITLEMENTS_FILE = Narrason/Narrason.Local.entitlements;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -310,9 +327,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = S79N36J3FG;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -333,6 +351,7 @@
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
@@ -376,9 +395,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = S79N36J3FG;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -392,6 +412,7 @@
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
@@ -402,6 +423,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(NARRASON_ICLOUD_ENTITLEMENTS_FILE)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DEVELOPMENT_TEAM = S79N36J3FG;
 				INFOPLIST_FILE = Narrason/Resources/Info.plist;
@@ -411,9 +433,10 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.narrason.ios;
 				PRODUCT_NAME = Narrason;
+				NARRASON_ICLOUD_ENTITLEMENTS_FILE = Narrason/Narrason.Local.entitlements;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};

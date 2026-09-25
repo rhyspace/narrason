@@ -5,6 +5,15 @@ export const TERMINAL_CONTRACT = {
   "name": "NarrasonTerminalCore",
   "protocolVersion": "terminal-v1",
   "model": "narrason-auto",
+  "autoPersona": {
+    "id": "auto",
+    "name": "自动"
+  },
+  "defaultSelection": {
+    "persona": "auto",
+    "compression": "auto",
+    "speed": "auto"
+  },
   "streamPath": "/v1/audio/speech/ws",
   "configurationPath": "/api/config",
   "healthPath": "/health",

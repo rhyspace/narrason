@@ -64,6 +64,8 @@ button:disabled { cursor: wait; opacity: 0.62; }
 .persona-nav-item > span:last-child { min-width: 0; display: grid; gap: 2px; }
 .persona-nav-item strong, .persona-nav-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .persona-nav-item strong { font-size: 10px; }
+.persona-nav-item strong { display: flex; align-items: center; gap: 4px; }
+.default-star { color: #d59b38; flex: 0 0 auto; }
 .persona-nav-item small { color: #a0a2b2; font-size: 8px; }
 .persona-nav-add { width: 100%; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 8px; padding: 8px 10px; background: transparent; color: #7167c8; font-size: 9px; font-weight: 800; text-align: left; }
 .persona-nav-add:hover { background: #f5f3ff; color: var(--purple-dark); }
@@ -170,6 +172,14 @@ button.wide { width: 100%; margin-top: 10px; }
 .form-grid .field { margin: 0; }
 .model-grid .field { margin-top: 12px; margin-bottom: 0; }
 .persona-name-row { display: grid; grid-template-columns: 0.8fr 1fr 1.6fr; gap: 14px; padding: 0 4px 17px; border-bottom: 1px solid #f0f0f5; margin-bottom: 16px; }
+.persona-tags-field { min-width: 0; display: grid; gap: 7px; align-content: start; }
+.persona-tags-field > label { color: #555b73; font-size: 10px; font-weight: 700; }
+.persona-tags { min-height: 35px; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 5px; border: 1px solid #dedfeb; border-radius: 8px; background: #fff; }
+.persona-tags input { flex: 1 1 110px; min-width: 80px; border: 0; outline: 0; padding: 3px; font-size: 10px; }
+.persona-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border-radius: 5px; padding: 4px 5px 4px 7px; background: #f0eeff; color: #5f52bb; font-size: 10px; font-weight: 700; }
+.persona-tag button { display: grid; place-items: center; width: 14px; height: 14px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: inherit; opacity: 0; cursor: pointer; }
+.persona-tag:hover button, .persona-tag button:focus-visible { opacity: 1; background: #ded8ff; }
+.persona-tag-add { display: inline-flex; align-items: center; gap: 2px; border: 0; background: transparent; color: #6558c6; font-size: 10px; font-weight: 700; cursor: pointer; }
 .persona-id-note { margin: -8px 4px 16px; color: #8e92a6; font-size: 9px; line-height: 1.55; }
 .persona-llm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .llm-setting-block { min-width: 0; padding: 15px; border: 1px solid #e4e5ef; border-radius: 10px; background: #fcfcff; }

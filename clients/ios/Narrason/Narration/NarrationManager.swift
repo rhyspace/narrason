@@ -20,6 +20,14 @@ final class NarrationManager: ObservableObject {
     @Published private(set) var playbackTitle = "还没有正在播放的讲述"
     @Published private(set) var selectedHistoryID: UUID?
 
+    func refreshHistory() {
+        do {
+            historyEntries = try TerminalHistoryStore().entries()
+        } catch {
+            historyError = error.localizedDescription
+        }
+    }
+
     func replayHistory(_ entry: TerminalHistoryEntry) {
         do {
             let data = try TerminalHistoryStore().wavData(for: entry)
@@ -34,6 +42,23 @@ final class NarrationManager: ObservableObject {
             player.updateNowPlayingMetadata(title: entry.title, artist: Self.nowPlayingArtist(personaName: entry.voice, compression: entry.compression, speed: entry.speed), inputCharacters: entry.inputChars, oralizedCharacters: entry.statistics?.oralizedChars, artwork: UIImage(named: "NarrasonMark"))
             state = .playing
         } catch { historyError = error.localizedDescription }
+    }
+
+    func deleteHistory(_ entry: TerminalHistoryEntry) {
+        do {
+            if selectedHistoryID == entry.id {
+                stopPlayback()
+                selectedHistoryID = nil
+                playbackTitle = "还没有正在播放的讲述"
+                subtitleText = "等待快捷指令开始讲述"
+                lastTextStatistics = nil
+                pendingInputCharacterCount = nil
+            }
+            try TerminalHistoryStore().delete(entry)
+            historyEntries.removeAll { $0.id == entry.id }
+        } catch {
+            historyError = error.localizedDescription
+        }
     }
 
     let player: AudioPlaybackManager
@@ -100,7 +125,9 @@ final class NarrationManager: ObservableObject {
         let personaID = resolvedPersonaID
         let compression = settings.compressionRatio
         let speed = settings.speed
-        let personaName = configuration?.personas.first(where: { $0.id == personaID })?.name ?? personaID
+        let personaName = personaID == NarrasonTerminalContract.autoPersonaID
+            ? NarrasonTerminalContract.autoPersonaName
+            : configuration?.personas.first(where: { $0.id == personaID })?.name ?? personaID
         if let configuration {
             settings.resetRequestOverrides(using: configuration)
         }
@@ -166,6 +193,11 @@ final class NarrationManager: ObservableObject {
                     if let title = completion.displayTitle { self.playbackTitle = title }
                     self.player.updateNowPlayingMetadata(
                         title: completion.displayTitle,
+                        artist: Self.nowPlayingArtist(
+                            personaName: self.configuration?.personas.first(where: { $0.id == completion.personaID })?.name ?? personaName,
+                            compression: completion.effectiveCompression ?? compression,
+                            speed: completion.effectiveSpeed ?? speed
+                        ),
                         inputCharacters: completion.textStats?.inputChars,
                         oralizedCharacters: completion.textStats?.oralizedChars
                     )
@@ -203,8 +235,8 @@ final class NarrationManager: ObservableObject {
         continuation?.resume(with: result)
     }
 
-    private static func nowPlayingArtist(personaName: String, compression: Double, speed: Double) -> String {
-        "\(personaName) · \(formatDecimal(compression))c · \(formatDecimal(speed))x"
+    private static func nowPlayingArtist(personaName: String, compression: Double?, speed: Double?) -> String {
+        "\(personaName) · \(compression.map { formatDecimal($0) + "c" } ?? NarrasonTerminalContract.automaticSettingName) · \(speed.map { formatDecimal($0) + "x" } ?? NarrasonTerminalContract.automaticSettingName)"
     }
 
     private static func formatDecimal(_ value: Double) -> String {
@@ -268,6 +300,7 @@ final class NarrationManager: ObservableObject {
     }
 
     private var resolvedPersonaID: String {
+        if settings.selectedPersonaId == NarrasonTerminalContract.autoPersonaID { return NarrasonTerminalContract.autoPersonaID }
         if personas.contains(where: { $0.id == settings.selectedPersonaId }) { return settings.selectedPersonaId }
         return configuration?.defaultPersonaID ?? settings.selectedPersonaId
     }
@@ -275,7 +308,7 @@ final class NarrationManager: ObservableObject {
     private func refreshConfiguration(using client: NarrasonTerminalClient) async throws {
         let snapshot = try await client.configuration()
         configuration = snapshot
-        if !snapshot.personas.contains(where: { $0.id == settings.selectedPersonaId }) {
+        if settings.selectedPersonaId != NarrasonTerminalContract.autoPersonaID && !snapshot.personas.contains(where: { $0.id == settings.selectedPersonaId }) {
             settings.resetRequestOverrides(using: snapshot)
         }
     }

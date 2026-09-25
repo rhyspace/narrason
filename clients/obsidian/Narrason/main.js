@@ -33,6 +33,15 @@ var TERMINAL_CONTRACT = {
   "name": "NarrasonTerminalCore",
   "protocolVersion": "terminal-v1",
   "model": "narrason-auto",
+  "autoPersona": {
+    "id": "auto",
+    "name": "\u81EA\u52A8"
+  },
+  "defaultSelection": {
+    "persona": "auto",
+    "compression": "auto",
+    "speed": "auto"
+  },
   "streamPath": "/v1/audio/speech/ws",
   "configurationPath": "/api/config",
   "healthPath": "/health",
@@ -126,6 +135,11 @@ function choiceLabel(value, options) {
 // ../../terminal-core/typescript/terminal-core.ts
 var DEFAULT_COMPRESSION_RATIO = TERMINAL_CONTRACT.defaultRequest.compression;
 var DEFAULT_SPEED = TERMINAL_CONTRACT.defaultRequest.speed;
+var AUTO_PERSONA_ID = TERMINAL_CONTRACT.autoPersona.id;
+var AUTO_PERSONA_NAME = TERMINAL_CONTRACT.autoPersona.name;
+var DEFAULT_PERSONA_ID = TERMINAL_CONTRACT.defaultSelection.persona;
+var DEFAULT_SELECTED_COMPRESSION = TERMINAL_CONTRACT.defaultSelection.compression === "auto" ? null : Number(TERMINAL_CONTRACT.defaultSelection.compression);
+var DEFAULT_SELECTED_SPEED = TERMINAL_CONTRACT.defaultSelection.speed === "auto" ? null : Number(TERMINAL_CONTRACT.defaultSelection.speed);
 function defaultPersonaID(personas, activePersonaId) {
   var _a, _b, _c;
   const preferred = personas.find((persona) => persona.name.trim() === TERMINAL_CONTRACT.defaultRequest.personaName);
@@ -139,8 +153,8 @@ function buildSpeechRequest(input, personaId, speed, ratio) {
     input,
     voice: personaId,
     response_format: TERMINAL_CONTRACT.audio.format,
-    speed,
-    oralization_ratio: ratio,
+    ...speed === null ? {} : { speed },
+    ...ratio === null ? {} : { oralization_ratio: ratio },
     terminal_id: TERMINAL_CONTRACT.terminals.obsidian
   };
 }
@@ -373,9 +387,9 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     __publicField(this, "pcmPlayer", null);
     __publicField(this, "personas", []);
     __publicField(this, "activePersonaId", "");
-    __publicField(this, "selectedPersonaId", "");
-    __publicField(this, "requestSpeed", DEFAULT_SPEED);
-    __publicField(this, "requestRatio", DEFAULT_COMPRESSION_RATIO);
+    __publicField(this, "selectedPersonaId", AUTO_PERSONA_ID);
+    __publicField(this, "requestSpeed", DEFAULT_SELECTED_SPEED);
+    __publicField(this, "requestRatio", DEFAULT_SELECTED_COMPRESSION);
     __publicField(this, "state", { status: "idle", message: "\u51C6\u5907\u6717\u8BFB", currentTime: 0, duration: 0 });
     __publicField(this, "runInformation", new TerminalRunInformation());
   }
@@ -509,7 +523,7 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     try {
       if (!this.personas.length && !await this.refreshServiceConfig(true)) throw new Error("\u65E0\u6CD5\u8BFB\u53D6 Narrason \u7684\u8BB2\u8FF0\u4EBA\u683C\u914D\u7F6E\u3002");
       if (runId !== this.requestRunId) return;
-      const persona = (_a = this.personas.find((item) => item.id === this.selectedPersonaId)) != null ? _a : this.personas.find((item) => item.id === defaultPersonaID(this.personas, this.activePersonaId));
+      const persona = this.selectedPersonaId === AUTO_PERSONA_ID ? { id: AUTO_PERSONA_ID, name: AUTO_PERSONA_NAME } : (_a = this.personas.find((item) => item.id === this.selectedPersonaId)) != null ? _a : this.personas.find((item) => item.id === defaultPersonaID(this.personas, this.activePersonaId));
       if (!persona) throw new Error("Narrason \u5C1A\u672A\u914D\u7F6E\u53EF\u7528\u7684\u8BB2\u8FF0\u4EBA\u683C\u3002");
       const speed = this.requestSpeed;
       const ratio = this.requestRatio;
@@ -662,7 +676,7 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
       socket.binaryType = "arraybuffer";
       socket.onopen = () => socket.send(JSON.stringify(buildSpeechRequest(input, personaId, speed, ratio)));
       socket.onmessage = (event) => {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
         if (runId !== this.requestRunId || settled) return;
         if (typeof event.data !== "string") {
           if (event.data instanceof ArrayBuffer && this.pcmPlayer && runId === this.requestRunId) {
@@ -721,17 +735,17 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
                 title: capture.title || capture.script.slice(0, 36) || "\u8BB2\u8FF0",
                 script: capture.script,
                 sampleRate: capture.sampleRate,
-                voice: personaId,
-                speed,
-                compression: ratio,
+                voice: (_g = message.persona) != null ? _g : personaId,
+                speed: (_l = (_k = (_h = message.effective_speed) != null ? _h : speed) != null ? _k : (_j = (_i = this.personas.find((item) => item.id === message.persona)) == null ? void 0 : _i.voice) == null ? void 0 : _j.speed) != null ? _l : DEFAULT_SPEED,
+                compression: (_p = (_o = (_n = message.effective_compression) != null ? _n : (_m = message.text_stats) == null ? void 0 : _m.targetRatio) != null ? _o : ratio) != null ? _p : DEFAULT_COMPRESSION_RATIO,
                 inputChars: input.length,
-                statistics: (_g = message.text_stats) != null ? _g : message.textStats
+                statistics: (_q = message.text_stats) != null ? _q : message.textStats
               };
               void this.saveHistory(entry, pcm).catch((error) => new import_obsidian.Notice(`\u5DF2\u751F\u6210\uFF0C\u4F46\u5386\u53F2\u4FDD\u5B58\u5931\u8D25\uFF1A${humanError(error)}`));
             } catch (error) {
               new import_obsidian.Notice(`\u5DF2\u751F\u6210\uFF0C\u4F46\u5386\u53F2\u4FDD\u5B58\u5931\u8D25\uFF1A${humanError(error)}`);
             }
-            (_h = this.pcmPlayer) == null ? void 0 : _h.markComplete();
+            (_r = this.pcmPlayer) == null ? void 0 : _r.markComplete();
             this.renderPlayerToolbar();
             finish();
           }
@@ -777,7 +791,7 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
       if (!config || !Array.isArray(config.personas) || !config.personas.length) throw new Error("\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u7684\u8BB2\u8FF0\u4EBA\u683C\u3002");
       this.personas = config.personas;
       this.activePersonaId = config.activePersonaId;
-      if (!this.personas.some((item) => item.id === this.selectedPersonaId)) {
+      if (this.selectedPersonaId !== AUTO_PERSONA_ID && !this.personas.some((item) => item.id === this.selectedPersonaId)) {
         this.resetRequestOverrides();
       }
       this.renderPersonaOptions();
@@ -845,31 +859,35 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     const speed = createSelectControl(menuControls);
     this.toolbarSpeedDisplayEl = speed.displayEl;
     this.toolbarSpeedSelectEl = speed.selectEl;
-    addOptions(this.toolbarSpeedSelectEl, SPEED_OPTIONS.map((option) => [String(option.value), option.label]));
+    addOptions(this.toolbarSpeedSelectEl, [["auto", AUTO_PERSONA_NAME], ...SPEED_OPTIONS.map((option) => [String(option.value), option.label])]);
     this.toolbarSpeedSelectEl.onchange = () => {
-      var _a2;
-      this.requestSpeed = Number((_a2 = this.toolbarSpeedSelectEl) == null ? void 0 : _a2.value) || DEFAULT_SPEED;
+      var _a2, _b2;
+      this.requestSpeed = ((_a2 = this.toolbarSpeedSelectEl) == null ? void 0 : _a2.value) === "auto" ? null : Number((_b2 = this.toolbarSpeedSelectEl) == null ? void 0 : _b2.value) || DEFAULT_SPEED;
       this.renderPlayerToolbar();
     };
     const ratio = createSelectControl(menuControls);
     this.toolbarRatioDisplayEl = ratio.displayEl;
     this.toolbarRatioSelectEl = ratio.selectEl;
-    addOptions(this.toolbarRatioSelectEl, COMPRESSION_OPTIONS.map((option) => [String(option.value), option.label]));
+    addOptions(this.toolbarRatioSelectEl, [["auto", AUTO_PERSONA_NAME], ...COMPRESSION_OPTIONS.map((option) => [String(option.value), option.label])]);
     this.toolbarRatioSelectEl.onchange = () => {
-      var _a2;
-      this.requestRatio = Number((_a2 = this.toolbarRatioSelectEl) == null ? void 0 : _a2.value) || DEFAULT_COMPRESSION_RATIO;
+      var _a2, _b2;
+      this.requestRatio = ((_a2 = this.toolbarRatioSelectEl) == null ? void 0 : _a2.value) === "auto" ? null : Number((_b2 = this.toolbarRatioSelectEl) == null ? void 0 : _b2.value) || DEFAULT_COMPRESSION_RATIO;
       this.renderPlayerToolbar();
     };
     this.renderPersonaOptions();
   }
   resetRequestOverrides() {
-    this.selectedPersonaId = defaultPersonaID(this.personas, this.activePersonaId);
-    this.requestSpeed = DEFAULT_SPEED;
-    this.requestRatio = DEFAULT_COMPRESSION_RATIO;
+    this.selectedPersonaId = AUTO_PERSONA_ID;
+    this.requestSpeed = DEFAULT_SELECTED_SPEED;
+    this.requestRatio = DEFAULT_SELECTED_COMPRESSION;
   }
   renderPersonaOptions() {
     if (!this.toolbarVoiceSelectEl) return;
     this.toolbarVoiceSelectEl.replaceChildren();
+    const automatic = document.createElement("option");
+    automatic.value = AUTO_PERSONA_ID;
+    automatic.text = AUTO_PERSONA_NAME;
+    this.toolbarVoiceSelectEl.appendChild(automatic);
     for (const persona of this.personas) {
       const option = document.createElement("option");
       option.value = persona.id;
@@ -908,18 +926,18 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     const progress = this.state.duration > 0 ? Math.max(0, Math.min(1, this.state.currentTime / this.state.duration)) : 0;
     this.toolbarProgressEl.style.width = `${progress * 100}%`;
     this.toolbarVoiceSelectEl.value = this.selectedPersonaId;
-    this.toolbarSpeedSelectEl.value = String(this.requestSpeed);
-    this.toolbarRatioSelectEl.value = String(this.requestRatio);
+    this.toolbarSpeedSelectEl.value = this.requestSpeed === null ? "auto" : String(this.requestSpeed);
+    this.toolbarRatioSelectEl.value = this.requestRatio === null ? "auto" : String(this.requestRatio);
     const persona = this.personas.find((item) => item.id === this.selectedPersonaId);
-    const personaName = (_d = persona == null ? void 0 : persona.name) != null ? _d : "\u672A\u8FDE\u63A5";
-    const speed = choiceLabel(this.requestSpeed, SPEED_OPTIONS);
-    const ratio = choiceLabel(this.requestRatio, COMPRESSION_OPTIONS);
+    const personaName = this.selectedPersonaId === AUTO_PERSONA_ID ? AUTO_PERSONA_NAME : (_d = persona == null ? void 0 : persona.name) != null ? _d : "\u672A\u8FDE\u63A5";
+    const speed = this.requestSpeed === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestSpeed, SPEED_OPTIONS);
+    const ratio = this.requestRatio === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestRatio, COMPRESSION_OPTIONS);
     (_e = this.toolbarVoiceDisplayEl) == null ? void 0 : _e.setText(personaName);
-    this.toolbarVoiceSelectEl.title = persona ? `\u4EBA\u7269\uFF1A${persona.name}\uFF08ID\uFF1A${persona.id}\uFF09` : "\u4EBA\u7269\uFF1A\u672A\u8FDE\u63A5\u670D\u52A1";
-    (_f = this.toolbarSpeedDisplayEl) == null ? void 0 : _f.setText(`${speed}x`);
-    this.toolbarSpeedSelectEl.title = `\u8BED\u901F\uFF1A${speed}x`;
-    (_g = this.toolbarRatioDisplayEl) == null ? void 0 : _g.setText(`${ratio}c`);
-    this.toolbarRatioSelectEl.title = `\u6587\u5B57\u538B\u7F29\uFF1A${ratio}c`;
+    this.toolbarVoiceSelectEl.title = this.selectedPersonaId === AUTO_PERSONA_ID ? "\u4EBA\u7269\uFF1A\u81EA\u52A8\u5339\u914D" : persona ? `\u4EBA\u7269\uFF1A${persona.name}\uFF08ID\uFF1A${persona.id}\uFF09` : "\u4EBA\u7269\uFF1A\u672A\u8FDE\u63A5\u670D\u52A1";
+    (_f = this.toolbarSpeedDisplayEl) == null ? void 0 : _f.setText(this.requestSpeed === null ? speed : `${speed}x`);
+    this.toolbarSpeedSelectEl.title = `\u8BED\u901F\uFF1A${this.requestSpeed === null ? speed : `${speed}x`}`;
+    (_g = this.toolbarRatioDisplayEl) == null ? void 0 : _g.setText(this.requestRatio === null ? ratio : `${ratio}c`);
+    this.toolbarRatioSelectEl.title = `\u6587\u5B57\u538B\u7F29\uFF1A${this.requestRatio === null ? ratio : `${ratio}c`}`;
     this.positionToolbarMenu();
   }
   positionToolbarMenu() {

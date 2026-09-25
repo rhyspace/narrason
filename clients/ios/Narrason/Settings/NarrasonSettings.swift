@@ -10,17 +10,17 @@ final class NarrasonSettings: ObservableObject {
         didSet { defaults.set(serverAddress, forKey: Keys.serverAddress) }
     }
     @Published var selectedPersonaId: String
-    @Published var compressionRatio: Double
-    @Published var speed: Double
+    @Published var compressionRatio: Double?
+    @Published var speed: Double?
 
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         serverAddress = defaults.string(forKey: Keys.serverAddress) ?? "https://rhimac.tail073650.ts.net:17831"
-        selectedPersonaId = ""
-        compressionRatio = NarrasonTerminalContract.defaultCompression
-        speed = NarrasonTerminalContract.defaultSpeed
+        selectedPersonaId = NarrasonTerminalContract.defaultSelectedPersonaID
+        compressionRatio = NarrasonTerminalContract.defaultSelectedCompression
+        speed = NarrasonTerminalContract.defaultSelectedSpeed
         defaults.removeObject(forKey: Keys.selectedPersonaId)
         defaults.removeObject(forKey: Keys.compressionRatio)
         defaults.removeObject(forKey: Keys.speed)
@@ -33,9 +33,9 @@ final class NarrasonSettings: ObservableObject {
     }
 
     func resetRequestOverrides(using configuration: TerminalConfiguration) {
-        selectedPersonaId = configuration.defaultPersonaID
-        compressionRatio = NarrasonTerminalContract.defaultCompression
-        speed = NarrasonTerminalContract.defaultSpeed
+        selectedPersonaId = NarrasonTerminalContract.defaultSelectedPersonaID
+        compressionRatio = NarrasonTerminalContract.defaultSelectedCompression
+        speed = NarrasonTerminalContract.defaultSelectedSpeed
     }
 
     private enum Keys {

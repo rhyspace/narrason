@@ -29,6 +29,7 @@ struct MenuBarContent: View {
         } message: { Text(model.historyError ?? "") }
         .frame(width: 288)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear { model.refreshHistory() }
         .popover(item: $openSetting, arrowEdge: .bottom) { setting in
             settingPopover(for: setting)
         }
@@ -100,44 +101,71 @@ struct MenuBarContent: View {
     }
 
     private var miniPlayer: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Button { player.skip(by: -15) } label: { Image(systemName: "gobackward.15") }
-                Button(action: model.togglePlayback) { Image(systemName: playerSymbol).frame(width: 16, height: 16) }
-                    .keyboardShortcut(.space, modifiers: [])
-                Button { player.skip(by: 15) } label: { Image(systemName: "goforward.15") }
+        VStack(spacing: 8) {
+            HStack(spacing: 9) {
+                NarrasonMark().frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("讲述播放器")
+                        .font(.caption.weight(.semibold))
+                    ScrollingSubtitle(text: model.subtitleText, isActive: activePlayback)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: model.togglePlayback) {
+                    Image(systemName: playerSymbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Color(red: 103 / 255, green: 86 / 255, blue: 232 / 255).opacity(player.isLoaded ? 1 : 0.4), in: Circle())
+                }
+                .disabled(!player.isLoaded)
+                .keyboardShortcut(.space, modifiers: [])
+                .accessibilityLabel(player.isPlaying ? "暂停播放" : "继续播放")
+                Button {
+                    if model.isGenerating { model.cancelGeneration() }
+                    player.stop()
+                } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 10))
+                        .frame(width: 22, height: 30)
+                }
+                .disabled(!player.isLoaded && !model.isGenerating)
+                .accessibilityLabel("停止播放")
             }
-            .font(.system(size: 12, weight: .semibold))
-            .buttonStyle(.borderless)
-            .disabled(!player.isLoaded)
-
-            VStack(alignment: .leading, spacing: 5) {
-                ScrollingSubtitle(text: model.subtitleText, isActive: activePlayback)
+            HStack {
+                Text(model.characterCountsText).lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(Self.time(player.currentTime)) / \(Self.time(player.duration))")
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+            HStack(spacing: 7) {
+                Button { player.skip(by: -15) } label: {
+                    Image(systemName: "gobackward.15").frame(width: 25, height: 25)
+                }
+                .disabled(!player.isLoaded)
+                .accessibilityLabel("后退 15 秒")
                 Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }), in: 0...max(player.duration, 1))
                     .controlSize(.mini)
                     .disabled(!player.isLoaded)
+                    .accessibilityLabel("播放进度")
+                Button { player.skip(by: 15) } label: {
+                    Image(systemName: "goforward.15").frame(width: 25, height: 25)
+                }
+                .disabled(!player.isLoaded)
+                .accessibilityLabel("前进 15 秒")
             }
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(Self.time(player.currentTime))/\(Self.time(player.duration))")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                Text(model.characterCountsText)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(width: 82, alignment: .trailing)
+            .font(.system(size: 12, weight: .semibold))
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
     }
 
     private var requestSettings: some View {
         HStack(spacing: 8) {
             settingsButton(title: "人物", value: selectedPersonaName, setting: .persona)
-            settingsButton(title: "压缩", value: Self.ratio(model.selectedCompressionRatio), setting: .compression)
-            settingsButton(title: "语速", value: NarrasonTerminalContract.speedLabel(model.selectedSpeed), setting: .speed)
+            settingsButton(title: "压缩", value: model.selectedCompressionRatio.map(Self.ratio) ?? NarrasonTerminalContract.automaticSettingName, setting: .compression)
+            settingsButton(title: "语速", value: model.selectedSpeed.map(NarrasonTerminalContract.speedLabel) ?? NarrasonTerminalContract.automaticSettingName, setting: .speed)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -190,6 +218,12 @@ struct MenuBarContent: View {
                     }
                 }.frame(maxHeight: 280)
             case .persona:
+                Button {
+                    model.selectedPersonaId = NarrasonTerminalContract.autoPersonaID
+                    openSetting = nil
+                } label: {
+                    menuChoice(NarrasonTerminalContract.autoPersonaName, selected: model.selectedPersonaId == NarrasonTerminalContract.autoPersonaID)
+                }
                 ForEach(model.configuration?.personas ?? [], id: \.id) { persona in
                     Button {
                         model.selectedPersonaId = persona.id
@@ -199,6 +233,12 @@ struct MenuBarContent: View {
                     }
                 }
             case .compression:
+                Button {
+                    model.selectedCompressionRatio = nil
+                    openSetting = nil
+                } label: {
+                    menuChoice(NarrasonTerminalContract.automaticSettingName, selected: model.selectedCompressionRatio == nil)
+                }
                 ForEach(model.compressionRatios, id: \.self) { value in
                     Button {
                         model.selectedCompressionRatio = value
@@ -208,6 +248,12 @@ struct MenuBarContent: View {
                     }
                 }
             case .speed:
+                Button {
+                    model.selectedSpeed = nil
+                    openSetting = nil
+                } label: {
+                    menuChoice(NarrasonTerminalContract.automaticSettingName, selected: model.selectedSpeed == nil)
+                }
                 ForEach(model.speeds, id: \.self) { value in
                     Button {
                         model.selectedSpeed = value
@@ -276,6 +322,7 @@ struct MenuBarContent: View {
     }
     private var selectedPersonaName: String {
         let id = model.selectedPersonaId
+        if id == NarrasonTerminalContract.autoPersonaID { return NarrasonTerminalContract.autoPersonaName }
         return model.configuration?.personas.first(where: { $0.id == id })?.name ?? "等待服务"
     }
     private var statusColor: Color {

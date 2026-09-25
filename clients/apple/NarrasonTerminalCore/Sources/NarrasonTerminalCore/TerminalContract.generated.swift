@@ -22,6 +22,12 @@ public enum NarrasonTerminalContract {
     public static let pcmChannels = 1
     public static let pcmBytesPerSample = 2
     public static let defaultPersonaName = "李易"
+    public static let autoPersonaID = "auto"
+    public static let autoPersonaName = "自动"
+    public static let defaultSelectedPersonaID = "auto"
+    public static let defaultSelectedCompression: Double? = nil
+    public static let defaultSelectedSpeed: Double? = nil
+    public static let automaticSettingName = "自动"
     public static let defaultCompression = 0.6
     public static let defaultSpeed = 1.1
     public static let compressionOptions = [TerminalChoice(value: 0.2, label: "0.2"), TerminalChoice(value: 0.4, label: "0.4"), TerminalChoice(value: 0.6, label: "0.6"), TerminalChoice(value: 0.8, label: "0.8"), TerminalChoice(value: 1.0, label: "1.0"), TerminalChoice(value: 1.2, label: "1.2")]

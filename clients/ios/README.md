@@ -17,6 +17,12 @@ App Intent 不读取剪贴板，也不会把 App 拉到前台。触发仍由 Sho
 
 App 使用自动签名并选择本地 Apple Developer Team。
 
+## iCloud signing switch
+
+完整的 iCloud 配置保留在 `Narrason/Narrason.entitlements`，但当前个人开发团队不支持 iCloud。现在 Debug 和 Release 都通过 `NARRASON_ICLOUD_ENTITLEMENTS_FILE` 使用空的 `Narrason/Narrason.Local.entitlements`，所以可以先安装到个人 iPhone。
+
+注册付费 Apple Developer Team 并启用 `iCloud.com.caoyunyu.narrason` 后，把该开关改为 `Narrason/Narrason.entitlements`，再重新编译即可恢复 iCloud 签名能力。
+
 ## Shortcut
 
 创建包含两个动作的 Shortcut：

@@ -99,6 +99,7 @@ export const personaSchema = z.object({
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
   name: z.string().trim().min(1).max(80),
   description: z.string().max(240).default(""),
+  tags: z.array(z.string().trim().min(1).max(40)).max(24).default([]),
   language: z.object({
     prompt: z.string().max(4000).default("表达自然，保持知识型讲述者的清晰感；遇到复杂概念时优先解释再展开。"),
     richLanguageTags: z.string().max(1600).default(""),
@@ -135,7 +136,7 @@ export const configSchema = z.object({
     billingMode: z.enum(["auto", "payg", "token-plan"]).default("auto"),
     workspaceId: z.string().max(128).default(""),
     region: z.literal("cn-beijing").default("cn-beijing"),
-    llmEndpoint: z.string().url().default("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"),
+    llmEndpoint: z.string().url().default("https://dashscope.aliyuncs.com/compatible-mode/v1/responses"),
     llmModel: z.string().max(128).default(""),
     llmThinking: z.boolean().default(false),
     enabledModels: z.array(z.enum(modelIds)).min(1).default([...modelIds]),
@@ -158,11 +159,20 @@ export const configSchema = z.object({
   personas: z.array(personaSchema).min(1),
 }).superRefine((config, context) => {
   const ids = new Set<string>();
+  const tags = new Set<string>();
   config.personas.forEach((persona, index) => {
     if (ids.has(persona.id)) {
       context.addIssue({ code: "custom", path: ["personas", index, "id"], message: "人物 ID 必须唯一。" });
     }
     ids.add(persona.id);
+    if (persona.id === "auto") context.addIssue({ code: "custom", path: ["personas", index, "id"], message: "auto 保留给自动选人模式。" });
+    persona.tags.forEach((tag, tagIndex) => {
+      const key = tag.toLocaleLowerCase();
+      if (key === "auto" || key === "自动" || tags.has(key)) {
+        context.addIssue({ code: "custom", path: ["personas", index, "tags", tagIndex], message: "标签须在所有人物中唯一，且不能使用“自动”。" });
+      }
+      tags.add(key);
+    });
     const voiceIds = new Set<string>();
     persona.voice.identities.forEach((identity, voiceIndex) => {
       if (voiceIds.has(identity.id)) context.addIssue({ code: "custom", path: ["personas", index, "voice", "identities", voiceIndex, "id"], message: "声音身份 ID 必须唯一。" });
@@ -192,7 +202,14 @@ export function createDefaultConfig(): NarrasonConfig {
     personas: [{ id: "default", name: "默认讲述者", createdAt, updatedAt: createdAt, language: {}, performance: {}, voice: {} }],
   });
   config.oralization.prompt = buildUnifiedOralizationDocument(config.oralization.rules);
+  config.provider.llmEndpoint = configuredTextEndpoint(config.provider.billingMode);
   return config;
+}
+
+function configuredTextEndpoint(mode: NarrasonConfig["provider"]["billingMode"]): string {
+  return mode === "payg"
+    ? "https://dashscope.aliyuncs.com/compatible-mode/v1/responses"
+    : "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/responses";
 }
 
 function parseEnv(text: string): Record<string, string> {
@@ -256,9 +273,7 @@ export class ConfigStore {
   async saveConfig(input: unknown): Promise<NarrasonConfig> {
     const parsed = migrateConfig(input);
     parsed.provider.workspaceId = "";
-    parsed.provider.llmEndpoint = parsed.provider.billingMode === "payg"
-      ? "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-      : "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions";
+    parsed.provider.llmEndpoint = configuredTextEndpoint(parsed.provider.billingMode);
     if (parsed.provider.billingMode === "token-plan") {
       parsed.engine.defaultModel = "qwen-audio-3.0-tts-plus";
       parsed.provider.enabledModels = ["qwen-audio-3.0-tts-plus"];
@@ -460,6 +475,7 @@ function migrateConfig(input: unknown): NarrasonConfig {
   }
   const config = configSchema.parse(next);
   config.oralization.prompt = buildUnifiedOralizationDocument(config.oralization.rules);
+  config.provider.llmEndpoint = configuredTextEndpoint(config.provider.billingMode);
   return config;
 }
 

@@ -101,12 +101,12 @@ public struct TerminalSpeechRequest: Encodable, Sendable {
     public let model: String
     public let input: String
     public let voice: String
-    public let oralizationRatio: Double
-    public let speed: Double
+    public let oralizationRatio: Double?
+    public let speed: Double?
     public let responseFormat: String
     public let terminalId: String
 
-    public init(input: String, voice: String, oralizationRatio: Double, speed: Double, terminalId: String) {
+    public init(input: String, voice: String, oralizationRatio: Double?, speed: Double?, terminalId: String) {
         model = NarrasonTerminalContract.model
         self.input = input
         self.voice = voice
@@ -129,6 +129,9 @@ public struct TerminalStreamingCompletion: Sendable {
     public let timings: TerminalTimings?
     public let textStats: TerminalTextStatistics?
     public let displayTitle: String?
+    public let personaID: String?
+    public let effectiveSpeed: Double?
+    public let effectiveCompression: Double?
 }
 
 struct TerminalConfigurationEnvelope: Decodable {
@@ -147,12 +150,16 @@ struct TerminalStreamEnvelope: Decodable {
     struct StreamError: Decodable { let message: String }
 
     let type: String
+    let effectiveSpeed: Double?
+    let effectiveCompression: Double?
     let format: String?
     let sampleRate: Int?
     let timings: TerminalTimings?
     let textStats: TerminalTextStatistics?
     let progressTextStats: TerminalTextStatistics?
     let displayTitle: String?
+    let iconName: String?
+    let persona: String?
     let text: String?
     let error: StreamError?
     let stage: String?
@@ -161,10 +168,13 @@ struct TerminalStreamEnvelope: Decodable {
     let elapsedMs: Int?
 
     enum CodingKeys: String, CodingKey {
-        case type, format, timings, text, error, stage, current, total, elapsedMs
+        case type, format, timings, text, error, stage, current, total, elapsedMs, persona
         case sampleRate = "sample_rate"
         case textStats = "text_stats"
         case progressTextStats = "textStats"
         case displayTitle = "display_title"
+        case iconName = "icon_name"
+        case effectiveSpeed = "effective_speed"
+        case effectiveCompression = "effective_compression"
     }
 }

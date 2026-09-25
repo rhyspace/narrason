@@ -3,9 +3,13 @@ import {
   TerminalHistoryCapture,
   type TerminalHistoryEntry,
   buildSpeechRequest,
+  AUTO_PERSONA_ID,
+  AUTO_PERSONA_NAME,
   choiceLabel,
   COMPRESSION_OPTIONS,
   DEFAULT_COMPRESSION_RATIO,
+  DEFAULT_SELECTED_COMPRESSION,
+  DEFAULT_SELECTED_SPEED,
   DEFAULT_SPEED,
   defaultPersonaID,
   PCM16StreamModel,
@@ -202,9 +206,9 @@ export default class NarrasonObsidianPlugin extends Plugin {
   private pcmPlayer: PcmStreamPlayer | null = null;
   private personas: NarrasonPersona[] = [];
   private activePersonaId = "";
-  private selectedPersonaId = "";
-  private requestSpeed: number = DEFAULT_SPEED;
-  private requestRatio: number = DEFAULT_COMPRESSION_RATIO;
+  private selectedPersonaId: string = AUTO_PERSONA_ID;
+  private requestSpeed: number | null = DEFAULT_SELECTED_SPEED;
+  private requestRatio: number | null = DEFAULT_SELECTED_COMPRESSION;
   private state: PlayerState = { status: "idle", message: "准备朗读", currentTime: 0, duration: 0 };
   private readonly runInformation = new TerminalRunInformation();
 
@@ -341,7 +345,9 @@ export default class NarrasonObsidianPlugin extends Plugin {
     try {
       if (!this.personas.length && !(await this.refreshServiceConfig(true))) throw new Error("无法读取 Narrason 的讲述人格配置。");
       if (runId !== this.requestRunId) return;
-      const persona = this.personas.find((item) => item.id === this.selectedPersonaId) ?? this.personas.find((item) => item.id === defaultPersonaID(this.personas, this.activePersonaId));
+      const persona = this.selectedPersonaId === AUTO_PERSONA_ID
+        ? { id: AUTO_PERSONA_ID, name: AUTO_PERSONA_NAME }
+        : this.personas.find((item) => item.id === this.selectedPersonaId) ?? this.personas.find((item) => item.id === defaultPersonaID(this.personas, this.activePersonaId));
       if (!persona) throw new Error("Narrason 尚未配置可用的讲述人格。");
       const speed = this.requestSpeed;
       const ratio = this.requestRatio;
@@ -472,7 +478,7 @@ export default class NarrasonObsidianPlugin extends Plugin {
     }
   }
 
-  private requestNarration(input: string, personaId: string, speed: number, ratio: number, runId: number): Promise<void> {
+  private requestNarration(input: string, personaId: string, speed: number | null, ratio: number | null, runId: number): Promise<void> {
     const capture = new TerminalHistoryCapture();
     const url = streamURL(normalizeServerAddress(this.settings.serverAddress));
     return new Promise<void>((resolve, reject) => {
@@ -544,7 +550,9 @@ export default class NarrasonObsidianPlugin extends Plugin {
               const entry: TerminalHistoryEntry = {
                 id: crypto.randomUUID(), createdAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
                 title: capture.title || capture.script.slice(0, 36) || "讲述", script: capture.script,
-                sampleRate: capture.sampleRate, voice: personaId, speed, compression: ratio,
+                sampleRate: capture.sampleRate, voice: message.persona ?? personaId,
+                speed: message.effective_speed ?? speed ?? this.personas.find((item) => item.id === message.persona)?.voice?.speed ?? DEFAULT_SPEED,
+                compression: message.effective_compression ?? message.text_stats?.targetRatio ?? ratio ?? DEFAULT_COMPRESSION_RATIO,
                 inputChars: input.length, statistics: message.text_stats ?? message.textStats,
               };
               void this.saveHistory(entry, pcm).catch(error => new Notice(`已生成，但历史保存失败：${humanError(error)}`));
@@ -596,7 +604,7 @@ export default class NarrasonObsidianPlugin extends Plugin {
       if (!config || !Array.isArray(config.personas) || !config.personas.length) throw new Error("服务没有返回可用的讲述人格。");
       this.personas = config.personas;
       this.activePersonaId = config.activePersonaId;
-      if (!this.personas.some((item) => item.id === this.selectedPersonaId)) {
+      if (this.selectedPersonaId !== AUTO_PERSONA_ID && !this.personas.some((item) => item.id === this.selectedPersonaId)) {
         this.resetRequestOverrides();
       }
       this.renderPersonaOptions();
@@ -667,31 +675,35 @@ export default class NarrasonObsidianPlugin extends Plugin {
     const speed = createSelectControl(menuControls);
     this.toolbarSpeedDisplayEl = speed.displayEl;
     this.toolbarSpeedSelectEl = speed.selectEl;
-    addOptions(this.toolbarSpeedSelectEl, SPEED_OPTIONS.map((option) => [String(option.value), option.label]));
+    addOptions(this.toolbarSpeedSelectEl, [["auto", AUTO_PERSONA_NAME], ...SPEED_OPTIONS.map((option) => [String(option.value), option.label] as [string, string])]);
     this.toolbarSpeedSelectEl.onchange = () => {
-      this.requestSpeed = Number(this.toolbarSpeedSelectEl?.value) || DEFAULT_SPEED;
+      this.requestSpeed = this.toolbarSpeedSelectEl?.value === "auto" ? null : Number(this.toolbarSpeedSelectEl?.value) || DEFAULT_SPEED;
       this.renderPlayerToolbar();
     };
     const ratio = createSelectControl(menuControls);
     this.toolbarRatioDisplayEl = ratio.displayEl;
     this.toolbarRatioSelectEl = ratio.selectEl;
-    addOptions(this.toolbarRatioSelectEl, COMPRESSION_OPTIONS.map((option) => [String(option.value), option.label]));
+    addOptions(this.toolbarRatioSelectEl, [["auto", AUTO_PERSONA_NAME], ...COMPRESSION_OPTIONS.map((option) => [String(option.value), option.label] as [string, string])]);
     this.toolbarRatioSelectEl.onchange = () => {
-      this.requestRatio = Number(this.toolbarRatioSelectEl?.value) || DEFAULT_COMPRESSION_RATIO;
+      this.requestRatio = this.toolbarRatioSelectEl?.value === "auto" ? null : Number(this.toolbarRatioSelectEl?.value) || DEFAULT_COMPRESSION_RATIO;
       this.renderPlayerToolbar();
     };
     this.renderPersonaOptions();
   }
 
   private resetRequestOverrides() {
-    this.selectedPersonaId = defaultPersonaID(this.personas, this.activePersonaId);
-    this.requestSpeed = DEFAULT_SPEED;
-    this.requestRatio = DEFAULT_COMPRESSION_RATIO;
+    this.selectedPersonaId = AUTO_PERSONA_ID;
+    this.requestSpeed = DEFAULT_SELECTED_SPEED;
+    this.requestRatio = DEFAULT_SELECTED_COMPRESSION;
   }
 
   private renderPersonaOptions() {
     if (!this.toolbarVoiceSelectEl) return;
     this.toolbarVoiceSelectEl.replaceChildren();
+    const automatic = document.createElement("option");
+    automatic.value = AUTO_PERSONA_ID;
+    automatic.text = AUTO_PERSONA_NAME;
+    this.toolbarVoiceSelectEl.appendChild(automatic);
     for (const persona of this.personas) {
       const option = document.createElement("option");
       option.value = persona.id;
@@ -731,18 +743,18 @@ export default class NarrasonObsidianPlugin extends Plugin {
     const progress = this.state.duration > 0 ? Math.max(0, Math.min(1, this.state.currentTime / this.state.duration)) : 0;
     this.toolbarProgressEl.style.width = `${progress * 100}%`;
     this.toolbarVoiceSelectEl.value = this.selectedPersonaId;
-    this.toolbarSpeedSelectEl.value = String(this.requestSpeed);
-    this.toolbarRatioSelectEl.value = String(this.requestRatio);
+    this.toolbarSpeedSelectEl.value = this.requestSpeed === null ? "auto" : String(this.requestSpeed);
+    this.toolbarRatioSelectEl.value = this.requestRatio === null ? "auto" : String(this.requestRatio);
     const persona = this.personas.find((item) => item.id === this.selectedPersonaId);
-    const personaName = persona?.name ?? "未连接";
-    const speed = choiceLabel(this.requestSpeed, SPEED_OPTIONS);
-    const ratio = choiceLabel(this.requestRatio, COMPRESSION_OPTIONS);
+    const personaName = this.selectedPersonaId === AUTO_PERSONA_ID ? AUTO_PERSONA_NAME : persona?.name ?? "未连接";
+    const speed = this.requestSpeed === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestSpeed, SPEED_OPTIONS);
+    const ratio = this.requestRatio === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestRatio, COMPRESSION_OPTIONS);
     this.toolbarVoiceDisplayEl?.setText(personaName);
-    this.toolbarVoiceSelectEl.title = persona ? `人物：${persona.name}（ID：${persona.id}）` : "人物：未连接服务";
-    this.toolbarSpeedDisplayEl?.setText(`${speed}x`);
-    this.toolbarSpeedSelectEl.title = `语速：${speed}x`;
-    this.toolbarRatioDisplayEl?.setText(`${ratio}c`);
-    this.toolbarRatioSelectEl.title = `文字压缩：${ratio}c`;
+    this.toolbarVoiceSelectEl.title = this.selectedPersonaId === AUTO_PERSONA_ID ? "人物：自动匹配" : persona ? `人物：${persona.name}（ID：${persona.id}）` : "人物：未连接服务";
+    this.toolbarSpeedDisplayEl?.setText(this.requestSpeed === null ? speed : `${speed}x`);
+    this.toolbarSpeedSelectEl.title = `语速：${this.requestSpeed === null ? speed : `${speed}x`}`;
+    this.toolbarRatioDisplayEl?.setText(this.requestRatio === null ? ratio : `${ratio}c`);
+    this.toolbarRatioSelectEl.title = `文字压缩：${this.requestRatio === null ? ratio : `${ratio}c`}`;
     this.positionToolbarMenu();
   }
 

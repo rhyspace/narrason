@@ -15,6 +15,11 @@ export interface TerminalPersonaChoice {
 
 export const DEFAULT_COMPRESSION_RATIO = TERMINAL_CONTRACT.defaultRequest.compression;
 export const DEFAULT_SPEED = TERMINAL_CONTRACT.defaultRequest.speed;
+export const AUTO_PERSONA_ID = TERMINAL_CONTRACT.autoPersona.id;
+export const AUTO_PERSONA_NAME = TERMINAL_CONTRACT.autoPersona.name;
+export const DEFAULT_PERSONA_ID = TERMINAL_CONTRACT.defaultSelection.persona;
+export const DEFAULT_SELECTED_COMPRESSION: number | null = TERMINAL_CONTRACT.defaultSelection.compression === "auto" ? null : Number(TERMINAL_CONTRACT.defaultSelection.compression);
+export const DEFAULT_SELECTED_SPEED: number | null = TERMINAL_CONTRACT.defaultSelection.speed === "auto" ? null : Number(TERMINAL_CONTRACT.defaultSelection.speed);
 
 export function defaultPersonaID(personas: readonly TerminalPersonaChoice[], activePersonaId: string | undefined): string {
   const preferred = personas.find((persona) => persona.name.trim() === TERMINAL_CONTRACT.defaultRequest.personaName);
@@ -59,19 +64,22 @@ export interface TerminalStreamMessage {
   textStats?: TerminalTextStatistics;
   text_stats?: TerminalTextStatistics;
   display_title?: string;
+  persona?: string;
+  effective_speed?: number;
+  effective_compression?: number;
   timings?: TerminalTimings;
   text?: string;
   error?: { message?: string };
 }
 
-export function buildSpeechRequest(input: string, personaId: string, speed: number, ratio: number) {
+export function buildSpeechRequest(input: string, personaId: string, speed: number | null, ratio: number | null) {
   return {
     model: TERMINAL_CONTRACT.model,
     input,
     voice: personaId,
     response_format: TERMINAL_CONTRACT.audio.format,
-    speed,
-    oralization_ratio: ratio,
+    ...(speed === null ? {} : { speed }),
+    ...(ratio === null ? {} : { oralization_ratio: ratio }),
     terminal_id: TERMINAL_CONTRACT.terminals.obsidian,
   };
 }

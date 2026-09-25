@@ -21,6 +21,9 @@ targets:
     resources:
       - path: Narrason/Resources/Assets.xcassets
       - path: Narrason/SharedAssets.xcassets
+      - path: Narrason/Resources/Lucide/lucide.ttf
+      - path: Narrason/Resources/Lucide/codepoints.json
+      - path: Narrason/Resources/Lucide/LICENSE
     dependencies:
       - package: NarrasonTerminalCore
     settings:
@@ -28,5 +31,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios
         PRODUCT_NAME: Narrason
         INFOPLIST_FILE: Narrason/Resources/Info.plist
+        # Personal teams cannot sign iCloud entitlements. Keep the full
+        # Narrason.entitlements file for later, but use the empty local file
+        # until a paid Apple Developer Team is available.
+        NARRASON_ICLOUD_ENTITLEMENTS_FILE: Narrason/Narrason.Local.entitlements
+        CODE_SIGN_ENTITLEMENTS: "$(NARRASON_ICLOUD_ENTITLEMENTS_FILE)"
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: false

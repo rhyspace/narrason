@@ -31,8 +31,8 @@ struct NarrasonClient: Sendable {
     func synthesizeStreaming(
         text: String,
         voice: String,
-        oralizationRatio: Double,
-        speed: Double,
+        oralizationRatio: Double?,
+        speed: Double?,
         cancellation: TerminalCancellation,
         onAccepted: (Int) throws -> Void,
         onProgress: (PipelineProgressSnapshot) -> Void,

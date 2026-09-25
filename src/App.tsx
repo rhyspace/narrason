@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
-  ArrowRight, CaretDown, CheckCircle, Cloud, Cpu, DownloadSimple, FileText, FloppyDisk, Headphones,
+  ArrowRight, CaretDown, CheckCircle, Cloud, Cpu, DownloadSimple, FileText, FloppyDisk, Headphones, Star,
   Key, ListBullets, LockKey, Play, Plus, SlidersHorizontal, SpeakerHigh, Stack, UploadSimple,
   Trash, UserFocus, Waveform, X, XCircle,
 } from "@phosphor-icons/react";
@@ -12,6 +12,7 @@ type Persona = {
   id: string;
   name: string;
   description: string;
+  tags: string[];
   language: { prompt: string; richLanguageTags: string; targetRatio: number; temperature: number };
   performance: { instructions: string };
   voice: {
@@ -78,7 +79,7 @@ type RunLog = {
   request: { model: string; personaId: string; personaName: string; voiceIdentityId: string; voiceIdentityName: string; format: string; sampleRate: number; speed: number; speedSource: "request" | "persona"; oralizationRatio: number; instructionsChars: number; inputChars: number; inputSha256?: string };
   service: { billingMode: string; languageModel: string; thinkingEnabled: boolean };
   stages: Array<{ stage: string; at: string; elapsedMs: number; current?: number; total?: number }>;
-  result?: { providerModel: string; providerRoute: "payg" | "token-plan"; upstream: { accessPoint: "按量付费" | "Token Plan"; textEndpoint: string; speechEndpoint: string; speechTransport: "websocket" | "http" }; fallbackReason?: "token-plan-quota" | "token-plan-unpurchased"; audioBytes: number; segments: number; timings: { queueWaitMs: number; prepareMs: number; oralizeMs: number; ttsMs: number; downloadMs: number; mergeMs: number; totalMs: number; segments: number }; textStats: { inputChars: number; oralizedChars: number; targetRatio: number }; tokenUsage?: { promptTokens: number; completionTokens: number; totalTokens: number }; metrics: { actualCompressionRatio: number; textFirstTokenMs: number | null; textTotalMs: number; textCharsPerSecond: number; voiceFirstAudioMs: number; voiceTotalMs: number; audioDurationMs: number; rtf: number | null } };
+  result?: { providerModel: string; providerRoute: "payg" | "token-plan"; upstream: { accessPoint: "按量付费" | "Token Plan"; textEndpoint: string; speechEndpoint: string; speechTransport: "websocket" | "http" }; fallbackReason?: "token-plan-quota" | "token-plan-unpurchased"; audioBytes: number; segments: number; timings: { queueWaitMs: number; prepareMs: number; oralizeMs: number; ttsMs: number; downloadMs: number; mergeMs: number; totalMs: number; segments: number }; textStats: { inputChars: number; oralizedChars: number; targetRatio: number }; tokenUsage?: { promptTokens: number; completionTokens: number; totalTokens: number; cachedInputTokens?: number }; metrics: { actualCompressionRatio: number; textFirstTokenMs: number | null; textTotalMs: number; textCharsPerSecond: number; voiceFirstAudioMs: number; voiceTotalMs: number; audioDurationMs: number; rtf: number | null } };
   error?: { code: string; message: string };
 };
 type RunLogPayload = { records: RunLog[]; summary: { total: number; succeeded: number; failed: number; cancelled: number; active: number; successRate: number; inputChars: number; oralizedChars: number; audioBytes: number; averageTotalMs: number; tokenUsageRuns: number; promptTokens: number; completionTokens: number; totalTokens: number; bySource: Array<{ source: string; count: number }>; byUpstream: Array<{ route: "payg" | "token-plan"; accessPoint: "按量付费" | "Token Plan"; count: number; succeeded: number; failed: number; cancelled: number; inputChars: number; oralizedChars: number; audioBytes: number; totalTokens: number; averageTotalMs: number }> }; retention: { maxEntries: number; retentionDays: number } };
@@ -120,6 +121,7 @@ function normalizeConfigShape(config: NarrasonConfig): NarrasonConfig {
       : [structuredClone(DEFAULT_ORALIZATION_RULES[0]), ...savedRules];
   return {
     ...config,
+    personas: config.personas.map((persona) => ({ ...persona, tags: persona.tags ?? [] })),
     oralization: {
       ...config.oralization,
       rules,
@@ -157,6 +159,8 @@ export function App() {
   const [uploadIdentityId, setUploadIdentityId] = useState<string | null>(null);
   const [activePage, setActivePage] = useState<PageId>("engine");
   const [personasExpanded, setPersonasExpanded] = useState(true);
+  const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState("");
   const [runLogs, setRunLogs] = useState<RunLogPayload | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logStatus, setLogStatus] = useState<"all" | RunLogStatus>("all");
@@ -167,7 +171,7 @@ export function App() {
   const masterRef = useRef<HTMLInputElement>(null);
 
   const config = state?.config;
-  const persona = useMemo(() => config?.personas.find((item) => item.id === config.activePersonaId), [config]);
+  const persona = useMemo(() => config?.personas.find((item) => item.id === editingPersonaId) ?? config?.personas.find((item) => item.id === config.activePersonaId), [config, editingPersonaId]);
 
   useEffect(() => {
     void loadConfig();
@@ -225,7 +229,7 @@ export function App() {
 
   function updatePersona(mutator: (next: Persona) => void) {
     updateConfig((next) => {
-      const active = next.personas.find((item) => item.id === next.activePersonaId);
+      const active = next.personas.find((item) => item.id === persona?.id);
       if (!active) return;
       mutator(active);
       active.updatedAt = new Date().toISOString();
@@ -239,12 +243,13 @@ export function App() {
       return;
     }
     updateConfig((next) => {
-      const active = next.personas.find((item) => item.id === next.activePersonaId);
+      const active = next.personas.find((item) => item.id === persona.id);
       if (!active) return;
       active.id = value;
       active.updatedAt = new Date().toISOString();
-      next.activePersonaId = value;
+      if (next.activePersonaId === persona.id) next.activePersonaId = value;
     });
+    setEditingPersonaId(value);
   }
 
   async function save() {
@@ -288,10 +293,11 @@ export function App() {
     const id = `narrator_${Date.now().toString(36)}`;
     const createdAt = new Date().toISOString();
     const copy: Persona = structuredClone(persona);
-    Object.assign(copy, { id, name: "新讲述者", description: "", createdAt, updatedAt: createdAt });
+    Object.assign(copy, { id, name: "新讲述者", description: "", tags: [], createdAt, updatedAt: createdAt });
     copy.voice.activeIdentityId = "voice_1";
     copy.voice.identities = [{ id: "voice_1", name: "声音 01", flashVoiceId: "", plusVoiceId: "", previewPrompt: VOICE_PREVIEW_PROMPTS[0] }];
-    updateConfig((next) => { next.personas.push(copy); next.activePersonaId = id; });
+    updateConfig((next) => { next.personas.push(copy); });
+    setEditingPersonaId(id);
     setActivePage("personalization");
     setPersonasExpanded(true);
     showSuccess("已创建新人物草稿，请自定义人物 ID 后保存。 ");
@@ -307,9 +313,22 @@ export function App() {
     updateConfig((next) => {
       const currentIndex = next.personas.findIndex((item) => item.id === persona.id);
       next.personas = next.personas.filter((item) => item.id !== persona.id);
-      next.activePersonaId = next.personas[Math.min(currentIndex, next.personas.length - 1)].id;
+      if (next.activePersonaId === persona.id) next.activePersonaId = next.personas[Math.min(currentIndex, next.personas.length - 1)].id;
     });
+    setEditingPersonaId(null);
     showSuccess(`已删除“${persona.name}”草稿，请保存配置以生效。 `);
+  }
+
+  function addTag() {
+    if (!config || !persona) return;
+    const tag = tagDraft.trim();
+    if (!tag) return;
+    if (tag.length > 40 || ["自动", "auto"].includes(tag.toLocaleLowerCase()) || config.personas.some((item) => item.tags?.some((value) => value.toLocaleLowerCase() === tag.toLocaleLowerCase()))) {
+      showError(new Error("标签最多 40 字，须全局唯一，且不能是“自动”。"));
+      return;
+    }
+    updatePersona((next) => { next.tags = [...(next.tags ?? []), tag]; });
+    setTagDraft("");
   }
 
   async function uploadMaster(event: ChangeEvent<HTMLInputElement>) {
@@ -466,7 +485,7 @@ export function App() {
                   <CaretDown className={personasExpanded ? "nav-caret expanded" : "nav-caret"} size={13} weight="bold" />
                 </button>
                 {personasExpanded && <div className="persona-nav-list" aria-label="讲述人物">
-                  {config.personas.map((item) => <button key={item.id} type="button" className={activePage === "personalization" && item.id === persona.id ? "persona-nav-item active" : "persona-nav-item"} onClick={() => { updateConfig((next) => { next.activePersonaId = item.id; }); setActivePage("personalization"); mainRef.current?.scrollTo({ top: 0 }); }}><span className="persona-nav-avatar">{item.name.trim().slice(0, 1) || "人"}</span><span><strong>{item.name || "未命名人物"}</strong><small>{item.description || "讲述人物"}</small></span></button>)}
+                  {config.personas.map((item) => <button key={item.id} type="button" className={activePage === "personalization" && item.id === persona.id ? "persona-nav-item active" : "persona-nav-item"} onClick={() => { setEditingPersonaId(item.id); setTagDraft(""); setActivePage("personalization"); mainRef.current?.scrollTo({ top: 0 }); }}><span className="persona-nav-avatar">{item.name.trim().slice(0, 1) || "人"}</span><span><strong>{item.name || "未命名人物"}{item.id === config.activePersonaId && <Star size={11} weight="fill" className="default-star" aria-label="默认人物" />}</strong><small>{item.tags?.length ? item.tags.join(" · ") : "暂无标签"}</small></span></button>)}
                   <button type="button" className="persona-nav-add" onClick={addPersona}><Plus size={13} weight="bold" /> 添加人物</button>
                 </div>}
               </div>
@@ -483,6 +502,7 @@ export function App() {
           <div className="header-actions">
             {activePage === "logs" ? <button className="secondary" onClick={() => void loadLogs()} disabled={logsLoading}><ArrowRight size={17} /> {logsLoading ? "刷新中…" : "刷新记录"}</button> : <>
               <StatusBadge readiness={state.readiness} />
+              {activePage === "personalization" && <button className="secondary" onClick={() => updateConfig((next) => { next.activePersonaId = persona.id; })} disabled={persona.id === config.activePersonaId}><Star size={17} weight={persona.id === config.activePersonaId ? "fill" : "regular"} /> {persona.id === config.activePersonaId ? "默认人物" : "设为默认"}</button>}
               {activePage === "personalization" && <button className="danger-ghost" onClick={deletePersona} disabled={config.personas.length <= 1}><Trash size={17} /> 删除人物</button>}
               {activePage === "personalization" && <button className="secondary" onClick={() => void preview()} disabled={previewing}><Play size={17} weight="fill" /> 预览人物</button>}
               <button className="primary" onClick={() => void save()} disabled={loading}><FloppyDisk size={17} /> {loading ? "处理中…" : "保存配置"}</button>
@@ -587,7 +607,7 @@ export function App() {
         {activePage === "personalization" && <div className="page-content">
           <section className="persona-switcher persona-summary">
             <div className="persona-avatar"><UserFocus size={22} weight="duotone" /></div>
-            <div><small>正在编辑的人物</small><strong>{persona.name}</strong><span>{persona.description || "完整的语言、表演与声音身份"}</span></div>
+            <div><small>正在编辑的人物</small><strong>{persona.name}</strong><span>{persona.id === config.activePersonaId ? "默认兜底人物 · " : ""}{persona.tags?.length ? persona.tags.join(" · ") : "尚未分配自动选择标签"}</span></div>
             <span className="persona-count">人物 {config.personas.findIndex((item) => item.id === persona.id) + 1} / {config.personas.length}</span>
           </section>
 
@@ -596,7 +616,7 @@ export function App() {
           <div className="persona-name-row">
             <Field label="人物 ID（API voice）" value={persona.id} placeholder="例如 knowledge_podcast" onChange={updatePersonaId} />
             <Field label="人物名称" value={persona.name} onChange={(value) => updatePersona((next) => { next.name = value; })} />
-            <Field label="人物说明" value={persona.description} placeholder="例如：知识型播客讲述者" onChange={(value) => updatePersona((next) => { next.description = value; })} />
+            <div className="persona-tags-field"><label htmlFor={`persona-tags-${persona.id}`}>自动选择标签</label><div className="persona-tags">{(persona.tags ?? []).map((tag) => <span className="persona-tag" key={tag}>{tag}<button type="button" title={`删除标签 ${tag}`} aria-label={`删除标签 ${tag}`} onClick={() => updatePersona((next) => { next.tags = next.tags.filter((value) => value !== tag); })}><X size={10} weight="bold" /></button></span>)}<input id={`persona-tags-${persona.id}`} value={tagDraft} placeholder="输入标签，回车添加" maxLength={40} onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addTag(); } }} /><button type="button" className="persona-tag-add" onClick={addTag}><Plus size={13} /> 添加</button></div></div>
           </div>
           <p className="persona-id-note">人物 ID 即 `/v1/audio/speech` 的 `voice`。使用英文开头，可包含英文、数字、连字符和下划线；修改后原 ID 将失效。</p>
 
@@ -786,8 +806,8 @@ function RunLogPage({ payload, loading, status, selectedLogId, onStatusChange, o
         <LogDetail label="请求参数" value={`${selected.request.model} · ${selected.request.format.toUpperCase()} ${selected.request.sampleRate} Hz · ${selected.request.speed.toFixed(1)}x${selected.request.speedSource === "request" ? "（本次覆盖）" : ""} · ${selected.request.oralizationRatio.toFixed(1)}c`} />
         <LogDetail label="语言模型" value={`${selected.service.languageModel || "未配置"} · ${selected.service.thinkingEnabled ? "启用推理" : "非推理"} · ${selected.service.billingMode}`} />
         {selected.result && <LogDetail label="实际接入点" value={`${selected.result.upstream.accessPoint} · ${selected.result.providerModel}${selected.result.fallbackReason === "token-plan-quota" ? " · 套餐额度用尽后回退" : selected.result.fallbackReason === "token-plan-unpurchased" ? " · Token Plan 无模型权限后回退" : ""}`} />}
-        {selected.result && <LogDetail label="口语化 LLM Token" value={selected.result.tokenUsage ? `${selected.result.tokenUsage.totalTokens.toLocaleString()} 总计 · ${selected.result.tokenUsage.promptTokens.toLocaleString()} 输入 · ${selected.result.tokenUsage.completionTokens.toLocaleString()} 输出` : "上游未返回 usage"} />}
-        {selected.result && <LogDetail endpoint label="文字接入点 · Chat Completions" value={selected.result.upstream.textEndpoint} />}
+        {selected.result && <LogDetail label="口语化 LLM Token" value={selected.result.tokenUsage ? `${selected.result.tokenUsage.totalTokens.toLocaleString()} 总计 · ${selected.result.tokenUsage.promptTokens.toLocaleString()} 输入 · ${selected.result.tokenUsage.completionTokens.toLocaleString()} 输出${selected.result.tokenUsage.cachedInputTokens !== undefined ? ` · ${selected.result.tokenUsage.cachedInputTokens.toLocaleString()} 缓存命中` : ""}` : "上游未返回 usage"} />}
+        {selected.result && <LogDetail endpoint label="文字接入点" value={selected.result.upstream.textEndpoint} />}
         {selected.result && <LogDetail endpoint label={`语音接入点 · ${selected.result.upstream.speechTransport === "websocket" ? "实时语音 WebSocket" : "SpeechSynthesizer"}`} value={selected.result.upstream.speechEndpoint} />}
         <LogDetail label="输入指纹" value={selected.request.inputSha256 ? `${selected.request.inputSha256.slice(0, 16)}…（SHA-256，不含原文）` : "流式会话不保存内容指纹"} />
         <LogDetail label="请求附加 instructions" value={`${selected.request.instructionsChars} 个字符`} />
@@ -859,7 +879,7 @@ function legacyUpstream(route: "payg" | "token-plan"): NonNullable<RunLog["resul
   const tokenPlan = route === "token-plan";
   return {
     accessPoint: tokenPlan ? "Token Plan" : "按量付费",
-    textEndpoint: tokenPlan ? "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions" : "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+    textEndpoint: tokenPlan ? "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/responses" : "https://dashscope.aliyuncs.com/compatible-mode/v1/responses",
     speechEndpoint: tokenPlan ? "wss://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference" : "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
     speechTransport: "websocket",
   };
@@ -883,7 +903,7 @@ function ProviderAccessCard({ title, subtitle, apiKeyLabel, apiKey, apiKeyPlaceh
     <header><strong>{title}</strong><span>{subtitle}</span></header>
     <Field label={apiKeyLabel} type="password" value={apiKey} placeholder={apiKeyPlaceholder} onChange={onApiKeyChange} />
     <div className="endpoint-grid">
-      <Field label="文本接入点 · Chat Completions" value={endpoints.text} disabled onChange={() => {}} />
+      <Field label="文本接入点 · Responses API" value={endpoints.text} disabled onChange={() => {}} />
       <Field label="语音接入点 · SpeechSynthesizer" value={endpoints.speech} disabled onChange={() => {}} />
       <Field label="声音复刻接入点 · Customization" value={endpoints.clone} disabled onChange={() => {}} />
       <Field label="WebSocket 接入点 · 实时语音合成" value={endpoints.websocket} disabled onChange={() => {}} />
@@ -1010,7 +1030,7 @@ function aliyunEndpoints(billingMode: "auto" | "payg" | "token-plan") {
   if (billingMode === "token-plan" || billingMode === "auto") {
     const host = "token-plan.cn-beijing.maas.aliyuncs.com";
     return {
-      text: `https://${host}/compatible-mode/v1/chat/completions`,
+      text: `https://${host}/compatible-mode/v1/responses`,
       speech: `https://${host}/api/v1/services/audio/tts/SpeechSynthesizer`,
       clone: `https://${host}/api/v1/services/audio/tts/customization`,
       websocket: `wss://${host}/api-ws/v1/inference`,
@@ -1018,7 +1038,7 @@ function aliyunEndpoints(billingMode: "auto" | "payg" | "token-plan") {
   }
   const host = "dashscope.aliyuncs.com";
   return {
-    text: `https://${host}/compatible-mode/v1/chat/completions`,
+    text: `https://${host}/compatible-mode/v1/responses`,
     speech: `https://${host}/api/v1/services/audio/tts/SpeechSynthesizer`,
     clone: `https://${host}/api/v1/services/audio/tts/customization`,
     websocket: `wss://${host}/api-ws/v1/inference`,

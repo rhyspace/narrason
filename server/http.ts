@@ -622,7 +622,7 @@ async function completeRequestLog(runtime: NarrasonRuntime, id: string, result: 
   const fallbackReason = result.fallbackReason;
   runtime.requestLogs.update(id, {
     request: {
-      ...requestLogRequest(runtime, request),
+      ...requestLogRequest(runtime, { ...request, voice: result.persona.id }),
       inputChars: result.textStats.inputChars,
       ...(inputSha256 ? { inputSha256 } : {}),
     },
@@ -659,6 +659,8 @@ function combineTokenUsage(current: TokenUsage | undefined, next: TokenUsage): T
     promptTokens: (current?.promptTokens ?? 0) + next.promptTokens,
     completionTokens: (current?.completionTokens ?? 0) + next.completionTokens,
     totalTokens: (current?.totalTokens ?? 0) + next.totalTokens,
+    ...((current?.cachedInputTokens !== undefined || next.cachedInputTokens !== undefined)
+      ? { cachedInputTokens: (current?.cachedInputTokens ?? 0) + (next.cachedInputTokens ?? 0) } : {}),
   };
 }
 
@@ -667,7 +669,7 @@ function upstreamForResult(config: NarrasonConfig, result: SynthesisResult): Non
   const tokenPlan = route === "token-plan";
   return {
     accessPoint: tokenPlan ? "Token Plan" : "按量付费",
-    textEndpoint: tokenPlan ? "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions" : "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+    textEndpoint: tokenPlan ? "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/responses" : "https://dashscope.aliyuncs.com/compatible-mode/v1/responses",
     speechEndpoint: result.providerTransport === "websocket"
       ? tokenPlan ? "wss://token-plan.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference" : "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
       : tokenPlan ? "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer" : "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer",
@@ -788,16 +790,20 @@ async function handleStreamingSpeech(webSocket: WebSocket, runtime: NarrasonRunt
           if (webSocket.readyState === WebSocket.OPEN) webSocket.send(bytes, { binary: true });
         },
       });
+      const iconName = await runtime.pipeline.selectHistoryIcon(request.input, request.model, runtime.store.config, runtime.store.secrets, result, abortController.signal);
       sendWebSocketJson(webSocket, {
         type: "completed",
         format: result.format,
         sample_rate: runtime.store.config.output.realtimeSampleRate,
         persona: result.persona.id,
+        effective_speed: request.speed ?? result.persona.voice.speed,
+        effective_compression: result.textStats.targetRatio,
         provider_model: result.providerModel,
         segments: result.segments,
         timings: result.timings,
         text_stats: result.textStats,
         display_title: result.displayTitle,
+        icon_name: iconName,
       });
       webSocket.close(1000, "completed");
     } catch (error) {
@@ -928,6 +934,8 @@ async function runClientNarration(
       format: result.format,
       sample_rate: sampleRate,
       persona: result.persona.id,
+      effective_speed: result.persona.voice.speed,
+      effective_compression: result.textStats.targetRatio,
       provider_model: result.providerModel,
       timings: result.timings,
       text_stats: result.textStats,
@@ -1002,7 +1010,7 @@ async function handleStreamingSession(
       onTitle: (title) => sendWebSocketJson(webSocket, { type: "metadata", display_title: title }),
       onAudioChunk: (bytes) => { if (webSocket.readyState === WebSocket.OPEN) webSocket.send(bytes, { binary: true }); },
     });
-    sendWebSocketJson(webSocket, { type: "completed", format: result.format, sample_rate: runtime.store.config.output.realtimeSampleRate, persona: result.persona.id, provider_model: result.providerModel, segments: result.segments, timings: result.timings, text_stats: result.textStats, display_title: result.displayTitle });
+    sendWebSocketJson(webSocket, { type: "completed", format: result.format, sample_rate: runtime.store.config.output.realtimeSampleRate, persona: result.persona.id, effective_speed: request.speed ?? result.persona.voice.speed, effective_compression: result.textStats.targetRatio, provider_model: result.providerModel, segments: result.segments, timings: result.timings, text_stats: result.textStats, display_title: result.displayTitle });
     webSocket.close(1000, "completed");
   } catch (error) {
     if (abortController.signal.aborted) return;

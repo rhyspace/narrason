@@ -42,10 +42,11 @@ plutil -replace NarrasonServerPayload -string "$repo_root/dist/NarrasonServer" "
 if command -v xattr >/dev/null 2>&1; then
   xattr -cr "$app_root"
 fi
-codesign_identity="$(security find-identity -v -p codesigning | sed -nE 's/.*"([^"]+)".*/\1/p' | head -n 1)"
+codesign_identity="${NARRASON_CODESIGN_IDENTITY:-}"
 if [[ -n "$codesign_identity" ]]; then
-  codesign --force --deep --sign "$codesign_identity" "$app_root"
+  codesign --force --deep --sign "$codesign_identity" --entitlements "$package_root/NarrasonMenuBar.entitlements" "$app_root"
 else
+  # Local builds cannot use restricted iCloud entitlements with ad-hoc signing.
   codesign --force --deep --sign - "$app_root"
 fi
 codesign --verify --deep --strict "$app_root"

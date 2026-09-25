@@ -60,9 +60,9 @@ final class MenuBarModel: ObservableObject {
     @Published private(set) var health: HealthSnapshot?
     @Published private(set) var configuration: ConfigurationSnapshot?
     @Published private(set) var isGenerating = false
-    @Published var selectedPersonaId = ""
-    @Published var selectedCompressionRatio = NarrasonTerminalContract.defaultCompression
-    @Published var selectedSpeed = NarrasonTerminalContract.defaultSpeed
+    @Published var selectedPersonaId = NarrasonTerminalContract.defaultSelectedPersonaID
+    @Published var selectedCompressionRatio: Double? = NarrasonTerminalContract.defaultSelectedCompression
+    @Published var selectedSpeed: Double? = NarrasonTerminalContract.defaultSelectedSpeed
     @Published private(set) var startNarrationShortcut = NarrasonShortcut.defaultStartNarration
     @Published private(set) var togglePlaybackShortcut = NarrasonShortcut.defaultTogglePlayback
     @Published private(set) var shortcutMessage: String?
@@ -71,6 +71,13 @@ final class MenuBarModel: ObservableObject {
     @Published private(set) var historyEntries = (try? TerminalHistoryStore().entries()) ?? []
     @Published var historyError: String?
     @Published private(set) var historyStatistics: TerminalTextStatistics?
+    func refreshHistory() {
+        do {
+            historyEntries = try TerminalHistoryStore().entries()
+        } catch {
+            historyError = "历史读取失败：" + error.localizedDescription
+        }
+    }
     func replayHistory(_ entry: TerminalHistoryEntry) {
         guard clientEnabled, !isGenerating else { return }
         do {
@@ -78,7 +85,7 @@ final class MenuBarModel: ObservableObject {
             subtitleText = entry.script
             historyStatistics = entry.statistics
             pendingInputChars = entry.inputChars
-            message = "正在播放本地历史"
+            message = "正在播放历史录音"
         } catch { historyError = "历史播放失败：" + error.localizedDescription }
     }
     @Published var message: String?
@@ -322,7 +329,7 @@ final class MenuBarModel: ObservableObject {
             return
         }
 
-        let voice = selectedPersonaId.isEmpty ? (configuration?.defaultPersonaID ?? "") : selectedPersonaId
+        let voice = selectedPersonaId.isEmpty ? NarrasonTerminalContract.defaultSelectedPersonaID : selectedPersonaId
         guard !voice.isEmpty else {
             message = "服务没有可用的讲述人格。"
             return
@@ -532,9 +539,9 @@ final class MenuBarModel: ObservableObject {
         configuration = nil
         health = nil
         hasInitializedSelections = false
-        selectedPersonaId = ""
-        selectedCompressionRatio = NarrasonTerminalContract.defaultCompression
-        selectedSpeed = NarrasonTerminalContract.defaultSpeed
+        selectedPersonaId = NarrasonTerminalContract.defaultSelectedPersonaID
+        selectedCompressionRatio = NarrasonTerminalContract.defaultSelectedCompression
+        selectedSpeed = NarrasonTerminalContract.defaultSelectedSpeed
         subtitleText = "客户端尚未安装。"
         pendingInputChars = nil
         settingsMessage = "客户端已卸载，快捷键与连接设置已清除。"
@@ -673,15 +680,15 @@ final class MenuBarModel: ObservableObject {
             hasInitializedSelections = true
             return
         }
-        if !configuration.personas.contains(where: { $0.id == selectedPersonaId }) {
+        if selectedPersonaId != NarrasonTerminalContract.autoPersonaID && !configuration.personas.contains(where: { $0.id == selectedPersonaId }) {
             resetRequestSelections(with: configuration)
         }
     }
 
     private func resetRequestSelections(with configuration: ConfigurationSnapshot) {
-        selectedPersonaId = configuration.defaultPersonaID
-        selectedCompressionRatio = NarrasonTerminalContract.defaultCompression
-        selectedSpeed = NarrasonTerminalContract.defaultSpeed
+        selectedPersonaId = NarrasonTerminalContract.defaultSelectedPersonaID
+        selectedCompressionRatio = NarrasonTerminalContract.defaultSelectedCompression
+        selectedSpeed = NarrasonTerminalContract.defaultSelectedSpeed
     }
 
     private static func duration(_ milliseconds: Int) -> String {
