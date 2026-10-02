@@ -31,6 +31,9 @@ public enum NarrasonTerminalContract {
     public static let configurationPath = "${contract.configurationPath}"
     public static let healthPath = "${contract.healthPath}"
     public static let pauseTimeoutMs = ${contract.pauseTimeoutMs}
+    public static let historySchemaVersion = ${contract.history.schemaVersion}
+    public static let historyTimeZone = "${contract.history.timeZone}"
+    public static let historyDateFormat = "${contract.history.dateFormat}"
     public static let audioFormat = "${contract.audio.format}"
     public static let pcmChannels = ${contract.audio.channels}
     public static let pcmBytesPerSample = ${contract.audio.bytesPerSample}

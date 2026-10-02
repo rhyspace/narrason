@@ -75,6 +75,12 @@ export type PipelineTimings = {
   segments: number;
 };
 
+export type ResolvedNarrationIdentity = {
+  persona: string;
+  effective_speed: number;
+  effective_compression: number;
+};
+
 export type PipelineOptions = {
   /** The caller's output lane selects its own configured sample rate. */
   sampleRate?: number;
@@ -82,6 +88,7 @@ export type PipelineOptions = {
   onProgress?: (progress: PipelineProgress) => void;
   onScript?: (script: string) => void;
   onTitle?: (title: string) => void;
+  onIdentity?: (identity: ResolvedNarrationIdentity) => void;
   onTextToken?: () => void;
   onTokenUsage?: (usage: TokenUsage) => void;
   onAudioChunk?: (bytes: Buffer) => void;
@@ -466,6 +473,7 @@ export class NarrationPipeline {
       const speed = request.speed ?? persona.voice.speed;
       if (!Number.isFinite(speed) || speed < 0.5 || speed > 2) throw new RequestError("speed 必须在 0.5 到 2.0 之间。 ");
       const targetRatio = request.oralization_ratio ?? persona.language.targetRatio;
+      runOptions.onIdentity?.({ persona: persona.id, effective_speed: speed, effective_compression: targetRatio });
       return this.synthesizeWithRoute({ request, config, persona, route, speed, format, sampleRate, chunks, prepareMs, pipelineStarted, options: runOptions, targetRatio, inputChars: request.input.length, classificationResponseId: classification?.responseId });
     };
     try {
@@ -516,6 +524,7 @@ export class NarrationPipeline {
     const format = request.response_format ?? config.output.format;
     const sampleRate = options.sampleRate ?? config.output.fileSampleRate;
     const primary = providerRoute(request.model, providerModel, config, credentials);
+    options.onIdentity?.({ persona: persona.id, effective_speed: speed, effective_compression: targetRatio });
     const rawChunks: string[] = [];
     let inputChars = 0;
     let forwardedAudio = 0;

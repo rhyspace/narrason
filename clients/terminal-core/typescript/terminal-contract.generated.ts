@@ -95,6 +95,35 @@ export const TERMINAL_CONTRACT = {
     "macOS": "macos-menubar",
     "iOS": "ios-app",
     "obsidian": "obsidian-plugin"
+  },
+  "personaAvatar": {
+    "field": "avatar",
+    "encoding": "data-uri",
+    "formats": [
+      "jpeg",
+      "png",
+      "webp"
+    ],
+    "maxCharacters": 100000,
+    "fallback": "persona-initial",
+    "historyResolution": "record.voice -> configuration.personas.id"
+  },
+  "playbackIdentity": {
+    "event": "metadata",
+    "fields": [
+      "persona",
+      "effective_compression",
+      "effective_speed"
+    ],
+    "timing": "after persona resolution, before the first binary audio frame",
+    "pendingArtwork": "app-icon",
+    "resolution": "persona -> configuration.personas.id"
+  },
+  "history": {
+    "schemaVersion": 1,
+    "timeZone": "Asia/Shanghai",
+    "dateFormat": "yyyy-MM-dd_HH-mm-ss",
+    "packageNaming": "date_time_uuid"
   }
 } as const;
 export const COMPRESSION_OPTIONS: readonly TerminalChoice[] = TERMINAL_CONTRACT.compressionOptions;

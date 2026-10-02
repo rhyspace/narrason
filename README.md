@@ -76,7 +76,9 @@ curl http://127.0.0.1:17831/v1/audio/speech \
 
 - `.env`：百炼 API Key，不包含在配置导出中。
 - `.narrason/config.json`：版本化业务配置，采用临时文件加原子替换保存。
-- `.narrason/voice-masters/`：本地声音母本。
+- 人物资源统一在 `Avatars/<人物ID>/`：`persona.json` 是服务维护的人物设置快照，`avatar/` 保存头像，`voices/<声音身份ID>/identity.json` 保存 Flash/Plus 克隆配置，`masters/` 保存不可覆盖的声音母本。服务仍以 `.narrason/config.json` 为配置提交边界；请通过 App 或网页保存设置。
+- `NARRASON_PERSONA_ASSETS_DIR`（进程环境或 `.env`）指定 Avatars 的物理目录，例如用户的 `iCloud Drive/Narrason/Avatars`；未指定时使用 `.narrason/Avatars`。保存的引用始终是 `Avatars/<人物ID>/...`，不包含机器绝对路径。API 从文件读取头像并提供兼容的 Data URI，各平台无需猜测本地路径。旧内嵌头像和声音母本会在启动时迁移，旧母本保留。
+- Apple 历史直接放在所选 `Narrason/History/日期_时间_UUID/`，例如 `2026-10-02_22-36-58_f2f8df3d-2a61-4b31-8d99-92fc325b4dc4`。命名使用北京时间，UUID 保持不变；格式版本在 `record.json` 中。旧 `History/v1/<UUID>` 与直接 UUID 目录在读取时整包迁移，不改写文件内容。
 - `.narrason/tmp/`：合成过程的临时文件。
 
 这些本地状态路径不会提交到项目源代码。

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { ConfigStore, DEFAULT_ORALIZATION_PROMPT, createDefaultConfig } from "../dist/node/config.js";
+import { ConfigStore, DEFAULT_ORALIZATION_PROMPT, buildUnifiedOralizationDocument, createDefaultConfig } from "../dist/node/config.js";
 import { createNarrasonRuntime, createNarrasonServer } from "../dist/node/http.js";
 import { NarrationPipeline, normalizeDocument, oralizationSections, PipelineQueue, RequestError, semanticChunks } from "../dist/node/pipeline.js";
 import { QwenWebSocketSynthesis } from "../dist/node/qwen-websocket.js";
@@ -202,7 +202,7 @@ test("legacy default oralization mode migrates to one editable prompt", async ()
     await writeFile(join(root, ".narrason", "config.json"), JSON.stringify(legacy));
     const store = new ConfigStore(root);
     await store.init();
-    assert.equal(store.config.oralization.prompt, DEFAULT_ORALIZATION_PROMPT);
+    assert.equal(store.config.oralization.prompt, buildUnifiedOralizationDocument(store.config.oralization.rules));
     assert.equal("promptMode" in store.config.oralization, false);
     assert.equal("fidelity" in store.config.oralization, false);
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -238,7 +238,7 @@ test("the previous built-in oralization rule migrates to hard-format-only rules"
     await writeFile(join(root, ".narrason", "config.json"), JSON.stringify(legacy));
     const store = new ConfigStore(root);
     await store.init();
-    assert.equal(store.config.oralization.prompt, DEFAULT_ORALIZATION_PROMPT);
+    assert.equal(store.config.oralization.prompt, buildUnifiedOralizationDocument(store.config.oralization.rules));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -254,8 +254,8 @@ test("the fixed-chunk default rule migrates to whole-document and chapter wordin
     await writeFile(join(root, ".narrason", "config.json"), JSON.stringify(legacy));
     const store = new ConfigStore(root);
     await store.init();
-    assert.equal(store.config.oralization.prompt, DEFAULT_ORALIZATION_PROMPT);
-    assert.match(store.config.oralization.prompt, /完整文档.*章节级处理单元/u);
+    assert.equal(store.config.oralization.prompt, buildUnifiedOralizationDocument(store.config.oralization.rules));
+    assert.doesNotMatch(store.config.oralization.prompt, /因为文字是分块输入/u);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -519,10 +519,14 @@ test("automatic persona classifies the whole input before persona-specific orali
     const calls = [];
     const cacheHeaders = [];
     const ttsRates = [];
+    const identityEvents = [];
     const fetchImpl = async (url, init) => {
       const target = String(url);
       if (target.includes("/responses")) {
         const body = JSON.parse(String(init.body));
+        if (body.temperature !== 0) {
+          assert.equal(identityEvents.at(-1)?.persona, body.previous_response_id && body.input[0].content.includes("用科学讲解语气") ? "science" : "default");
+        }
         calls.push(body);
         cacheHeaders.push(new Headers(init.headers).get("x-dashscope-session-cache"));
         const content = body.temperature === 0 ? (body.input.includes("量子") ? '{"tag":"科学"}' : '{"tag":null}') : "口播稿。";
@@ -538,8 +542,9 @@ test("automatic persona classifies the whole input before persona-specific orali
     const pipeline = new NarrationPipeline(root, { fetchImpl, ttsTransport: "http" });
     const credentials = { dashscopeApiKey: "test-key", tokenPlanApiKey: "" };
     const usage = [];
-    const chosen = await pipeline.synthesize({ model: "narrason-flash", input: "这是一整篇关于量子科学的文章。", voice: "auto", response_format: "mp3" }, config, credentials, { onTokenUsage: (value) => usage.push(value) });
+    const chosen = await pipeline.synthesize({ model: "narrason-flash", input: "这是一整篇关于量子科学的文章。", voice: "auto", response_format: "mp3" }, config, credentials, { onTokenUsage: (value) => usage.push(value), onIdentity: (identity) => identityEvents.push(identity) });
     assert.equal(chosen.persona.id, "science");
+    assert.deepEqual(identityEvents, [{ persona: "science", effective_speed: 1.3, effective_compression: 0.8 }]);
     assert.equal(chosen.textStats.targetRatio, 0.8);
     assert.deepEqual(ttsRates, [1.3]);
     assert.match(calls[0].input, /这是一整篇关于量子科学的文章/u);
@@ -551,7 +556,9 @@ test("automatic persona classifies the whole input before persona-specific orali
     assert.deepEqual(cacheHeaders, ["enable", "enable"]);
     assert.equal(usage[1].cachedInputTokens, 180);
     calls.length = 0;
-    const fallback = await pipeline.synthesize({ model: "narrason-flash", input: "一篇没有适用标签的文章。", voice: "auto", response_format: "mp3" }, config, credentials);
+    identityEvents.length = 0;
+    const fallback = await pipeline.synthesize({ model: "narrason-flash", input: "一篇没有适用标签的文章。", voice: "auto", response_format: "mp3" }, config, credentials, { onIdentity: (identity) => identityEvents.push(identity) });
+    assert.deepEqual(identityEvents, [{ persona: "default", effective_speed: config.personas[0].voice.speed, effective_compression: config.personas[0].language.targetRatio }]);
     assert.equal(fallback.persona.id, "default");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -905,15 +912,21 @@ test("local WebSocket speech route forwards binary audio before completion", asy
   const root = await mkdtemp(join(tmpdir(), "narrason-local-ws-"));
   const { runtime } = await createNarrasonRuntime(root);
   const config = runtime.store.config;
+  const speaker = structuredClone(config.personas[0]);
+  speaker.id = "resolved-speaker";
+  speaker.voice.speed = 1.3;
+  speaker.language.targetRatio = 0.8;
+  config.personas.push(speaker);
   runtime.pipeline.synthesize = async (request, _config, _credentials, options) => {
-    const textStats = { inputChars: request.input.length, oralizedChars: 4, targetRatio: 0.7 };
+    const textStats = { inputChars: request.input.length, oralizedChars: 4, targetRatio: 0.8 };
+    options.onIdentity?.({ persona: "resolved-speaker", effective_speed: 1.3, effective_compression: 0.8 });
     options.onProgress?.({ stage: "synthesizing", current: 1, total: 1, elapsedMs: 1, textStats });
     options.onScript?.("这是口播稿。");
     options.onAudioChunk?.(Buffer.from([1, 2]));
     await new Promise((resolve) => setImmediate(resolve));
     options.onAudioChunk?.(Buffer.from([3, 4]));
     return {
-      bytes: Buffer.from([1, 2, 3, 4]), format: "pcm", persona: config.personas[0],
+      bytes: Buffer.from([1, 2, 3, 4]), format: "pcm", persona: speaker,
       providerModel: "qwen-audio-3.0-tts-flash", segments: 1, textStats,
       timings: { queueWaitMs: 0, prepareMs: 0, oralizeMs: 0, ttsMs: 2, downloadMs: 1, mergeMs: 0, totalMs: 2, segments: 1 },
     };
@@ -925,9 +938,10 @@ test("local WebSocket speech route forwards binary audio before completion", asy
   try {
     const events = [];
     const audio = [];
+    const metadata = [];
     await new Promise((resolve, reject) => {
       const socket = new WebSocket(`ws://127.0.0.1:${address.port}/v1/audio/speech/ws`);
-      socket.on("open", () => socket.send(JSON.stringify({ model: "narrason-flash", input: "测试", voice: "default", response_format: "pcm" })));
+      socket.on("open", () => socket.send(JSON.stringify({ model: "narrason-flash", input: "测试", voice: "auto", response_format: "pcm" })));
       socket.on("message", (data, isBinary) => {
         if (isBinary) {
           events.push("audio");
@@ -936,6 +950,7 @@ test("local WebSocket speech route forwards binary audio before completion", asy
         }
         const message = JSON.parse(data.toString());
         events.push(message.type);
+        if (message.type === "metadata") metadata.push(message);
         if (message.type === "completed") resolve();
         if (message.type === "error") reject(new Error(message.error.message));
       });
@@ -945,6 +960,9 @@ test("local WebSocket speech route forwards binary audio before completion", asy
     assert.ok(events.indexOf("script") >= 0);
     assert.ok(events.indexOf("audio") >= 0);
     assert.ok(events.indexOf("audio") < events.indexOf("completed"));
+    assert.ok(events.indexOf("metadata") < events.indexOf("audio"));
+    assert.ok(events.indexOf("metadata") < events.indexOf("script"));
+    assert.deepEqual(metadata, [{ type: "metadata", persona: "resolved-speaker", effective_speed: 1.3, effective_compression: 0.8 }]);
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
@@ -957,6 +975,7 @@ test("session WebSocket accepts multiple text appends in one streaming synthesis
   const config = runtime.store.config;
   const received = [];
   runtime.pipeline.synthesizeStream = async (request, texts, _config, _credentials, options) => {
+    options.onIdentity?.({ persona: "default", effective_speed: 1.1, effective_compression: 0.6 });
     for await (const text of texts) {
       received.push(text);
       options.onAudioChunk?.(Buffer.from([received.length]));
@@ -1002,6 +1021,7 @@ test("session WebSocket accepts multiple text appends in one streaming synthesis
     assert.equal(events.filter((event) => event === "accepted").length, 1);
     assert.equal(events.filter((event) => event === "audio").length, 2);
     assert.ok(events.indexOf("audio") < events.indexOf("completed"));
+    assert.ok(events.indexOf("metadata") < events.indexOf("audio"));
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
@@ -1153,8 +1173,63 @@ test("clone endpoint sends the stored master as a Data URI and writes the model-
     assert.equal(cloneRequest.input.target_model, "qwen-audio-3.0-tts-flash");
     assert.equal(cloneRequest.input.prefix, "defaultvoi");
     assert.match(cloneRequest.input.url, /^data:audio\/wav;base64,/u);
+    assert.equal(Object.hasOwn(cloneRequest.input, "max_prompt_audio_length"), false);
     await new Promise((resolve) => server.close(() => resolve()));
   } finally {
+    globalThis.fetch = originalFetch;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("clone endpoint forwards a 20-second reference limit for both models and rejects invalid limits before cloning", async () => {
+  const root = await mkdtemp(join(tmpdir(), "narrason-clone-length-"));
+  const originalFetch = globalThis.fetch;
+  let server;
+  try {
+    const { runtime } = await createNarrasonRuntime(root);
+    await runtime.store.saveConfig({ ...runtime.store.config, provider: { ...runtime.store.config.provider, billingMode: "payg" } });
+    await runtime.store.saveApiKey("payg", "sk-test");
+    await runtime.store.saveMaster("default", "voice_1", {
+      fileName: "master.wav", mimeType: "audio/wav",
+      data: `data:audio/wav;base64,${makeToneWav(8000, 20).toString("base64")}`,
+    });
+    const cloneRequests = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes("/customization")) {
+        const cloneRequest = JSON.parse(String(init.body));
+        cloneRequests.push(cloneRequest);
+        return Response.json({ output: { voice_id: `${cloneRequest.input.target_model}-test-20s` } });
+      }
+      return originalFetch(url, init);
+    };
+    server = createNarrasonServer(runtime);
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const endpoint = `http://127.0.0.1:${address.port}/api/personas/default/voices/voice_1/clone`;
+    const clone = (body) => originalFetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    for (const model of ["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]) {
+      const response = await clone({ model, maxPromptAudioLength: 20 });
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.voiceId, `${model}-test-20s`);
+      assert.equal(cloneRequests.at(-1).input.target_model, model);
+      assert.equal(cloneRequests.at(-1).input.max_prompt_audio_length, 20);
+    }
+    const identity = runtime.store.config.personas[0].voice.identities[0];
+    assert.equal(identity.flashVoiceId, "qwen-audio-3.0-tts-flash-test-20s");
+    assert.equal(identity.plusVoiceId, "qwen-audio-3.0-tts-plus-test-20s");
+    for (const maxPromptAudioLength of [2, 31, "20", null]) {
+      const response = await clone({ model: "qwen-audio-3.0-tts-flash", maxPromptAudioLength });
+      assert.equal(response.status, 400);
+      const result = await response.json();
+      assert.equal(result.code, "invalid_request_error");
+      assert.match(result.error, /maxPromptAudioLength/u);
+    }
+    assert.equal(cloneRequests.length, 2);
+    assert.deepEqual(runtime.store.config.personas[0].voice.identities[0], identity);
+  } finally {
+    if (server) await new Promise((resolve) => server.close(() => resolve()));
     globalThis.fetch = originalFetch;
     await rm(root, { recursive: true, force: true });
   }

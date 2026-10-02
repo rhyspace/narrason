@@ -45,13 +45,13 @@ test('Obsidian history survives plugin recreation and replays without network', 
     plugin.manifest = { id: 'narrason' };
     return plugin;
   };
-  const entry = { id: '550e8400-e29b-41d4-a716-446655440000', createdAt: '2026-09-07T00:00:00Z', title: 'Test', script: 'Saved speech', sampleRate: 24000, voice: 'voice', speed: 1.1, compression: 0.6, inputChars: 10 };
+  const entry = { formatVersion: 1, id: '550e8400-e29b-41d4-a716-446655440000', createdAt: '2026-09-07T00:00:00Z', title: 'Test', script: 'Saved speech', sampleRate: 24000, voice: 'voice', speed: 1.1, compression: 0.6, inputChars: 10 };
   const pcm = new Uint8Array([1, 2, 3, 4]).buffer;
   await create().saveHistory(entry, pcm);
   const reopened = create();
   await reopened.openHistory();
   assert.deepEqual(globalThis.historyPicker.getItems(), [entry]);
-  assert.equal(files.get(`.obsidian/plugins/narrason/history/${entry.id}/script.txt`), entry.script);
+  assert.equal(files.get(`.obsidian/plugins/narrason/history/${core.historyPackageName(entry)}/script.txt`), entry.script);
   globalThis.window = { setInterval: () => 1, clearInterval() {} };
   globalThis.AudioContext = class { destination = {}; createScriptProcessor() { return { connect() {}, disconnect() {} }; } async resume() {} async close() {} };
   globalThis.WebSocket = class { constructor() { throw new Error('Replay must be offline'); } };

@@ -88,13 +88,40 @@ public struct TerminalPersonaLanguage: Decodable, Sendable {
 
 public struct TerminalPersonaVoice: Decodable, Sendable {
     public let speed: Double?
+    public let activeIdentityId: String?
+    public let identities: [TerminalVoiceIdentity]?
+}
+
+public struct TerminalVoiceIdentity: Decodable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
 }
 
 public struct TerminalPersona: Decodable, Sendable, Identifiable {
+    public let avatar: String?
     public let id: String
     public let name: String
+    public let tags: [String]?
     public let language: TerminalPersonaLanguage
     public let voice: TerminalPersonaVoice?
+
+    public var summary: TerminalPersonaSummary {
+        TerminalPersonaSummary(
+            avatar: avatar, id: id, name: name, tags: tags ?? [],
+            compression: language.targetRatio, speed: voice?.speed,
+            voiceName: voice?.identities?.first(where: { $0.id == voice?.activeIdentityId })?.name
+        )
+    }
+}
+
+public struct TerminalPersonaSummary: Sendable, Identifiable {
+    public let avatar: String?
+    public let id: String
+    public let name: String
+    public let tags: [String]
+    public let compression: Double
+    public let speed: Double?
+    public let voiceName: String?
 }
 
 public struct TerminalSpeechRequest: Encodable, Sendable {
@@ -126,6 +153,8 @@ public struct TerminalSpeechRequest: Encodable, Sendable {
 
 public struct TerminalStreamingCompletion: Sendable {
     public var historySaveError: String? = nil
+    public let historyID: UUID
+    public let iconName: String?
     public let timings: TerminalTimings?
     public let textStats: TerminalTextStatistics?
     public let displayTitle: String?
@@ -166,6 +195,11 @@ struct TerminalStreamEnvelope: Decodable {
     let current: Int?
     let total: Int?
     let elapsedMs: Int?
+
+    var playerIdentity: TerminalPlayerIdentity? {
+        guard let persona, !persona.isEmpty, persona != NarrasonTerminalContract.autoPersonaID else { return nil }
+        return TerminalPlayerIdentity(personaID: persona, compression: effectiveCompression, speed: effectiveSpeed)
+    }
 
     enum CodingKeys: String, CodingKey {
         case type, format, timings, text, error, stage, current, total, elapsedMs, persona

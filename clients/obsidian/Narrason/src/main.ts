@@ -1,23 +1,18 @@
 import { App, FuzzySuggestModal, MarkdownView, Notice, Plugin, PluginSettingTab, requestUrl, Setting, setIcon } from "obsidian";
 import {
   TerminalHistoryCapture,
+  historyPackageName,
   type TerminalHistoryEntry,
   buildSpeechRequest,
   AUTO_PERSONA_ID,
-  AUTO_PERSONA_NAME,
-  choiceLabel,
-  COMPRESSION_OPTIONS,
   DEFAULT_COMPRESSION_RATIO,
-  DEFAULT_SELECTED_COMPRESSION,
-  DEFAULT_SELECTED_SPEED,
   DEFAULT_SPEED,
-  defaultPersonaID,
   PCM16StreamModel,
-  SPEED_OPTIONS,
   streamURL,
   TERMINAL_CONTRACT,
   TerminalRunInformation,
   type TerminalProgress,
+  personaSummary,
   type TerminalStreamMessage,
 } from "../../../terminal-core/typescript/terminal-core";
 
@@ -33,7 +28,8 @@ interface NarrasonPersona {
   id: string;
   name: string;
   language?: { targetRatio?: number };
-  voice?: { speed?: number };
+  voice?: { speed?: number; activeIdentityId?: string; identities?: { id: string; name: string }[] };
+  tags?: string[];
 }
 
 interface NarrasonConfig {
@@ -189,26 +185,14 @@ export default class NarrasonObsidianPlugin extends Plugin {
   private toolbarCharacterIconEl: HTMLElement | null = null;
   private toolbarTimeIconEl: HTMLElement | null = null;
   private toolbarProgressEl: HTMLElement | null = null;
-  private toolbarMenuEl: HTMLElement | null = null;
-  private toolbarVoiceSelectEl: HTMLSelectElement | null = null;
-  private toolbarVoiceDisplayEl: HTMLElement | null = null;
-  private toolbarSpeedSelectEl: HTMLSelectElement | null = null;
-  private toolbarSpeedDisplayEl: HTMLElement | null = null;
-  private toolbarRatioSelectEl: HTMLSelectElement | null = null;
-  private toolbarRatioDisplayEl: HTMLElement | null = null;
   private toolbarExpanded = false;
-  private toolbarMenuOpen = false;
-  private actionLongPressTimer: number | null = null;
   private suppressNextActionClick = false;
   private requestRunId = 0;
   private narrationSocket: WebSocket | null = null;
   private pauseTimeout: number | null = null;
   private pcmPlayer: PcmStreamPlayer | null = null;
-  private personas: NarrasonPersona[] = [];
-  private activePersonaId = "";
-  private selectedPersonaId: string = AUTO_PERSONA_ID;
-  private requestSpeed: number | null = DEFAULT_SELECTED_SPEED;
-  private requestRatio: number | null = DEFAULT_SELECTED_COMPRESSION;
+  personas: NarrasonPersona[] = [];
+  activePersonaId = "";
   private state: PlayerState = { status: "idle", message: "准备朗读", currentTime: 0, duration: 0 };
   private readonly runInformation = new TerminalRunInformation();
 
@@ -231,8 +215,6 @@ export default class NarrasonObsidianPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.installHeaderActions()));
     this.registerEvent(this.app.workspace.on("layout-change", () => this.installHeaderActions()));
     this.registerEvent(this.app.workspace.on("file-open", () => this.installHeaderActions()));
-    this.registerDomEvent(document, "pointerdown", (event) => this.closeMenuOnOutsidePointer(event));
-    this.registerDomEvent(window, "resize", () => this.positionToolbarMenu());
     this.installHeaderActions();
     void this.refreshServiceConfig(false);
   }
@@ -290,28 +272,8 @@ export default class NarrasonObsidianPlugin extends Plugin {
         mark.remove();
         setIcon(action, "audio-lines");
       }
-      action.ariaLabel = "单击开始或结束朗读，右键设置本次讲述";
+      action.ariaLabel = "单击开始或结束朗读";
       action.removeAttribute("title");
-      action.oncontextmenu = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void this.openToolbarSettings(view);
-      };
-      action.addEventListener("touchstart", () => {
-        if (this.actionLongPressTimer !== null) window.clearTimeout(this.actionLongPressTimer);
-        this.actionLongPressTimer = window.setTimeout(() => {
-          this.suppressNextActionClick = true;
-          void this.openToolbarSettings(view);
-          window.setTimeout(() => { this.suppressNextActionClick = false; }, 700);
-        }, 550);
-      }, { passive: true });
-      const clearLongPress = () => {
-        if (this.actionLongPressTimer !== null) window.clearTimeout(this.actionLongPressTimer);
-        this.actionLongPressTimer = null;
-      };
-      action.addEventListener("touchend", clearLongPress);
-      action.addEventListener("touchmove", clearLongPress);
-      action.addEventListener("touchcancel", clearLongPress);
       this.actions.set(view, action);
     }
   }
@@ -345,15 +307,8 @@ export default class NarrasonObsidianPlugin extends Plugin {
     try {
       if (!this.personas.length && !(await this.refreshServiceConfig(true))) throw new Error("无法读取 Narrason 的讲述人格配置。");
       if (runId !== this.requestRunId) return;
-      const persona = this.selectedPersonaId === AUTO_PERSONA_ID
-        ? { id: AUTO_PERSONA_ID, name: AUTO_PERSONA_NAME }
-        : this.personas.find((item) => item.id === this.selectedPersonaId) ?? this.personas.find((item) => item.id === defaultPersonaID(this.personas, this.activePersonaId));
-      if (!persona) throw new Error("Narrason 尚未配置可用的讲述人格。");
-      const speed = this.requestSpeed;
-      const ratio = this.requestRatio;
-      this.resetRequestOverrides();
-      this.updateState({ status: "generating", message: `正在生成 · ${persona.name}`, currentTime: 0, duration: 0 });
-      await this.requestNarration(input, persona.id, speed, ratio, runId);
+      this.updateState({ status: "generating", message: "正在自动选择人物", currentTime: 0, duration: 0 });
+      await this.requestNarration(input, AUTO_PERSONA_ID, null, null, runId);
     } catch (error) {
       if (runId !== this.requestRunId) return;
       const message = humanError(error);
@@ -382,7 +337,6 @@ export default class NarrasonObsidianPlugin extends Plugin {
     this.narrationSocket = null;
     this.releaseAudio();
     this.toolbarExpanded = false;
-    this.toolbarMenuOpen = false;
     this.state = { status: "idle", message: "准备朗读", currentTime: 0, duration: 0 };
     this.toolbarEl?.remove();
     this.toolbarEl = null;
@@ -423,12 +377,12 @@ export default class NarrasonObsidianPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     const directory = this.historyDirectory;
     if (!await adapter.exists(directory)) await adapter.mkdir(directory);
-    const base = `${directory}/${entry.id}`;
+    const base = `${directory}/${historyPackageName(entry)}`;
     await adapter.mkdir(base);
     // Metadata is the commit marker: incomplete audio never appears in the list.
     await adapter.writeBinary(`${base}/audio.pcm`, pcm);
     await adapter.write(`${base}/script.txt`, entry.script);
-    await adapter.write(`${base}/record.json`, JSON.stringify(entry));
+    await adapter.write(`${base}/record.json`, JSON.stringify({ ...entry, formatVersion: TERMINAL_CONTRACT.history.schemaVersion }));
   }
 
   private async openHistory(): Promise<void> {
@@ -454,7 +408,10 @@ export default class NarrasonObsidianPlugin extends Plugin {
     this.stopAndClose();
     const runId = this.requestRunId;
     try {
-      const pcm = await this.app.vault.adapter.readBinary(`${this.historyDirectory}/${entry.id.toLowerCase()}/audio.pcm`);
+      const adapter = this.app.vault.adapter;
+      const canonical = `${this.historyDirectory}/${historyPackageName(entry)}`;
+      const base = await adapter.exists(`${canonical}/record.json`) ? canonical : `${this.historyDirectory}/${entry.id.toLowerCase()}`;
+      const pcm = await adapter.readBinary(`${base}/audio.pcm`);
       if (runId !== this.requestRunId) return;
       if (!pcm.byteLength || pcm.byteLength % 2) throw new Error("历史音频不完整");
       this.activeView = view;
@@ -572,29 +529,6 @@ export default class NarrasonObsidianPlugin extends Plugin {
     });
   }
 
-  private async openToolbarSettings(view: MarkdownView) {
-    this.activeView = view;
-    this.toolbarMenuOpen = true;
-    this.ensurePlayerToolbar();
-    await this.refreshServiceConfig(false);
-    this.renderPersonaOptions();
-    this.renderPlayerToolbar();
-    this.positionToolbarMenu();
-  }
-
-  private closeMenuOnOutsidePointer(event: PointerEvent) {
-    if (!this.toolbarMenuOpen) return;
-    const target = event.target instanceof Node ? event.target : null;
-    if (target && (this.toolbarEl?.contains(target) || this.toolbarActionEl?.contains(target))) return;
-    this.toolbarMenuOpen = false;
-    if (!this.toolbarExpanded) {
-      this.toolbarEl?.remove();
-      this.toolbarEl = null;
-      return;
-    }
-    this.renderPlayerToolbar();
-  }
-
   private async refreshServiceConfig(showError: boolean): Promise<boolean> {
     try {
       const response = await requestUrl({ url: `${normalizeServerAddress(this.settings.serverAddress)}/api/config`, method: "GET", throw: false });
@@ -604,10 +538,6 @@ export default class NarrasonObsidianPlugin extends Plugin {
       if (!config || !Array.isArray(config.personas) || !config.personas.length) throw new Error("服务没有返回可用的讲述人格。");
       this.personas = config.personas;
       this.activePersonaId = config.activePersonaId;
-      if (this.selectedPersonaId !== AUTO_PERSONA_ID && !this.personas.some((item) => item.id === this.selectedPersonaId)) {
-        this.resetRequestOverrides();
-      }
-      this.renderPersonaOptions();
       return true;
     } catch (error) {
       if (showError) new Notice(`Narrason：${humanError(error)}`);
@@ -661,75 +591,13 @@ export default class NarrasonObsidianPlugin extends Plugin {
         }
       };
     }
-    this.toolbarMenuEl = this.toolbarEl.createDiv({ cls: "narrason-player-panel" });
-    const options = this.toolbarMenuEl.createDiv({ cls: "narrason-player-options" });
-    const menuControls = options.createDiv({ cls: "narrason-player-menu-controls" });
-    const voice = createSelectControl(menuControls);
-    this.toolbarVoiceDisplayEl = voice.displayEl;
-    this.toolbarVoiceSelectEl = voice.selectEl;
-    this.toolbarVoiceSelectEl.ariaLabel = "选择讲述人格";
-    this.toolbarVoiceSelectEl.onchange = () => {
-      this.selectedPersonaId = this.toolbarVoiceSelectEl?.value ?? this.selectedPersonaId;
-      this.renderPlayerToolbar();
-    };
-    const speed = createSelectControl(menuControls);
-    this.toolbarSpeedDisplayEl = speed.displayEl;
-    this.toolbarSpeedSelectEl = speed.selectEl;
-    addOptions(this.toolbarSpeedSelectEl, [["auto", AUTO_PERSONA_NAME], ...SPEED_OPTIONS.map((option) => [String(option.value), option.label] as [string, string])]);
-    this.toolbarSpeedSelectEl.onchange = () => {
-      this.requestSpeed = this.toolbarSpeedSelectEl?.value === "auto" ? null : Number(this.toolbarSpeedSelectEl?.value) || DEFAULT_SPEED;
-      this.renderPlayerToolbar();
-    };
-    const ratio = createSelectControl(menuControls);
-    this.toolbarRatioDisplayEl = ratio.displayEl;
-    this.toolbarRatioSelectEl = ratio.selectEl;
-    addOptions(this.toolbarRatioSelectEl, [["auto", AUTO_PERSONA_NAME], ...COMPRESSION_OPTIONS.map((option) => [String(option.value), option.label] as [string, string])]);
-    this.toolbarRatioSelectEl.onchange = () => {
-      this.requestRatio = this.toolbarRatioSelectEl?.value === "auto" ? null : Number(this.toolbarRatioSelectEl?.value) || DEFAULT_COMPRESSION_RATIO;
-      this.renderPlayerToolbar();
-    };
-    this.renderPersonaOptions();
-  }
-
-  private resetRequestOverrides() {
-    this.selectedPersonaId = AUTO_PERSONA_ID;
-    this.requestSpeed = DEFAULT_SELECTED_SPEED;
-    this.requestRatio = DEFAULT_SELECTED_COMPRESSION;
-  }
-
-  private renderPersonaOptions() {
-    if (!this.toolbarVoiceSelectEl) return;
-    this.toolbarVoiceSelectEl.replaceChildren();
-    const automatic = document.createElement("option");
-    automatic.value = AUTO_PERSONA_ID;
-    automatic.text = AUTO_PERSONA_NAME;
-    this.toolbarVoiceSelectEl.appendChild(automatic);
-    for (const persona of this.personas) {
-      const option = document.createElement("option");
-      option.value = persona.id;
-      option.text = persona.name;
-      this.toolbarVoiceSelectEl.appendChild(option);
-    }
-    if (!this.personas.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.text = "未连接服务";
-      this.toolbarVoiceSelectEl.appendChild(option);
-    }
-    this.toolbarVoiceSelectEl.value = this.selectedPersonaId;
-  }
-
-  private updateState(next: PlayerState) {
-    this.state = next;
-    this.ensurePlayerToolbar();
-    this.renderPlayerToolbar();
   }
 
   private renderPlayerToolbar() {
-    if (!this.toolbarEl || !this.toolbarPauseEl || !this.toolbarTimeEl || !this.toolbarCharacterCountsEl || !this.toolbarProgressEl || !this.toolbarVoiceSelectEl || !this.toolbarSpeedSelectEl || !this.toolbarRatioSelectEl) return;
+    if (!this.toolbarEl || !this.toolbarPauseEl || !this.toolbarTimeEl || !this.toolbarCharacterCountsEl || !this.toolbarProgressEl) return;
     this.toolbarEl.toggleClass("is-visible", this.toolbarExpanded);
-    this.toolbarEl.toggleClass("is-menu-open", this.toolbarMenuOpen);
-    this.toolbarEl.toggleClass("is-menu-only", this.toolbarMenuOpen && !this.toolbarExpanded);
+
+
     this.toolbarEl.toggleClass("is-error", this.state.status === "error");
     this.toolbarActionEl?.toggleClass("is-playing", this.state.status === "playing");
     this.toolbarActionEl?.toggleClass("is-working", this.state.status === "connecting" || this.state.status === "generating");
@@ -742,38 +610,14 @@ export default class NarrasonObsidianPlugin extends Plugin {
     this.toolbarPauseEl.ariaLabel = paused ? "继续播放" : "暂停播放";
     const progress = this.state.duration > 0 ? Math.max(0, Math.min(1, this.state.currentTime / this.state.duration)) : 0;
     this.toolbarProgressEl.style.width = `${progress * 100}%`;
-    this.toolbarVoiceSelectEl.value = this.selectedPersonaId;
-    this.toolbarSpeedSelectEl.value = this.requestSpeed === null ? "auto" : String(this.requestSpeed);
-    this.toolbarRatioSelectEl.value = this.requestRatio === null ? "auto" : String(this.requestRatio);
-    const persona = this.personas.find((item) => item.id === this.selectedPersonaId);
-    const personaName = this.selectedPersonaId === AUTO_PERSONA_ID ? AUTO_PERSONA_NAME : persona?.name ?? "未连接";
-    const speed = this.requestSpeed === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestSpeed, SPEED_OPTIONS);
-    const ratio = this.requestRatio === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestRatio, COMPRESSION_OPTIONS);
-    this.toolbarVoiceDisplayEl?.setText(personaName);
-    this.toolbarVoiceSelectEl.title = this.selectedPersonaId === AUTO_PERSONA_ID ? "人物：自动匹配" : persona ? `人物：${persona.name}（ID：${persona.id}）` : "人物：未连接服务";
-    this.toolbarSpeedDisplayEl?.setText(this.requestSpeed === null ? speed : `${speed}x`);
-    this.toolbarSpeedSelectEl.title = `语速：${this.requestSpeed === null ? speed : `${speed}x`}`;
-    this.toolbarRatioDisplayEl?.setText(this.requestRatio === null ? ratio : `${ratio}c`);
-    this.toolbarRatioSelectEl.title = `文字压缩：${this.requestRatio === null ? ratio : `${ratio}c`}`;
-    this.positionToolbarMenu();
   }
 
-  private positionToolbarMenu() {
-    if ((!this.toolbarExpanded && !this.toolbarMenuOpen) || !this.toolbarMenuEl || !this.toolbarActionEl || !this.toolbarEl) return;
-    const owner = this.toolbarActionEl.closest(".view-header") ?? this.toolbarActionEl.parentElement;
-    const ownerRect = owner?.getBoundingClientRect();
-    const actionRect = this.toolbarActionEl.getBoundingClientRect();
-    const toolbarRect = this.toolbarEl.getBoundingClientRect();
-    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
-    const minimumLeft = Math.max(8, (ownerRect?.left ?? 0) + 8);
-    const maximumRight = Math.min(viewportWidth - 8, (ownerRect?.right ?? viewportWidth) - 8);
-    const availableWidth = Math.max(0, maximumRight - minimumLeft);
-    const panelWidth = Math.min(148, availableWidth);
-    this.toolbarMenuEl.style.width = `${Math.round(panelWidth)}px`;
-    const targetLeft = actionRect.right - panelWidth;
-    const clampedLeft = Math.max(minimumLeft, Math.min(targetLeft, maximumRight - panelWidth));
-    this.toolbarMenuEl.style.left = `${Math.round(clampedLeft - toolbarRect.left)}px`;
+  private updateState(next: PlayerState) {
+    this.state = next;
+    this.ensurePlayerToolbar();
+    this.renderPlayerToolbar();
   }
+
 }
 
 class NarrasonSettingTab extends PluginSettingTab {
@@ -810,9 +654,25 @@ class NarrasonSettingTab extends PluginSettingTab {
         this.setStatus("正在检查 Narrason…", false);
         const result = await this.narrason.testConnection();
         this.setStatus(result.message, result.ok);
+        renderPersonas();
         button.setDisabled(false).setButtonText("测试连接");
       }));
-    section.createDiv({ cls: "narrason-settings-note", text: "没有 API Key、模型或音色配置项。点击笔记标题栏的声波图标即可朗读；右键或长按图标可选择本次使用的人物、压缩比例和语速。" });
+    const personaSection = createSettingsSection(containerEl, "讲述人物", "自动根据标签匹配；未匹配时使用默认人物。人物配置在服务端网页修改。");
+    const renderPersonas = () => {
+      personaSection.querySelectorAll(".narrason-persona-summary").forEach((element) => element.remove());
+      if (!this.narrason.personas.length) {
+        personaSection.createDiv({ cls: "narrason-persona-summary", text: "连接服务后显示人物配置" });
+        return;
+      }
+      for (const persona of this.narrason.personas) {
+        const summary = personaSummary(persona, this.narrason.activePersonaId);
+        const item = personaSection.createDiv({ cls: "narrason-persona-summary" });
+        item.createDiv({ cls: "narrason-persona-name", text: summary.name + (summary.isDefault ? " · 默认" : "") });
+        item.createDiv({ text: `ID：${summary.id} · 标签：${summary.tags.length ? summary.tags.join(" · ") : "暂无"}` });
+        item.createDiv({ text: `压缩：${summary.compression ?? "—"} · 语速：${summary.speed == null ? "—" : `${summary.speed}x`} · 声音：${summary.voiceName ?? "未指定"}` });
+      }
+    };
+    renderPersonas();
   }
 
   private setStatus(message: string, success: boolean) {
@@ -835,22 +695,6 @@ function createMetaItem(parent: HTMLElement, icon: string, valueClass: string, v
   setIcon(iconEl, icon);
   const valueEl = itemEl.createSpan({ cls: valueClass, text: value });
   return { iconEl, valueEl };
-}
-
-function createSelectControl(parent: HTMLElement): { displayEl: HTMLElement; selectEl: HTMLSelectElement } {
-  const control = parent.createDiv({ cls: "narrason-player-select-control" });
-  const displayEl = control.createDiv({ cls: "narrason-player-select-display" });
-  const selectEl = control.createEl("select", { cls: "narrason-player-select-native" });
-  return { displayEl, selectEl };
-}
-
-function addOptions(select: HTMLSelectElement, options: Array<[string, string]>) {
-  for (const [value, label] of options) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.text = label;
-    select.appendChild(option);
-  }
 }
 
 function humanError(error: unknown): string {

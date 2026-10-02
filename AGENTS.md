@@ -76,13 +76,16 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 
 
 ## macOS dual-module architecture (2026-09-06)
+- The native macOS settings window must be resizable and remember its size. Keep the 服务端 / 客户端 switch visible above a scrollable settings body, so long client content never hides navigation.
 - The menu-bar app is a persistent shell with a native settings window containing 服务端 and 客户端 tabs. Both modules support independent installation, enable/disable, and uninstallation; either or both may run.
 - Opening the app must never implicitly restart the service. Server installation copies a self-contained server payload into ~/Library/Application Support/Narrason/Server and creates the current user's launchd registration without starting it. Uninstall removes the owned server directory including configuration, secrets, recordings and logs plus its registration; never delete the client app or development source tree.
 - Client disable stops narration, playback, clipboard monitoring, and global hotkeys. Client uninstall additionally clears client connection and shortcut preferences; the shell stays available for reinstallation.
 - Put one settings gear in the popover's first-row identity/status area. Move web configuration and shortcut management into native settings, removing duplicate bottom actions. Server pipeline settings remain web-based.
 - Client connection address is independent of local server management and may target a remote Tailnet server.
 
-- Server settings have exactly two fixed action positions: 安装服务端 / 卸载服务端 selected by installation state, and 启动服务 / 停止服务 selected by running state. Disable start when uninstalled. Display installation and running states separately.
+- Server settings use 安装服务端 / 卸载服务端 selected by installation state and a top-row 开启服务端 switch matching the client switch. Disable the switch when uninstalled or while a lifecycle operation is pending. Display installation and running states separately.
+- Keep 卸载客户端 beside the top-row client switch and show it only after the client is disabled, so the sequence is close then uninstall. Put 重启服务 on the server settings page and 重启 Narrason App beside the bottom exit action. App restart relaunches only the shell and must not restart the managed server.
+- Keep server and client settings headers structurally aligned: title and live status at left, restart beside server status, and a fixed right-side install/uninstall slot followed by the enable/disable switch. Show uninstall only when that module is off.
 - A loaded legacy service counts as installed, even without a plist. Legacy stop preserves a disabled registration so it can be started again; legacy uninstall removes the service registration, never the development checkout. New server runtime files and Node binary are packaged separately from the client App in dist/NarrasonServer.
 
 ## Local narration history (2026-09-07)
@@ -121,3 +124,149 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 
 ## macOS player alignment (2026-09-25)
 - Align the expanded macOS menu-bar player with the iOS floating player’s visual order: identity and playback controls, character counts and time, then seek with 15-second skip controls. Adapt spacing to the narrow menu-bar popover. Leave the Obsidian player unchanged.
+
+## Terminal persona display (2026-09-25)
+- The three terminals no longer expose person, compression, or speed request menus. Narration requests use automatic persona selection and the resolved persona's saved compression and speed.
+- macOS client settings, iOS settings, and Obsidian plugin settings show the service-owned persona list as a compact, read-only summary: display name, external ID, default marker, tags, compression, speed, and active sound identity. Reuse the shared terminal-core summary shape and keep editing on the service web settings page.
+- The macOS client settings present personas as a full-width table with one person per row and aligned columns. Keep all current people visible without a nested scrolling card area; arrange the surrounding connection and shortcut sections with clear hierarchy and compact spacing.
+
+## Unified Apple mini-player (2026-09-25)
+- The iOS in-app floating player and macOS menu-bar mini-player show the resolved narrator, effective compression and speed, character counts, and playback time from shared terminal-core formatting. Keep the visual order aligned while adapting to each platform's width.
+- Remove playback subtitles entirely, including the macOS scrolling subtitle. iOS uses system Now Playing audio metadata for its existing Dynamic Island presentation; do not add a custom Live Activity for this player.
+- The iOS floating player and system Now Playing artwork use the same article-selected Lucide icon and palette as the saved history entry. During a new stream, show the Narrason mark until icon selection returns; on history replay, use the entry's saved icon immediately.
+
+## User-selected iCloud Drive history folder (2026-09-26)
+- Without paid Apple Developer Program membership, Apple clients use a user-selected iCloud Drive Narrason folder for shared completed history. iOS and macOS each select the same folder through the system folder picker and keep local access bookmarks; completed packages live under its `History/v1` child.
+- Default both clients to `iCloud Drive/Narrason`; keep one shared `History/v1` library across Apple terminals rather than splitting it into per-terminal directories, so iPhone and Mac continue to browse the same recordings. A first-ever iOS selection requires folder-picker authorization; when an existing bookmark points at the iCloud Drive root, narrow it to the `Narrason` child and migrate old history automatically.
+- Keep the local history fallback until a folder is selected. On selection or folder change, copy complete packages from the previous history location and local fallback into the shared folder before saving the new folder choice, without deleting the originals. Preserve UUID package immutability and publish `record.json` last. A revoked or stale folder grant must surface an error rather than silently writing new recordings into a separate local library.
+
+
+## Free-account history container isolation (2026-09-26)
+- Keep the ordinary user-selected `iCloud Drive/Narrason` folder as the Apple shared history library. Do not switch users back to the icon-bearing app-owned container to work around duplicate folders.
+- Free-account builds must not declare `NSUbiquitousContainers`, sign with app-owned iCloud entitlements, or call `url(forUbiquityContainerIdentifier:)`. The legacy paid-container code remains opt-in through `NarrasonUseAppICloudContainer = true` plus correctly provisioned entitlements.
+
+
+## macOS listening library (2026-09-26)
+- macOS exposes completed narration history in one independent, resizable 声音库 window. Keep its hierarchy, article artwork, purple accent, metadata, original/script reading and player closely aligned with the iOS library, adapting browsing to a desktop episode list with search, sorting and a side detail pane.
+- Replace the menu-bar history dropdown with one button opening the library. The library and popover share the same player; closing or reopening the library must not interrupt playback or create a second playback instance.
+
+
+## Shared history terminal provenance (2026-09-26)
+- Keep one Apple history directory. Store the creation terminal in recording metadata and show its shared-core label in both Apple history lists; do not divide the shared library into terminal-specific directories.
+- Old immutable recording packages may obtain verified provenance from `.terminal-origins.json` in the shared library. Never infer the origin from the current reading terminal; unverifiable old records show 来源未知.
+
+
+## Apple native glass players (2026-09-26)
+- Use Apple's native Liquid Glass for the iOS floating player, macOS library player, and menu-bar popover on OS 26 and later; use system material on older OS versions. Preserve shared playback behavior and information.
+- The macOS library player is a centered, compact floating rounded card with a bounded suitable width, following Podcasts/Music browsing logic; do not stretch it into a full-width bottom strip.
+
+## Persona avatars (2026-09-26)
+- Web persona settings own uploaded avatars. Apple history rows resolve the saved narrator ID to its configured avatar, with an initial fallback for absent/deleted personas. Keep article Lucide artwork separately at left.
+- The trailing avatar has a subtle play/pause overlay and plays the recording. Row content opens details. macOS removes trailing ellipsis/disclosure menus, retaining actions in the context menu; iOS removes row disclosure chevrons.
+
+- Approved persona avatar direction: all three current personas use pixel-avatar style. Mao Xiaotong and Feng Zhong Lang use the user-supplied photos as identity references; Li Yi uses the approved illustrated reference. Keep cool and cute pixel treatment consistent, with distinct solid backgrounds.
+
+## Apple avatar-led playback artwork (2026-09-27)
+- In iOS and macOS history lists, place the narrator avatar in the left artwork slot and the generated Lucide article icon in the trailing play/pause control. This supersedes the earlier left-article-art/trailing-avatar arrangement.
+- The iOS floating player and macOS menu-bar mini-player show the resolved narrator's avatar. While automatic persona selection is unresolved, use the configured default avatar as the temporary image; update to the resolved persona avatar when available.
+- Set iOS `MPNowPlayingInfoCenter` artwork to the same persona avatar shown by the in-app player so system Now Playing surfaces, including compact and expanded Dynamic Island, receive it. Keep the existing system-owned Dynamic Island path; do not add a custom Live Activity.
+
+## Mobile persona settings (2026-09-27)
+- At phone widths, open 讲述人格化 to a searchable, vertically scrollable directory of directly selectable personas. Each row shows avatar, display name, external ID, tags, default marker, and editing state; keep 添加人物 visible in the directory. Selecting a row opens the existing editor with a clear 人物列表 return action. Support all configured personas without a fixed limit and do not use a persona-selection dropdown.
+- Keep the desktop expandable left-nav persona list unchanged. On mobile, keep settings navigation compact, keep 保存配置 readily reachable, move secondary persona actions under 更多, and show tag-removal controls without hover.
+
+
+## Shared Apple player structure (2026-10-01)
+- macOS and iOS use `TerminalNarrationPlayer` in `NarrasonTerminalCore` for the same player anatomy: narrator avatar and identity with playback actions, character/time metadata, then seek and 15-second skip. Platform wrappers own only placement/material, density, and playback/lifecycle adapters; do not duplicate this layout in either client.
+- Player imagery is always the narrator avatar. Resolve it from the shared `TerminalPlayerIdentity.personaID` against current service configuration, independently of whether a history package was saved. Pending automatic selection uses the default avatar; a removed persona keeps its own ID initial rather than borrowing another persona's image.
+- Use the same shared avatar value/rendering for the in-app player and iOS system Now Playing artwork. Article Lucide icons remain history-specific and must not become player covers.
+- Apple history lists also share `TerminalHistoryRow`: the left narrator avatar/title/metadata opens detail and the trailing article artwork plays or pauses. macOS follows the iOS ordering and metadata; keep context menus on macOS and swipe deletion/navigation on iOS in their adapters. Continue Listening uses the same narrator-avatar resolver.
+- Shared history rows size the trailing article artwork to match the narrator avatar (54pt for compact macOS rows, 66pt for iOS rows). Place the play/pause badge inside its bottom-right corner, keeping the article glyph visible at center; the whole artwork remains the playback target.
+- The bottom-right play/pause badge uses native circular Liquid Glass on system version 26 and later, and ultra-thin system material on older systems. Do not use an opaque white fill; let the glyph use system foreground contrast in light and dark appearances.
+
+## Flat iOS app icon (2026-10-01)
+- Keep the existing Narrason purple background and white waveform, with no white edge outline, bevel, rim highlight, or shadow. The iOS AppIcon asset must be an opaque, edge-to-edge square; let iOS apply the rounded-corner mask instead of baking rounded corners or transparent padding into it.
+
+## Persona avatar style alignment (2026-10-01)
+- Match new Li Yi artwork to the current Mao Xiaotong and Feng Zhong Lang avatars: white background, polished chibi illustration, large glossy eyes, fine dark outlines, soft shading, and consistent character proportions. This supersedes the earlier pixel-avatar direction; inspect live configured avatars as the style references.
+- Preserve Li Yi's recognizable features while making his face and build slimmer and more handsome. Show the generated candidate for user review before replacing his configured avatar.
+- Li Yi should have a more masculine, subtly heroic presence within that same illustration family: moderately smaller eyes, stronger brows and jaw, a natural thin uncolored mouth, and no cheek sparkle dots or glossy makeup-like lips. Retain his lean build and offer several candidates for selection before applying one.
+- Match the female avatars' conspicuously oversized head and compact small body; increase Li Yi's head-to-body ratio beyond the initial candidate while keeping his eyes smaller in proportion to his face.
+- The user selected final variant 3, 坚毅英雄. Its original location was `avatars/liyi/2026-10-01/refined-large-head-03/avatar.png`; after the ID-based asset migration use `Avatars/liyi/artwork/refined-large-head-03/avatar.png`. Use this masculine large-head/small-body illustration as Li Yi's approved visual reference; his configured avatar is its 256px JPEG derivative.
+- Store persona artwork in an Avatars subfolder of the user-designated iCloud Drive/Narrason folder, with editable generation prompts and review candidates also retained under the source workspace's avatars directory.
+- New persona avatars, including Luo Zhenyu and Zhuo Ke, must match the three currently configured personas' illustration family, head-to-body ratio, framing, character scale, outlines, shading, and background treatment. Inspect the live configured references; style consistency explicitly includes the oversized head and compact body proportions, not only color or rendering technique.
+- The user requested a new 小Lin说 persona with voice generation/upload and direct avatar assignment. Her avatar must match the currently configured illustration family and oversized-head/compact-body proportions; inspect the live references rather than reusing the obsolete pixel direction. Preserve other personas and the default selection.
+- For the scheduled 小Lin说 task, prefer the new native Narrason macOS App's 朗读者 functionality for reader management, template upload, Flash/Plus cloning, previews, avatar import and saving. Use legacy web capabilities only to cover a demonstrated native feature or automation gap; validate results in the App. This execution-entry preference does not expand pending external-upload authorization.
+- On 2026-10-02, after the concrete destination/payload confirmation, the user explicitly authorized sending 小Lin说's public recording template to Alibaba Cloud Qwen for cloning, sending current avatar style references and her public portrait to OpenAI image generation, and saving the generated voices/avatar into her Narrason persona. The task starts immediately; the earlier one-time 03:00 automation is paused to avoid duplication.
+- For the scheduled Luo Zhenyu and Zhuo Ke task, start avatar generation and assignment only after both original-audio archives and both persona voice-generation/configuration/preview tasks are fully complete and verified. The user authorizes direct assignment of the two new avatars after quality and style checks; this does not authorize replacing the existing three avatars.
+- Luo Zhenyu voice samples should use about 20 seconds of clear, naturally articulated continuous speech with complete sentence boundaries. The user rejected the initial short sample for weak articulation and similarity; preserve prior masters and clone IDs for rollback when replacing the active sound identity. Ensure the cloning request permits the full selected reference duration rather than relying on the provider's 10-second default.
+
+
+## Pending and resolved playback artwork (2026-10-01)
+- Before the service resolves the narrator, show the Narrason App mark in both Apple players and iOS system Now Playing artwork. Never borrow the default persona avatar or the previous recording's avatar for a pending request. This supersedes the earlier default-avatar placeholder instructions.
+- Publish resolved `persona`, `effective_compression`, and `effective_speed` in a WebSocket `metadata` event immediately after persona selection and before the first audio frame. Shared terminal core delivers the identity to both Apple adapters so player and system artwork update during generation, independently of completion and history persistence. Preserve iOS stale-request filtering.
+
+## Voice cloning defaults (2026-10-02)
+- Each sound identity exposes a sample volume normalization switch in its cloning section, enabled by default. Send `enable_volume_normalization` as the provider-required string during cloning; changing the switch requires recloning to affect the voice.
+- TTS performance instructions default to empty. Never automatically insert a performance prompt; preserve explicitly saved user instructions.
+
+
+## Unified Mac application (2026-10-02)
+- Clicking the macOS menu-bar item toggles the compact native player popover; it must not open the full application window directly. Launch and Finder reopen present this popover. The dedicated app-entry button opens the single main window, defaulting to 播客库. Keep the top-level destinations ordered 播客库 / 朗读者 / 设置项.
+- 朗读者 owns the complete persona editor: directory, avatar, external voice ID, tags/default selection, oralization and performance prompts, compression/temperature, speed/pitch/volume, multiple template recordings, independent Flash/Plus cloning, volume normalization and previews. Rebuild the editor with SwiftUI and AppKit controls, using shared Swift models and the existing service APIs. Do not embed the web editor, WKWebView, HTML, CSS or JavaScript in this page.
+- Move all previous native 服务端 / 客户端 settings into the 设置项 destination; remove the redundant client persona table. Retain independent module lifecycle controls, service connection, history-folder selection, shortcuts, shell restart and quit.
+- Keep playback alive across destinations and preserve reader drafts/cloning while switching tabs. The compact shared Apple player belongs to the application shell, not individual pages.
+- Share the three-destination contract and configuration transport for future iOS use. Implement this window integration on Mac first; do not change iOS screens as part of this work.
+
+- Put icon-only app restart (arrow.clockwise) and quit (power) controls at the top right of the unified window; remove the duplicate bottom settings buttons. App restart relaunches only the shell, never the server. Preserve drafts before restart/quit.
+- The bottom shared player floats above page content with native translucent glass/material, a rounded outline and shadow; do not reserve an opaque full-width footer for it. Ensure the last content remains reachable by scrolling.
+
+## Menu-bar mini-player correction (2026-10-02)
+- Keep the compact player as the menu-bar popover; remove its old separate identity/status/start header. The cover itself starts the latest clipboard narration (or cancels generation). Idle/stopped cover is the real Narrason App mark, and active/paused narration uses the resolved reader avatar; stopping immediately restores the App mark. Pause/resume and stop remain separate transport controls.
+- Put an icon-only entry to the main App immediately to the cover's right. Keep the service connection dot as a small badge on this app-entry button, with connection details in its hover/accessibility label; configured connection is green, incomplete/restarting orange, disconnected red, checking/disabled neutral.
+- Both player surfaces use the same playback state; opening the main App or dismissing the popover does not stop narration. Keep the main App's shared floating player and native reader editor.
+
+## Shared Apple player metadata placement (2026-10-02)
+- All Apple in-app players and the macOS menu-bar player place input/output character counts at left, effective compression/speed in the center (for example `0.7c · 1.1x`), and playback time at right on the same metadata row. The upper subtitle contains the reader name only; do not repeat compression/speed there. Implement this in the shared `TerminalNarrationPlayer` so Mac and iOS stay aligned.
+
+## Native reader directory interactions (2026-10-02)
+- In the Mac main window's reader directory, use an explicit 调整顺序 button to enable native mouse drag reordering with visible handles. The user rejected 上移 / 下移 buttons; sorting must use drag gestures after entering reorder mode, without a custom long-press prerequisite. The iPhone service configuration page must support direct touch dragging through the same reorder mode. The first reader is the default; remove separate set-default buttons and toggles from this editor. Persist the order and default together through the existing save flow, retain the selected reader across moves, and preserve existing defaults by placing them first when loading older configurations.
+- Clicking a reader avatar in this editor opens an uncropped large image preview with a close action.
+- Sound/person deletion stays a draft until saving. Saving synchronizes deletion of unreferenced Alibaba Cloud Flash/Plus voice IDs through the shared server contract; confirmations explain cloud deletion and preserve local masters/original archives.
+
+## Scheduled cloud voice deletion change (2026-10-02)
+- The user has now explicitly requested synchronized Alibaba Cloud voice deletion when deleting a sound identity or a persona. The user advanced this development task to 2026-10-02 evening; disable the original 2026-10-03 03:30 appointment to avoid duplicate work. This supersedes the earlier prohibition on adding cloud deletion.
+- Delete the affected sound identities' Flash/Plus Voice IDs only when no remaining persona or identity references them. Preserve local template recordings and original-audio archives. Report provider deletion failures accurately and retain the IDs needed for retry; update all native and web deletion confirmations to match the resulting behavior.
+
+
+## Unified native Apple application migration (2026-10-02)
+- iOS now follows the mature Mac main application: top-level destinations ordered 播客库 / 朗读者 / 设置项, switched at the top of the complete application surface. Remove the former iOS bottom history/settings TabView. This supersedes the Mac-first instruction to leave iOS unchanged.
+- Both platforms must use `TerminalApplicationShell`, `TerminalReaderManagementView` and `TerminalReaderEditorModel` in `NarrasonTerminalCore`; share page anatomy, complete reader content, editing/save/reorder/clone/preview behavior, library browsing decisions and the existing player/history components. Do not fork these into independent Apple implementations. Phone reader navigation uses a native directory-to-inspector stack; Mac uses its native split view.
+- Keep one shell-owned floating player, uninterrupted playback and retained reader drafts/operations across destinations. Platform adapters own file pickers, image decoding, playback lifecycle and platform-only settings (Mac service installation/shortcuts; iOS connection/folder authorization). The reader editor stays fully native without an embedded web page.
+- Apple app versions are 2.0. Keep the established iOS Shortcut/App Intent trigger and shared streaming/history contracts.
+
+## Synchronized cloud voice deletion (2026-10-02)
+- Shared Apple reader editing (Mac/iOS) and web editing use the same service save contract. Only deleting a person or sound identity schedules its unused Voice IDs for deletion; reordering, renaming, master replacement and recloning alone must not delete rollback clones. Never scan or purge unrelated account voices.
+- Stage deduplicated IDs durably before committing config removals. Serialize mutations and cloud cleanup; protect every retained voice reference, reject stale config saves and prevent resurrection of deleted IDs. Store partial results across restarts and expose 重试云端删除 without discarding later drafts. Configuration save and cloud deletion have separate outcomes; cloud failure must not appear as complete success. Local masters and original-audio archives remain intact.
+
+## Mac draft confirmation and restart (2026-10-02)
+- Restart and quit use one native draft confirmation flow, including the main-window buttons and Command-Q. Cancel dismisses the prompt and retains the draft; 不保存 dismisses it and discards the draft before continuing. A failed save keeps the app open.
+- Never terminate synchronously from a dialog button callback or combine that callback with a second terminateLater prompt. Let the sheet callback unwind before saving/discarding and beginning the approved exit. Launch the single relaunch helper only after approval; cancellation must not leave a background relaunch process or create duplicate app instances. Restart affects only the App shell.
+
+## ID-based reader assets and dated history (2026-10-02)
+- Store all reader resources together under the user's `Narrason/Avatars/<external persona ID>/`: persona settings, avatars, sound identities, local masters, original audio, references and generation prompts. Do not add date directory layers to Avatars. Keep Flash/Plus IDs paired with their sound identity. Current active resources use service-owned portable file references; every client obtains them through the same persona-ID service contract.
+- The workspace uses the same `Avatars/<ID>/` structure for source materials. Put multi-person task reports, retired material and migration backups outside Avatars; never use a report/date as an immediate child of Avatars. Preserve previous masters and original archives when reorganizing.
+- Remove the visible History/v1 layer. Store complete immutable recording packages directly in `History/YYYY-MM-DD_HH-mm-ss_<UUID>/`, using Asia/Shanghai time consistently across Apple clients. The UUID remains the actual identity; the date/time prefix makes folders readable. Keep format versions in record.json and support migration/read/play/delete of existing v1 and UUID-only packages in the shared core. Move packages without rewriting their audio, scripts or metadata.
+
+## Podcast library retention and statistics (2026-10-03)
+- Apple native settings expose podcast-library retention by record count or age, alongside current complete-record count, total audio duration and storage usage. Keep the retention model, cleanup rules, statistics and settings component in NarrasonTerminalCore for Mac/iOS consistency.
+- Default to retaining everything. Count limits keep the newest records; age uses creation time in rolling 24-hour days. Save and explicitly confirm a limit before any automatic cleanup; protect the loaded playback recording temporarily. Library refresh and completed narrations enforce the saved policy. Never clean the user's existing library during development verification.
+- Store the policy with the selected history folder so Apple clients sharing that library share its policy. Show completed-package logical file size separately from this device's allocated disk space, since iCloud-only audio may not occupy local space. State that iCloud folder deletions propagate to other devices.
+
+
+## Apple navigation and library simplification (2026-10-03)
+- The shared top navigation pairs 播客库 / 朗读者 / 设置项 with matching SF Symbols (square.stack / person.2 / gearshape). Increase iOS navigation text from 14pt to 15pt; keep all three labels readable in one row at phone widths.
+- iOS root pages have no duplicate destination title or empty navigation-title bar below the shared shell. Keep native back navigation for recording details and individual reader editing.
+- iOS library search, Continue Listening heading and 最近讲述 / sorting row scroll with the list content; none of those rows pins or follows scrolling. Preserve library search, sorting, record selection and swipe deletion.
+- The native iOS reader directory has no 朗读者 title or 搜索朗读者或标签 search area. Retain the reader list, default-order note, reorder/save/add/reload controls and directory-to-editor navigation. Mac directory search remains available.
+- macOS library has no separate 播客库 title row. Integrate search and refresh beside 继续收听 in the library's scrolling top region, with a flexible search width that also fits the side-detail layout. Keep search available for empty libraries and zero-result searches.

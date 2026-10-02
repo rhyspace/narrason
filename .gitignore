@@ -5,6 +5,8 @@ clients/macos/NarrasonMenuBar/.build/
 *.xcuserstate
 .env
 .narrason/
+build/history-icon-backfill-*/
+build/storage-layout-migration/
 .DS_Store
 design-qa-*.png
 implementation-*.png

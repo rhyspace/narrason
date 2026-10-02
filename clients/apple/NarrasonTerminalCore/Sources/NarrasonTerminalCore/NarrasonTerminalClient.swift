@@ -51,7 +51,8 @@ public struct NarrasonTerminalClient: Sendable {
         onProgress: (TerminalProgress) -> Void,
         onScript: (String) -> Void,
         onAudio: (Data) throws -> Void,
-        onTitle: (String) -> Void = { _ in }
+        onTitle: (String) -> Void = { _ in },
+        onIdentity: (TerminalPlayerIdentity) -> Void = { _ in }
     ) async throws -> TerminalStreamingCompletion {
         let recording = TerminalHistoryRecording()
         let task = URLSession.shared.webSocketTask(with: try streamURL())
@@ -96,11 +97,12 @@ public struct NarrasonTerminalClient: Sendable {
                     case "script":
                         if let text = envelope.text { recording.script += text; onScript(text) }
                     case "metadata", "title":
+                        if let identity = envelope.playerIdentity { onIdentity(identity) }
                         if let title = envelope.displayTitle, !title.isEmpty { recording.title = title; onTitle(title) }
                     case "completed":
                         task.cancel(with: .normalClosure, reason: nil)
                         if let title = envelope.displayTitle { recording.title = title }
-                        var completion = TerminalStreamingCompletion(timings: envelope.timings, textStats: envelope.textStats, displayTitle: envelope.displayTitle, personaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression)
+                        var completion = TerminalStreamingCompletion(historyID: recording.id, iconName: envelope.iconName, timings: envelope.timings, textStats: envelope.textStats, displayTitle: envelope.displayTitle, personaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression)
                         completion.historySaveError = recording.finish(request: request, statistics: envelope.textStats, resolvedPersonaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression, iconName: envelope.iconName)
                         return completion
                     case "error":

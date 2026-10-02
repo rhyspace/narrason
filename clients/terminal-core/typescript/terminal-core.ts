@@ -13,6 +13,26 @@ export interface TerminalPersonaChoice {
   name: string;
 }
 
+export interface TerminalPersonaConfiguration extends TerminalPersonaChoice {
+  avatar?: string;
+  tags?: string[];
+  language?: { targetRatio?: number };
+  voice?: { speed?: number; activeIdentityId?: string; identities?: { id: string; name: string }[] };
+}
+
+export function personaSummary(persona: TerminalPersonaConfiguration, activePersonaId: string) {
+  return {
+    id: persona.id,
+    name: persona.name,
+    avatar: persona.avatar,
+    isDefault: persona.id === activePersonaId,
+    tags: persona.tags ?? [],
+    compression: persona.language?.targetRatio,
+    speed: persona.voice?.speed,
+    voiceName: persona.voice?.identities?.find(identity => identity.id === persona.voice?.activeIdentityId)?.name,
+  };
+}
+
 export const DEFAULT_COMPRESSION_RATIO = TERMINAL_CONTRACT.defaultRequest.compression;
 export const DEFAULT_SPEED = TERMINAL_CONTRACT.defaultRequest.speed;
 export const AUTO_PERSONA_ID = TERMINAL_CONTRACT.autoPersona.id;
@@ -161,6 +181,7 @@ export class TerminalRunInformation {
 
 /** Local history stores the received PCM unchanged, with a separate script. */
 export interface TerminalHistoryEntry {
+  formatVersion?: number;
   id: string;
   createdAt: string;
   title: string;
@@ -188,4 +209,17 @@ export class TerminalHistoryCapture {
     this.chunks = [];
     return pcm.buffer;
   }
+}
+
+/** Stable Beijing-time names; the UUID remains the recording identity. */
+export function historyPackageName(entry: TerminalHistoryEntry): string {
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(entry.id)) throw new Error("非法历史 ID");
+  const date = new Date(entry.createdAt);
+  if (!Number.isFinite(date.getTime())) throw new Error("非法历史日期");
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TERMINAL_CONTRACT.history.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(date).map(part => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}_${parts.hour}-${parts.minute}-${parts.second}_${entry.id.toLowerCase()}`;
 }

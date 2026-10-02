@@ -3,6 +3,73 @@ import XCTest
 @testable import NarrasonTerminalCore
 
 final class TerminalHistoryTests: XCTestCase {
+    func testPersonaAvatarDecodesWithoutBreakingOlderConfigurations() throws {
+        let old = Data(#"{"id":"alice","name":"Alice","language":{"targetRatio":0.6}}"#.utf8)
+        let persona = try JSONDecoder().decode(TerminalPersona.self, from: old)
+        XCTAssertNil(persona.avatar)
+        let updated = Data(#"{"id":"alice","name":"Alice","avatar":"data:image/png;base64,YQ==","language":{"targetRatio":0.6}}"#.utf8)
+        let configured = try JSONDecoder().decode(TerminalPersona.self, from: updated)
+        XCTAssertEqual(configured.summary.avatar, "data:image/png;base64,YQ==")
+        XCTAssertEqual(configured.id, persona.id)
+    }
+
+    #if os(macOS)
+    func testFreeBuildWithoutFolderAuthorizationUsesLocalHistory() {
+        let key = "Narrason.history.selectedFolderBookmark"
+        let previous = UserDefaults.standard.data(forKey: key)
+        defer {
+            if let previous { UserDefaults.standard.set(previous, forKey: key) }
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        let store = TerminalHistoryStore()
+        XCTAssertEqual(store.location, .localFallback)
+        XCTAssertEqual(store.directory.lastPathComponent, "History")
+        XCTAssertFalse(store.directory.path.contains("Mobile Documents"))
+    }
+
+    func testSelectedFolderImportsCompleteLocalPackagesAndCanRetry() throws {
+        let key = "Narrason.history.selectedFolderBookmark"
+        let previous = UserDefaults.standard.data(forKey: key)
+        defer {
+            if let previous { UserDefaults.standard.set(previous, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("narrason-history-test-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = root.appendingPathComponent("local")
+        let shared = root.appendingPathComponent("Narrason")
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        let recording = TerminalHistoryRecording(store: TerminalHistoryStore(directory: local))
+        recording.sampleRate = 24000
+        recording.script = "口播稿"
+        recording.append(Data([1, 2]))
+        let request = TerminalSpeechRequest(input: "原文", voice: "voice", oralizationRatio: nil, speed: nil, terminalId: "test")
+        XCTAssertNil(recording.finish(request: request, statistics: nil))
+
+        let incomplete = shared.appendingPathComponent("History/v1/\(recording.id.uuidString.lowercased())")
+        try FileManager.default.createDirectory(at: incomplete, withIntermediateDirectories: true)
+        try Data([9]).write(to: incomplete.appendingPathComponent("audio.pcm"))
+        try TerminalHistoryStore.selectFolder(shared)
+        let selected = TerminalHistoryStore()
+        XCTAssertEqual(selected.location, .userSelected)
+        try selected.importLocalHistory(from: local)
+        try selected.importLocalHistory(from: local)
+        let entry = try XCTUnwrap(selected.entries().first)
+        XCTAssertEqual(entry.originalText, "原文")
+        XCTAssertEqual(try selected.wavData(for: entry).suffix(2), Data([1, 2]))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local.appendingPathComponent(TerminalHistoryStore.packageDirectoryName(for: entry)).path))
+
+        let nextFolder = root.appendingPathComponent("Shared")
+        try FileManager.default.createDirectory(at: nextFolder, withIntermediateDirectories: true)
+        try TerminalHistoryStore.selectFolder(nextFolder)
+        let switched = TerminalHistoryStore()
+        XCTAssertEqual(switched.directory, nextFolder.appendingPathComponent("History"))
+        XCTAssertTrue(try switched.entries().contains(where: { $0.id == entry.id }))
+        XCTAssertEqual(try switched.wavData(for: entry).suffix(2), Data([1, 2]))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: selected.directory.appendingPathComponent(TerminalHistoryStore.packageDirectoryName(for: entry)).path))
+    }
+    #endif
+
     func testAutomaticRequestOmitsPersonaOwnedOverrides() throws {
         let request = TerminalSpeechRequest(input: "原文", voice: NarrasonTerminalContract.defaultSelectedPersonaID, oralizationRatio: nil, speed: nil, terminalId: "test")
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
@@ -19,13 +86,15 @@ final class TerminalHistoryTests: XCTestCase {
         recording.sampleRate = 24000
         recording.script = "口播稿"
         recording.append(Data([1, 2]))
-        let request = TerminalSpeechRequest(input: "原文", voice: "auto", oralizationRatio: nil, speed: nil, terminalId: "test")
+        let request = TerminalSpeechRequest(input: "原文", voice: "auto", oralizationRatio: nil, speed: nil, terminalId: NarrasonTerminalContract.iOSTerminalID)
         XCTAssertNil(recording.finish(request: request, statistics: nil, resolvedPersonaID: "speaker", effectiveSpeed: 1.3, effectiveCompression: 0.8, iconName: "microscope"))
         let entry = try XCTUnwrap(store.entries().first)
         XCTAssertEqual(entry.voice, "speaker")
         XCTAssertEqual(entry.speed, 1.3)
         XCTAssertEqual(entry.compression, 0.8)
         XCTAssertEqual(entry.iconName, "microscope")
+        XCTAssertEqual(entry.sourceTerminalID, NarrasonTerminalContract.iOSTerminalID)
+        XCTAssertEqual(entry.sourceTerminalLabel, "iOS")
         XCTAssertEqual(entry.durationSeconds ?? -1, 1.0 / 24000.0, accuracy: 0.000001)
     }
 
@@ -40,20 +109,34 @@ final class TerminalHistoryTests: XCTestCase {
         recording.append(Data([1]))
         recording.append(Data([2, 3, 4]))
         XCTAssertTrue(try store.entries().isEmpty)
-        let request = TerminalSpeechRequest(input: "private clipboard", voice: "voice", oralizationRatio: 0.6, speed: 1.1, terminalId: "test")
+        let request = TerminalSpeechRequest(input: "private clipboard", voice: "voice", oralizationRatio: 0.6, speed: 1.1, terminalId: NarrasonTerminalContract.macOSTerminalID)
         XCTAssertNil(recording.finish(request: request, statistics: nil))
         let reopened = TerminalHistoryStore(directory: root)
         let entry = try XCTUnwrap(reopened.entries().first)
         XCTAssertEqual(entry.script, recording.script)
         XCTAssertEqual(entry.originalText, request.input)
         XCTAssertEqual(entry.inputChars, request.input.count)
+        XCTAssertEqual(entry.sourceTerminalID, NarrasonTerminalContract.macOSTerminalID)
+        XCTAssertEqual(entry.sourceTerminalLabel, "Mac")
         XCTAssertNil(entry.iconName)
         XCTAssertEqual(entry.durationSeconds ?? -1, 2.0 / 24000.0, accuracy: 0.000001)
         XCTAssertEqual(try reopened.wavData(for: entry).dropFirst(44), Data([1, 2, 3, 4]))
-        let package = root.appendingPathComponent(entry.id.uuidString.lowercased())
+        let package = root.appendingPathComponent(TerminalHistoryStore.packageDirectoryName(for: entry))
         let metadata = try String(contentsOf: package.appendingPathComponent("record.json"), encoding: .utf8)
         XCTAssertFalse(metadata.contains(request.input))
         XCTAssertEqual(try String(contentsOf: package.appendingPathComponent("original.txt"), encoding: .utf8), request.input)
+        // Older packages decode without a source, and the provenance index can
+        // supply it without changing the immutable legacy metadata.
+        let recordURL = package.appendingPathComponent("record.json")
+        var legacyRecord = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: recordURL)) as? [String: Any])
+        legacyRecord.removeValue(forKey: "sourceTerminalID")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyRecord)
+        try legacyData.write(to: recordURL)
+        XCTAssertEqual(try reopened.entries().first?.sourceTerminalLabel, "来源未知")
+        try JSONEncoder().encode([entry.id.uuidString.lowercased(): NarrasonTerminalContract.iOSTerminalID])
+            .write(to: root.appendingPathComponent(".terminal-origins.json"))
+        XCTAssertEqual(try reopened.entries().first?.sourceTerminalLabel, "iOS")
+        XCTAssertEqual(try Data(contentsOf: recordURL), legacyData)
 
         // Older immutable packages have no duration metadata; their PCM size
         // still provides an accurate duration without loading audio into memory.
@@ -84,7 +167,39 @@ final class TerminalHistoryTests: XCTestCase {
         try store.delete(first)
 
         XCTAssertEqual(try store.entries().map(\.id), [second.id])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(first.id.uuidString.lowercased()).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(TerminalHistoryStore.packageDirectoryName(for: first)).path))
+    }
+
+    func testLegacyV1AndUUIDFoldersMigrateWithoutChangingPayloads() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = TerminalHistoryStore(directory: root)
+        let recording = TerminalHistoryRecording(store: store)
+        recording.sampleRate = 24000
+        recording.script = "口播稿"
+        recording.append(Data([1, 2, 3, 4]))
+        let request = TerminalSpeechRequest(input: "原文", voice: "voice", oralizationRatio: nil, speed: nil, terminalId: "test")
+        XCTAssertNil(recording.finish(request: request, statistics: nil))
+        let entry = try XCTUnwrap(store.entries().first)
+        let canonical = root.appendingPathComponent(TerminalHistoryStore.packageDirectoryName(for: entry))
+        let marker = try Data(contentsOf: canonical.appendingPathComponent("record.json"))
+        let legacy = root.appendingPathComponent("v1")
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        let old = legacy.appendingPathComponent(entry.id.uuidString.lowercased())
+        try FileManager.default.moveItem(at: canonical, to: old)
+        try JSONEncoder().encode([entry.id.uuidString.lowercased(): NarrasonTerminalContract.iOSTerminalID])
+            .write(to: legacy.appendingPathComponent(".terminal-origins.json"))
+        XCTAssertEqual(try store.entries().count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+        XCTAssertEqual(try Data(contentsOf: canonical.appendingPathComponent("record.json")), marker)
+        XCTAssertEqual(try store.wavData(for: entry).suffix(4), Data([1, 2, 3, 4]))
+        XCTAssertEqual(try store.entries().first?.sourceTerminalLabel, "来源未知") // Explicit source wins over provenance.
+        let uuidOnly = root.appendingPathComponent(entry.id.uuidString.lowercased())
+        try FileManager.default.moveItem(at: canonical, to: uuidOnly)
+        XCTAssertEqual(try store.entries().count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: uuidOnly.path))
+        try store.delete(entry)
+        XCTAssertTrue(try store.entries().isEmpty)
     }
 
     func testCancelledAndIncompleteRecordingsNeverAppear() throws {

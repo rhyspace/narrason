@@ -37,7 +37,8 @@ struct NarrasonClient: Sendable {
         onAccepted: (Int) throws -> Void,
         onProgress: (PipelineProgressSnapshot) -> Void,
         onScript: (String) -> Void,
-        onAudio: (Data) throws -> Void
+        onAudio: (Data) throws -> Void,
+        onIdentity: (TerminalPlayerIdentity) -> Void
     ) async throws -> StreamingCompletion {
         try await core.synthesizeStreaming(
             request: TerminalSpeechRequest(
@@ -51,7 +52,8 @@ struct NarrasonClient: Sendable {
             onAccepted: onAccepted,
             onProgress: onProgress,
             onScript: onScript,
-            onAudio: onAudio
+            onAudio: onAudio,
+            onIdentity: onIdentity
         )
     }
 }

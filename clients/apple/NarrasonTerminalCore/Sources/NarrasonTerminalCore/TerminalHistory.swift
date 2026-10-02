@@ -17,6 +17,18 @@ public struct TerminalHistoryEntry: Codable, Identifiable, Sendable {
     public let compression: Double
     public let inputChars: Int
     public let statistics: TerminalTextStatistics?
+    /// Creation surface, independent of the device currently replaying this entry.
+    public let sourceTerminalID: String?
+    /// Schema version belongs in metadata, not in the user-visible directory.
+    public var formatVersion: Int? = NarrasonTerminalContract.historySchemaVersion
+
+    public var sourceTerminalLabel: String {
+        switch sourceTerminalID {
+        case NarrasonTerminalContract.macOSTerminalID: "Mac"
+        case NarrasonTerminalContract.iOSTerminalID: "iOS"
+        default: "来源未知"
+        }
+    }
 }
 
 /// Completed recordings only. Each package can include its source text so a
@@ -28,25 +40,224 @@ public struct TerminalHistoryStore: Sendable {
 
     public enum Location: Sendable, Equatable {
         case iCloud
+        case userSelected
         case localFallback
         case custom
+        case unavailable
     }
 
     public let directory: URL
     public let location: Location
+    private let selectedRoot: URL?
+    private static let selectedFolderKey = "Narrason.history.selectedFolderBookmark"
+
+    private init(selectedFolder: URL, accessRoot: URL? = nil) {
+        selectedRoot = accessRoot ?? selectedFolder
+        directory = selectedFolder.appendingPathComponent("History", isDirectory: true)
+        location = .userSelected
+    }
 
     public init(directory: URL? = nil) {
         if let directory {
             self.directory = directory
             location = .custom
-        } else if let container = FileManager.default.url(forUbiquityContainerIdentifier: Self.iCloudContainerIdentifier) {
+            selectedRoot = nil
+        } else if let bookmark = UserDefaults.standard.data(forKey: Self.selectedFolderKey) {
+            if let root = try? Self.resolve(bookmark) {
+                selectedRoot = root
+                self.directory = root.appendingPathComponent("History", isDirectory: true)
+                location = .userSelected
+            } else {
+                selectedRoot = nil
+                self.directory = Self.localHistoryDirectory
+                location = .unavailable
+            }
+        } else if Bundle.main.object(forInfoDictionaryKey: "NarrasonUseAppICloudContainer") as? Bool == true,
+                  let container = FileManager.default.url(forUbiquityContainerIdentifier: Self.iCloudContainerIdentifier) {
+            selectedRoot = nil
             self.directory = container
                 .appendingPathComponent("Documents", isDirectory: true)
-                .appendingPathComponent("Narrason/History/v1", isDirectory: true)
+                .appendingPathComponent("Narrason/History", isDirectory: true)
             location = .iCloud
         } else {
+            selectedRoot = nil
             self.directory = Self.localHistoryDirectory
             location = .localFallback
+        }
+    }
+
+    public static var selectedFolderName: String? {
+        guard let bookmark = UserDefaults.standard.data(forKey: selectedFolderKey) else { return nil }
+        guard let root = try? resolve(bookmark) else { return "需要重新选择文件夹" }
+        return root.lastPathComponent == "com~apple~CloudDocs" ? "iCloud Drive 根目录" : root.lastPathComponent
+    }
+
+    /// Open the system picker in the recommended Narrason folder so it can be
+    /// accepted directly. An existing iCloud Drive root grant can also position
+    /// the picker at its Narrason child without requesting broader access.
+    public static var historyFolderPickerStartDirectory: URL? {
+        if let bookmark = UserDefaults.standard.data(forKey: selectedFolderKey),
+           let root = try? resolve(bookmark) {
+            if root.lastPathComponent == "Narrason" { return root }
+            if root.lastPathComponent == "com~apple~CloudDocs" {
+                let target = root.appendingPathComponent("Narrason", isDirectory: true)
+                var isDirectory: ObjCBool = false
+                if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                    return target
+                }
+            }
+            return root
+        }
+        #if os(macOS)
+        let cloudDrive = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        let target = cloudDrive.appendingPathComponent("Narrason", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            return target
+        }
+        return cloudDrive
+        #else
+        return nil
+        #endif
+    }
+
+    /// Narrow a previously granted iCloud Drive root bookmark to its Narrason
+    /// child and migrate the old root-level history before saving the new scope.
+    /// This only runs for the known iCloud Drive root, never an arbitrary folder.
+    public static func migrateICloudDriveRootSelectionToNarrasonIfNeeded() throws {
+        guard let bookmark = UserDefaults.standard.data(forKey: selectedFolderKey),
+              let root = try? resolve(bookmark),
+              root.lastPathComponent == "com~apple~CloudDocs" else { return }
+        let target = root.appendingPathComponent("Narrason", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory), isDirectory.boolValue else { return }
+        try selectFolder(target)
+    }
+
+    /// The person selects the same iCloud Drive folder independently on each device.
+    /// Keep the bookmark local to this app; only completed packages go to iCloud Drive.
+    public static func selectFolder(_ url: URL) throws {
+        guard url.isFileURL else { throw NarrasonTerminalError.service("请选择一个文件夹。") }
+        let started = url.startAccessingSecurityScopedResource()
+        var inheritedAccessRoot: URL?
+        #if os(iOS)
+        if !started,
+           let currentBookmark = UserDefaults.standard.data(forKey: selectedFolderKey),
+           let currentRoot = try? resolve(currentBookmark),
+           url.standardizedFileURL.path.hasPrefix(currentRoot.standardizedFileURL.path + "/"),
+           currentRoot.startAccessingSecurityScopedResource() {
+            inheritedAccessRoot = currentRoot
+        }
+        guard started || inheritedAccessRoot != nil else { throw NarrasonTerminalError.service("无法访问所选文件夹，请在文件 App 中重新选择。") }
+        #endif
+        defer {
+            if started { url.stopAccessingSecurityScopedResource() }
+            inheritedAccessRoot?.stopAccessingSecurityScopedResource()
+        }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw NarrasonTerminalError.service("请选择一个文件夹。")
+        }
+        let coordinator = NSFileCoordinator()
+        var coordinationError: NSError?
+        var operationError: Error?
+        coordinator.coordinate(writingItemAt: url, options: [], error: &coordinationError) { root in
+            do {
+                try FileManager.default.createDirectory(at: root.appendingPathComponent("History", isDirectory: true), withIntermediateDirectories: true)
+            } catch { operationError = error }
+        }
+        if let coordinationError { throw coordinationError }
+        if let operationError { throw operationError }
+        #if os(macOS)
+        // Local menu-bar builds are not sandboxed; a scoped bookmark may be
+        // unavailable without the bookmark agent, so retain a normal bookmark.
+        let bookmark: Data
+        if let scoped = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            bookmark = scoped
+        } else {
+            bookmark = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        }
+        #else
+        let bookmark = try url.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil)
+        #endif
+        let previous = Self()
+        let destination = Self(selectedFolder: url, accessRoot: inheritedAccessRoot)
+        if previous.location != .unavailable,
+           previous.directory.standardizedFileURL != destination.directory.standardizedFileURL,
+           FileManager.default.fileExists(atPath: previous.directory.path) {
+            try previous.withSelectedFolderAccess {
+                try previous.coordinateReading(previous.directory) { source in
+                    try destination.importPackages(from: source)
+                }
+            }
+        }
+        if previous.directory.standardizedFileURL != Self.localHistoryDirectory.standardizedFileURL {
+            try destination.importPackages(from: Self.localHistoryDirectory)
+        }
+        UserDefaults.standard.set(bookmark, forKey: selectedFolderKey)
+    }
+
+    private static func resolve(_ bookmark: Data) throws -> URL {
+        var stale = false
+        #if os(macOS)
+        let options: URL.BookmarkResolutionOptions = [.withSecurityScope]
+        #else
+        let options: URL.BookmarkResolutionOptions = []
+        #endif
+        #if os(macOS)
+        let url: URL
+        if let scoped = try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale) {
+            url = scoped
+        } else {
+            url = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+        }
+        #else
+        let url = try URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+        #endif
+        guard !stale else { throw NarrasonTerminalError.service("历史文件夹授权已过期，请重新选择。") }
+        return url
+    }
+
+    /// Copy complete local packages once. UUIDs are immutable and existing cloud
+    /// packages win, so retrying an interrupted import is safe.
+    public func importLocalHistory(from localDirectory: URL? = nil) throws {
+        guard location == .userSelected else { return }
+        let source = localDirectory ?? Self.localHistoryDirectory
+        try importPackages(from: source)
+    }
+
+    private func importPackages(from source: URL) throws {
+        guard source.standardizedFileURL != directory.standardizedFileURL else { return }
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
+        let legacy = source.appendingPathComponent("v1", isDirectory: true)
+        if FileManager.default.fileExists(atPath: legacy.path) { try importPackages(from: legacy) }
+        let packages = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        try withSelectedFolderAccess {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for package in packages where !package.lastPathComponent.hasPrefix(".") {
+                guard let metadata = try? Data(contentsOf: package.appendingPathComponent("record.json")),
+                      let entry = try? decoder.decode(TerminalHistoryEntry.self, from: metadata),
+                      FileManager.default.fileExists(atPath: package.appendingPathComponent("audio.pcm").path),
+                      FileManager.default.fileExists(atPath: package.appendingPathComponent("script.txt").path) else { continue }
+                try coordinateWriting(directory) { root in
+                    let destination = root.appendingPathComponent(Self.packageDirectoryName(for: entry), isDirectory: true)
+                    if FileManager.default.fileExists(atPath: destination.appendingPathComponent("record.json").path) { return }
+                    if FileManager.default.fileExists(atPath: destination.path) {
+                        try FileManager.default.removeItem(at: destination)
+                    }
+                    try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+                    for name in ["audio.pcm", "script.txt", "original.txt"] {
+                        let file = package.appendingPathComponent(name)
+                        if FileManager.default.fileExists(atPath: file.path) {
+                            try FileManager.default.copyItem(at: file, to: destination.appendingPathComponent(name))
+                        }
+                    }
+                    try FileManager.default.copyItem(at: package.appendingPathComponent("record.json"), to: destination.appendingPathComponent("record.json"))
+                }
+            }
         }
     }
 
@@ -64,81 +275,267 @@ public struct TerminalHistoryStore: Sendable {
     }
 
     public func entries() throws -> [TerminalHistoryEntry] {
-        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try coordinateReading(directory) { root in
-            try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-                .filter { !$0.lastPathComponent.hasPrefix(".") }
-                // record.json is deliberately the last published file. A package
-                // which did not finish syncing therefore never becomes visible.
-                .compactMap { package in
-                    guard let record = try? decoder.decode(TerminalHistoryEntry.self, from: Data(contentsOf: package.appendingPathComponent("record.json"))) else {
-                        return nil
-                    }
-                    let originalText = try? String(contentsOf: package.appendingPathComponent("original.txt"), encoding: .utf8)
-                    let audioSize = try? package.appendingPathComponent("audio.pcm")
-                        .resourceValues(forKeys: [.fileSizeKey]).fileSize
-                    let durationSeconds = record.durationSeconds ?? audioSize.flatMap { size in
-                        record.sampleRate > 0 && size > 0 ? Double(size) / Double(record.sampleRate * 2) : nil
-                    }
-                    return TerminalHistoryEntry(
-                        id: record.id,
-                        createdAt: record.createdAt,
-                        title: record.title,
-                        iconName: record.iconName,
-                        script: record.script,
-                        originalText: originalText,
-                        sampleRate: record.sampleRate,
-                        durationSeconds: durationSeconds,
-                        voice: record.voice,
-                        speed: record.speed,
-                        compression: record.compression,
-                        inputChars: record.inputChars,
-                        statistics: record.statistics
-                    )
+        return try withSelectedFolderAccess {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+            try migrateLegacyLayout()
+            let (packages, legacyOrigins) = try coordinateReading(directory) { root in
+                // A one-time provenance index can annotate old immutable packages
+                // without rewriting their record.json or guessing from the reader.
+                let legacyOrigins = (try? Data(contentsOf: root.appendingPathComponent(".terminal-origins.json")))
+                    .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+                let packages = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+                    .filter { !$0.lastPathComponent.hasPrefix(".") }
+                return (packages, legacyOrigins)
+            }
+            // record.json is the commit marker. Read each marker under its own
+            // coordination and request its download first; coordinating only
+            // the parent directory can leave cloud-backed children as stubs.
+            return try packages.compactMap { package in
+                let recordURL = package.appendingPathComponent("record.json")
+                guard FileManager.default.fileExists(atPath: recordURL.path),
+                      FileManager.default.fileExists(atPath: package.appendingPathComponent("audio.pcm").path),
+                      FileManager.default.fileExists(atPath: package.appendingPathComponent("script.txt").path) else { return nil }
+                try requestDownloadIfNeeded(recordURL)
+                let record = try coordinateReading(recordURL) {
+                    try decoder.decode(TerminalHistoryEntry.self, from: Data(contentsOf: $0))
                 }
-                .sorted { $0.createdAt > $1.createdAt }
+                let originalText = try? String(contentsOf: package.appendingPathComponent("original.txt"), encoding: .utf8)
+                let audioSize = try? package.appendingPathComponent("audio.pcm")
+                    .resourceValues(forKeys: [.fileSizeKey]).fileSize
+                let durationSeconds = record.durationSeconds ?? audioSize.flatMap { size in
+                    record.sampleRate > 0 && size > 0 ? Double(size) / Double(record.sampleRate * 2) : nil
+                }
+                return TerminalHistoryEntry(
+                    id: record.id,
+                    createdAt: record.createdAt,
+                    title: record.title,
+                    iconName: record.iconName,
+                    script: record.script,
+                    originalText: originalText,
+                    sampleRate: record.sampleRate,
+                    durationSeconds: durationSeconds,
+                    voice: record.voice,
+                    speed: record.speed,
+                    compression: record.compression,
+                    inputChars: record.inputChars,
+                    statistics: record.statistics,
+                    sourceTerminalID: record.sourceTerminalID ?? legacyOrigins[record.id.uuidString.lowercased()]
+                )
+            }
+            .sorted { $0.createdAt > $1.createdAt }
+        }
+    }
+
+    /// Beijing time is explicit and stable across devices and travel. UUID remains
+    /// the immutable identity; the prefix is only for browsing in Finder/Files.
+    public static func packageDirectoryName(for entry: TerminalHistoryEntry) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: NarrasonTerminalContract.historyTimeZone)
+        formatter.dateFormat = NarrasonTerminalContract.historyDateFormat
+        return "\(formatter.string(from: entry.createdAt))_\(entry.id.uuidString.lowercased())"
+    }
+
+    private func packageURL(for entry: TerminalHistoryEntry, root: URL? = nil) throws -> URL {
+        let root = root ?? directory
+        let canonical = root.appendingPathComponent(Self.packageDirectoryName(for: entry), isDirectory: true)
+        if FileManager.default.fileExists(atPath: canonical.appendingPathComponent("record.json").path) { return canonical }
+        let old = root.appendingPathComponent(entry.id.uuidString.lowercased(), isDirectory: true)
+        if FileManager.default.fileExists(atPath: old.appendingPathComponent("record.json").path) { return old }
+        let legacy = root.appendingPathComponent("v1", isDirectory: true).appendingPathComponent(entry.id.uuidString.lowercased(), isDirectory: true)
+        if FileManager.default.fileExists(atPath: legacy.appendingPathComponent("record.json").path) { return legacy }
+        throw NarrasonTerminalError.service("这条历史记录已不存在。")
+    }
+
+    /// Relocate complete packages without changing any audio/text/metadata bytes.
+    /// Old apps can still publish UUID packages; subsequent reads migrate those too.
+    public func migrateLegacyLayout() throws {
+        try withSelectedFolderAccess {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return }
+            try coordinateWriting(directory) { root in
+                let manager = FileManager.default
+                let legacy = root.appendingPathComponent("v1", isDirectory: true)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                var sources = [root]
+                if manager.fileExists(atPath: legacy.path) { sources.append(legacy) }
+                for source in sources {
+                    for package in try manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+                    where UUID(uuidString: package.lastPathComponent) != nil {
+                        guard let metadata = try? Data(contentsOf: package.appendingPathComponent("record.json")),
+                              let entry = try? decoder.decode(TerminalHistoryEntry.self, from: metadata),
+                              manager.fileExists(atPath: package.appendingPathComponent("audio.pcm").path),
+                              manager.fileExists(atPath: package.appendingPathComponent("script.txt").path) else { continue }
+                        let destination = root.appendingPathComponent(Self.packageDirectoryName(for: entry), isDirectory: true)
+                        if !manager.fileExists(atPath: destination.path) { try manager.moveItem(at: package, to: destination) }
+                    }
+                }
+                let oldOrigins = legacy.appendingPathComponent(".terminal-origins.json")
+                if manager.fileExists(atPath: oldOrigins.path) {
+                    let currentOrigins = root.appendingPathComponent(".terminal-origins.json")
+                    var merged = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: oldOrigins))
+                    if manager.fileExists(atPath: currentOrigins.path) {
+                        merged.merge(try JSONDecoder().decode([String: String].self, from: Data(contentsOf: currentOrigins))) { _, current in current }
+                    }
+                    try JSONEncoder().encode(merged).write(to: currentOrigins, options: .atomic)
+                    try manager.removeItem(at: oldOrigins)
+                }
+                if manager.fileExists(atPath: legacy.path),
+                   (try manager.contentsOfDirectory(atPath: legacy.path)).isEmpty { try manager.removeItem(at: legacy) }
+            }
         }
     }
 
     public func wavData(for entry: TerminalHistoryEntry) throws -> Data {
-        let audioURL = directory.appendingPathComponent(entry.id.uuidString.lowercased()).appendingPathComponent("audio.pcm")
-        try requestDownloadIfNeeded(audioURL)
-        let pcm = try coordinateReading(audioURL) { try Data(contentsOf: $0) }
-        guard !pcm.isEmpty, pcm.count % 2 == 0 else { throw NarrasonTerminalError.service("历史音频不完整。") }
-        var model = try PCMStreamModel(sampleRate: entry.sampleRate)
-        _ = model.append(pcm)
-        return model.wavData()
+        try withSelectedFolderAccess {
+            let audioURL = try packageURL(for: entry).appendingPathComponent("audio.pcm")
+            try requestDownloadIfNeeded(audioURL)
+            let pcm = try coordinateReading(audioURL) { try Data(contentsOf: $0) }
+            guard !pcm.isEmpty, pcm.count % 2 == 0 else { throw NarrasonTerminalError.service("历史音频不完整。") }
+            var model = try PCMStreamModel(sampleRate: entry.sampleRate)
+            _ = model.append(pcm)
+            return model.wavData()
+        }
     }
 
     /// Removes exactly one completed recording package. The caller is expected
     /// to stop playback first when this is the currently loaded recording.
     public func delete(_ entry: TerminalHistoryEntry) throws {
         let fileManager = FileManager.default
-        try coordinateWriting(directory) { root in
-            let package = root.appendingPathComponent(entry.id.uuidString.lowercased(), isDirectory: true)
-            guard fileManager.fileExists(atPath: package.path) else {
-                throw NarrasonTerminalError.service("这条历史记录已不存在。")
+        try withSelectedFolderAccess {
+            try coordinateWriting(directory) { root in
+                let package = try packageURL(for: entry, root: root)
+                guard fileManager.fileExists(atPath: package.path) else {
+                    throw NarrasonTerminalError.service("这条历史记录已不存在。")
+                }
+                try fileManager.removeItem(at: package)
             }
-            try fileManager.removeItem(at: package)
         }
     }
 
-    fileprivate func publish(staging: URL, id: UUID) throws {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        try coordinateWriting(directory) { root in
-            let destination = root.appendingPathComponent(id.uuidString.lowercased(), isDirectory: true)
-            guard !fileManager.fileExists(atPath: destination.path) else {
-                throw NarrasonTerminalError.service("历史记录标识重复。")
+    private static let retentionFileName = ".retention.json"
+
+    private func readRetentionPolicy(at root: URL) throws -> TerminalHistoryRetentionPolicy {
+        let url = root.appendingPathComponent(Self.retentionFileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return .unlimited }
+        let policy = try JSONDecoder().decode(TerminalHistoryRetentionPolicy.self, from: Data(contentsOf: url))
+        try policy.validate()
+        return policy
+    }
+
+    /// The policy belongs to this library, so both Apple clients see the same
+    /// choice when they select the same folder. No file is created for defaults.
+    public func retentionPolicy() throws -> TerminalHistoryRetentionPolicy {
+        try withSelectedFolderAccess {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return .unlimited }
+            let url = directory.appendingPathComponent(Self.retentionFileName)
+            guard FileManager.default.fileExists(atPath: url.path) else { return .unlimited }
+            try requestDownloadIfNeeded(url)
+            return try coordinateReading(url) { _ in try readRetentionPolicy(at: directory) }
+        }
+    }
+
+    /// Metadata and file resource sizes only: never download the audio for stats.
+    public func librarySnapshot() throws -> TerminalHistoryLibrarySnapshot {
+        let records = try entries()
+        let policy = try retentionPolicy()
+        return try withSelectedFolderAccess {
+            var total: Int64 = 0
+            var allocated: Int64 = 0
+            for entry in records {
+                let package = try packageURL(for: entry)
+                try coordinateReading(package) { folder in
+                    let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                    for file in files {
+                        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey])
+                        guard values.isRegularFile == true else { continue }
+                        total += Int64(values.fileSize ?? 0)
+                        allocated += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+                    }
+                }
             }
-            try fileManager.createDirectory(at: destination, withIntermediateDirectories: false)
-            try fileManager.copyItem(at: staging.appendingPathComponent("audio.pcm"), to: destination.appendingPathComponent("audio.pcm"))
-            try fileManager.copyItem(at: staging.appendingPathComponent("script.txt"), to: destination.appendingPathComponent("script.txt"))
-            try fileManager.copyItem(at: staging.appendingPathComponent("original.txt"), to: destination.appendingPathComponent("original.txt"))
-            // Commit marker: this is intentionally copied last.
-            try fileManager.copyItem(at: staging.appendingPathComponent("record.json"), to: destination.appendingPathComponent("record.json"))
+            let durations = records.compactMap(\.durationSeconds).filter { $0.isFinite && $0 >= 0 }
+            return TerminalHistoryLibrarySnapshot(policy: policy, statistics: TerminalHistoryLibraryStatistics(
+                count: records.count, durationSeconds: durations.reduce(0, +),
+                unknownDurationCount: records.count - durations.count, totalBytes: total, allocatedBytes: allocated
+            ), entries: records)
+        }
+    }
+
+    /// Save only after an explicit user action. Reject stale settings and any
+    /// deletion set that grew since the confirmation was presented.
+    @discardableResult
+    public func updateRetentionPolicy(_ policy: TerminalHistoryRetentionPolicy,
+                                      expectedPolicy: TerminalHistoryRetentionPolicy,
+                                      confirmedRemovalIDs: Set<UUID>,
+                                      protecting ids: Set<UUID> = [], now: Date = Date()) throws -> Int {
+        try policy.validate()
+        let records = try entries()
+        let candidates = policy.removals(from: records, now: now, protecting: ids)
+        guard Set(candidates.map(\.id)).isSubset(of: confirmedRemovalIDs) else {
+            throw NarrasonTerminalError.service("播客库已变化，请刷新后重新确认保留策略。")
+        }
+        return try withSelectedFolderAccess {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return try coordinateWriting(directory) { root in
+                guard try readRetentionPolicy(at: root) == expectedPolicy else {
+                    throw NarrasonTerminalError.service("保留策略已在其他设备修改，请刷新后重试。")
+                }
+                try JSONEncoder().encode(policy).write(to: root.appendingPathComponent(Self.retentionFileName), options: .atomic)
+                return try removeRetentionCandidates(candidates, root: root)
+            }
+        }
+    }
+
+    /// Called on library refresh and after completion, never by a read-only
+    /// snapshot. A missing/invalid policy cannot trigger cleanup.
+    @discardableResult
+    public func enforceRetention(protecting ids: Set<UUID> = [], now: Date = Date()) throws -> Int {
+        let policy = try retentionPolicy()
+        guard policy.mode != .all else { return 0 }
+        let records = try entries()
+        return try withSelectedFolderAccess {
+            try coordinateWriting(directory) { root in
+                // Re-read inside the write coordination: another client may
+                // have disabled the limit while this one scanned metadata.
+                let current = try readRetentionPolicy(at: root)
+                return try removeRetentionCandidates(current.removals(from: records, now: now, protecting: ids), root: root)
+            }
+        }
+    }
+
+    private func removeRetentionCandidates(_ candidates: [TerminalHistoryEntry], root: URL) throws -> Int {
+        var removed = 0
+        for entry in candidates {
+            // A concurrent delete is harmless. Incomplete packages are never
+            // candidates and their data remains untouched.
+            guard let package = try? packageURL(for: entry, root: root),
+                  FileManager.default.fileExists(atPath: package.appendingPathComponent("audio.pcm").path),
+                  FileManager.default.fileExists(atPath: package.appendingPathComponent("script.txt").path) else { continue }
+            try FileManager.default.removeItem(at: package)
+            removed += 1
+        }
+        return removed
+    }
+
+    fileprivate func publish(staging: URL, entry: TerminalHistoryEntry) throws {
+        let fileManager = FileManager.default
+        try withSelectedFolderAccess {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try coordinateWriting(directory) { root in
+                let destination = root.appendingPathComponent(Self.packageDirectoryName(for: entry), isDirectory: true)
+                guard !fileManager.fileExists(atPath: destination.path) else {
+                    throw NarrasonTerminalError.service("历史记录标识重复。")
+                }
+                try fileManager.createDirectory(at: destination, withIntermediateDirectories: false)
+                try fileManager.copyItem(at: staging.appendingPathComponent("audio.pcm"), to: destination.appendingPathComponent("audio.pcm"))
+                try fileManager.copyItem(at: staging.appendingPathComponent("script.txt"), to: destination.appendingPathComponent("script.txt"))
+                try fileManager.copyItem(at: staging.appendingPathComponent("original.txt"), to: destination.appendingPathComponent("original.txt"))
+                // Commit marker: this is intentionally copied last.
+                try fileManager.copyItem(at: staging.appendingPathComponent("record.json"), to: destination.appendingPathComponent("record.json"))
+            }
         }
         try fileManager.removeItem(at: staging)
     }
@@ -152,7 +549,7 @@ public struct TerminalHistoryStore: Sendable {
     }
 
     private func coordinateReading<Value>(_ url: URL, _ operation: (URL) throws -> Value) throws -> Value {
-        guard location == .iCloud else { return try operation(url) }
+        guard location == .iCloud || location == .userSelected else { return try operation(url) }
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?
         var result: Result<Value, Error>?
@@ -165,7 +562,7 @@ public struct TerminalHistoryStore: Sendable {
     }
 
     private func coordinateWriting<Value>(_ url: URL, _ operation: (URL) throws -> Value) throws -> Value {
-        guard location == .iCloud else { return try operation(url) }
+        guard location == .iCloud || location == .userSelected else { return try operation(url) }
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?
         var result: Result<Value, Error>?
@@ -175,6 +572,23 @@ public struct TerminalHistoryStore: Sendable {
         if let coordinationError { throw coordinationError }
         guard let result else { throw NarrasonTerminalError.service("无法保存历史记录。") }
         return try result.get()
+    }
+
+    private func checkAvailability() throws {
+        if location == .unavailable {
+            throw NarrasonTerminalError.service("历史文件夹授权已失效，请在设置中重新选择。")
+        }
+    }
+
+    private func withSelectedFolderAccess<Value>(_ operation: () throws -> Value) throws -> Value {
+        try checkAvailability()
+        guard let selectedRoot else { return try operation() }
+        let started = selectedRoot.startAccessingSecurityScopedResource()
+        #if os(iOS)
+        guard started else { throw NarrasonTerminalError.service("无法访问历史文件夹，请在设置中重新选择。") }
+        #endif
+        defer { if started { selectedRoot.stopAccessingSecurityScopedResource() } }
+        return try operation()
     }
 }
 
@@ -215,13 +629,13 @@ final class TerminalHistoryRecording {
             try handle?.close(); handle = nil
             let entry = TerminalHistoryEntry(id: id, createdAt: Date(), title: title.isEmpty ? String(script.prefix(36)) : title, iconName: iconName,
                 script: script, originalText: nil, sampleRate: sampleRate, durationSeconds: Double(byteCount) / Double(sampleRate * 2), voice: resolvedPersonaID ?? request.voice, speed: effectiveSpeed ?? request.speed ?? NarrasonTerminalContract.defaultSpeed,
-                compression: effectiveCompression ?? statistics?.targetRatio ?? request.oralizationRatio ?? NarrasonTerminalContract.defaultCompression, inputChars: request.input.count, statistics: statistics)
+                compression: effectiveCompression ?? statistics?.targetRatio ?? request.oralizationRatio ?? NarrasonTerminalContract.defaultCompression, inputChars: request.input.count, statistics: statistics, sourceTerminalID: request.terminalId)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             try encoder.encode(entry).write(to: staging.appendingPathComponent("record.json"), options: .atomic)
             try script.write(to: staging.appendingPathComponent("script.txt"), atomically: true, encoding: .utf8)
             try request.input.write(to: staging.appendingPathComponent("original.txt"), atomically: true, encoding: .utf8)
-            try store.publish(staging: staging, id: id)
+            try store.publish(staging: staging, entry: entry)
             return nil
         } catch { return error.localizedDescription }
     }

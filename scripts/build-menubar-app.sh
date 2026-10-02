@@ -35,6 +35,8 @@ cp "$package_root/Resources/Narrason.icns" "$app_root/Contents/Resources/Narraso
 cp "$repo_root/public/assets/narrason-mark.png" "$app_root/Contents/Resources/narrason-mark.png"
 cp "$package_root/Resources/NarrasonMenuBarTemplate.png" "$app_root/Contents/Resources/NarrasonMenuBarTemplate.png"
 
+cp "$repo_root/clients/ios/Narrason/Resources/Lucide/"{lucide.ttf,codepoints.json} "$app_root/Contents/Resources/"
+
 plutil -replace NarrasonServiceRoot -string "$repo_root" "$app_root/Contents/Info.plist"
 plutil -replace NarrasonServerPayload -string "$repo_root/dist/NarrasonServer" "$app_root/Contents/Info.plist"
 # iCloud-backed checkouts can carry Finder/resource-fork metadata into the
@@ -44,7 +46,12 @@ if command -v xattr >/dev/null 2>&1; then
 fi
 codesign_identity="${NARRASON_CODESIGN_IDENTITY:-}"
 if [[ -n "$codesign_identity" ]]; then
-  codesign --force --deep --sign "$codesign_identity" --entitlements "$package_root/NarrasonMenuBar.entitlements" "$app_root"
+  # The free folder-picker workflow must not register an app-owned iCloud container.
+  if [[ "$(/usr/libexec/PlistBuddy -c 'Print :NarrasonUseAppICloudContainer' "$app_root/Contents/Info.plist" 2>/dev/null || true)" == "true" ]]; then
+    codesign --force --deep --sign "$codesign_identity" --entitlements "$package_root/NarrasonMenuBar.entitlements" "$app_root"
+  else
+    codesign --force --deep --sign "$codesign_identity" "$app_root"
+  fi
 else
   # Local builds cannot use restricted iCloud entitlements with ad-hoc signing.
   codesign --force --deep --sign - "$app_root"

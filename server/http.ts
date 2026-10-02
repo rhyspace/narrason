@@ -5,8 +5,9 @@ import { extname, join, normalize, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
-import { ConfigStore, configSchema, redactedConfig, type NarrasonConfig } from "./config.js";
-import { contentTypeFor, NarrationPipeline, PipelineQueue, RequestError, type PipelineProgress, type PipelineTimings, type SpeechRequest, type StreamingSpeechRequest, type SynthesisResult, type TextStatistics, type TokenPlanFallbackReason, type TokenUsage } from "./pipeline.js";
+import { removedVoiceIds, VoiceDeletionConflict } from "./voice-deletions.js";
+import { ConfigStore, configSchema, migrateConfig, redactedConfig, type NarrasonConfig } from "./config.js";
+import { contentTypeFor, NarrationPipeline, PipelineQueue, RequestError, type PipelineProgress, type ResolvedNarrationIdentity, type PipelineTimings, type SpeechRequest, type StreamingSpeechRequest, type SynthesisResult, type TextStatistics, type TokenPlanFallbackReason, type TokenUsage } from "./pipeline.js";
 import { RequestLogStore, type RequestCancellationReason, type RequestLogEntry, type RequestLogStatus } from "./request-log.js";
 
 const speechSchema = z.object({
@@ -125,7 +126,7 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   }
 
   if (method === "GET" && url.pathname === "/api/config") {
-    sendJson(response, 200, { ...redactedConfig(runtime.store), readiness: readiness(runtime) });
+    sendJson(response, 200, { ...redactedConfig(runtime.store), configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
     return;
   }
 
@@ -145,8 +146,15 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
 
   if (method === "PUT" && url.pathname === "/api/config") {
     const body = await readJson(request);
-    const saved = await runtime.store.saveConfig(body);
-    sendJson(response, 200, { config: saved, readiness: readiness(runtime) });
+    requireCloudDeletionContract(request, runtime, body);
+    const saved = await runtime.store.saveConfig(body, request.headers["if-match"] as string | undefined);
+    sendJson(response, 200, { config: saved, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
+    return;
+  }
+
+  if (method === "POST" && url.pathname === "/api/voice-deletions/retry") {
+    const cloudVoiceDeletion = await runtime.store.retryVoiceDeletions();
+    sendJson(response, 200, { cloudVoiceDeletion });
     return;
   }
 
@@ -161,7 +169,7 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   if (method === "POST" && masterMatch) {
     const body = z.object({ fileName: z.string().min(1).max(256), mimeType: z.string().min(1).max(128), data: z.string().min(1) }).parse(await readJson(request, 30 * 1024 * 1024));
     const config = await runtime.store.saveMaster(decodeURIComponent(masterMatch[1]), decodeURIComponent(masterMatch[2]), body);
-    sendJson(response, 200, { config, readiness: readiness(runtime) });
+    sendJson(response, 200, { config, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
     return;
   }
 
@@ -177,10 +185,14 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
 
   const cloneMatch = url.pathname.match(/^\/api\/personas\/([^/]+)\/voices\/([^/]+)\/clone$/u);
   if (method === "POST" && cloneMatch) {
-    const body = z.object({ model: z.enum(["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]) }).parse(await readJson(request));
+    const body = z.object({
+      model: z.enum(["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]),
+      enableVolumeNormalization: z.boolean().optional(),
+      maxPromptAudioLength: z.number().min(3).max(30).optional(),
+    }).parse(await readJson(request));
     const personaId = decodeURIComponent(cloneMatch[1]);
     const identityId = decodeURIComponent(cloneMatch[2]);
-    const config = runtime.store.config;
+    const { config: saved, voiceId } = await runtime.store.cloneVoice(personaId, identityId, body.model, async (config, dataUrl) => {
     const cloneApiKey = providerApiKeyForModel(runtime, body.model);
     if (!cloneApiKey) throw new RequestError(`尚未配置${providerModeForModel(config, body.model) === "token-plan" ? " Token Plan" : "按量付费"} API Key。`, 422, "configuration_error");
     if (!config.provider.enabledModels.includes(body.model)) throw new RequestError(`模型未启用：${body.model}`, 422, "configuration_error");
@@ -188,7 +200,6 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
     if (!persona) throw new RequestError("人物不存在。 ", 404, "not_found");
     const identity = persona.voice.identities.find((entry) => entry.id === identityId);
     if (!identity) throw new RequestError("声音身份不存在。 ", 404, "not_found");
-    const dataUrl = await runtime.store.masterDataUrl(personaId, identityId);
     const upstream = await fetch(cloneEndpoint(config, body.model), {
       method: "POST",
       headers: { authorization: `Bearer ${cloneApiKey}`, "content-type": "application/json" },
@@ -202,6 +213,8 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
           // The API accepts a local master as a Base64 Data URI here; no public hosting is required.
           url: dataUrl,
           language_hints: ["zh"],
+          enable_volume_normalization: String(body.enableVolumeNormalization ?? identity.enableVolumeNormalization),
+          ...(body.maxPromptAudioLength === undefined ? {} : { max_prompt_audio_length: body.maxPromptAudioLength }),
         },
       }),
     });
@@ -209,8 +222,9 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
     if (!upstream.ok) throw new RequestError(`声音复刻失败（${upstream.status}）：${payload.message ?? payload.code ?? "百炼未返回可用结果"}`, upstream.status === 429 ? 429 : 502, upstream.status === 429 ? "rate_limit_exceeded" : "provider_error");
     const voiceId = payload.output?.voice_id;
     if (!voiceId) throw new RequestError("声音复刻未返回 Voice ID。", 502, "provider_error");
-    const saved = await runtime.store.saveClonedVoiceId(personaId, identityId, body.model, voiceId);
-    sendJson(response, 200, { config: saved, readiness: readiness(runtime), voiceId, model: body.model });
+    return voiceId;
+    });
+    sendJson(response, 200, { config: saved, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime), voiceId, model: body.model });
     return;
   }
 
@@ -238,8 +252,10 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   }
 
   if (method === "POST" && url.pathname === "/api/import") {
-    const config = await runtime.store.saveConfig(await readJson(request));
-    sendJson(response, 200, { config, readiness: readiness(runtime) });
+    const body = await readJson(request);
+    requireCloudDeletionContract(request, runtime, body);
+    const config = await runtime.store.saveConfig(body, request.headers["if-match"] as string | undefined);
+    sendJson(response, 200, { config, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
     return;
   }
 
@@ -397,6 +413,7 @@ type SynthesisHooks = {
   onProgress?: (progress: PipelineProgress) => void;
   onScript?: (script: string) => void;
   onTitle?: (title: string) => void;
+  onIdentity?: (identity: ResolvedNarrationIdentity) => void;
   onTextToken?: () => void;
   onAudioChunk?: (bytes: Buffer) => void;
   signal?: AbortSignal;
@@ -464,6 +481,7 @@ async function trackedSynthesis(runtime: NarrasonRuntime, request: SpeechRequest
         },
         onScript: hooks.onScript,
         onTitle: hooks.onTitle,
+        onIdentity: hooks.onIdentity,
         onTextToken: () => {
           if (textFirstTokenMs === null) textFirstTokenMs = Math.max(0, Math.round(performance.now() - queuedAt));
           hooks.onTextToken?.();
@@ -542,6 +560,7 @@ async function trackedStreamingSynthesis(
         },
         onScript: hooks.onScript,
         onTitle: hooks.onTitle,
+        onIdentity: hooks.onIdentity,
         onTextToken: () => {
           if (textFirstTokenMs === null) textFirstTokenMs = Math.max(0, Math.round(performance.now() - queuedAt));
           hooks.onTextToken?.();
@@ -786,6 +805,7 @@ async function handleStreamingSpeech(webSocket: WebSocket, runtime: NarrasonRunt
         onProgress: (progress) => sendWebSocketJson(webSocket, { type: "progress", ...progress }),
         onScript: (script) => sendWebSocketJson(webSocket, { type: "script", text: script }),
         onTitle: (title) => sendWebSocketJson(webSocket, { type: "metadata", display_title: title }),
+        onIdentity: (identity) => sendWebSocketJson(webSocket, { type: "metadata", ...identity }),
         onAudioChunk: (bytes) => {
           if (webSocket.readyState === WebSocket.OPEN) webSocket.send(bytes, { binary: true });
         },
@@ -912,6 +932,9 @@ async function runClientNarration(
           sendWebSocketJson(webSocket, { type: "status", request_id: requestId, status });
         }
       },
+      onIdentity: (identity) => {
+        if (isCurrent()) sendWebSocketJson(webSocket, { type: "metadata", request_id: requestId, ...identity });
+      },
       onTitle: (title) => {
         if (isCurrent()) sendWebSocketJson(webSocket, { type: "metadata", request_id: requestId, display_title: title });
       },
@@ -1008,6 +1031,7 @@ async function handleStreamingSession(
       onProgress: (progress) => sendWebSocketJson(webSocket, { type: "progress", ...progress }),
       onScript: (script) => sendWebSocketJson(webSocket, { type: "script", text: script }),
       onTitle: (title) => sendWebSocketJson(webSocket, { type: "metadata", display_title: title }),
+      onIdentity: (identity) => sendWebSocketJson(webSocket, { type: "metadata", ...identity }),
       onAudioChunk: (bytes) => { if (webSocket.readyState === WebSocket.OPEN) webSocket.send(bytes, { binary: true }); },
     });
     sendWebSocketJson(webSocket, { type: "completed", format: result.format, sample_rate: runtime.store.config.output.realtimeSampleRate, persona: result.persona.id, effective_speed: request.speed ?? result.persona.voice.speed, effective_compression: result.textStats.targetRatio, provider_model: result.providerModel, segments: result.segments, timings: result.timings, text_stats: result.textStats, display_title: result.displayTitle });
@@ -1048,8 +1072,15 @@ function sendError(response: ServerResponse, error: unknown, openAiShape: boolea
     : { error: requestError.message, code: requestError.code });
 }
 
+function requireCloudDeletionContract(request: IncomingMessage, runtime: NarrasonRuntime, body: unknown) {
+  if (request.headers["x-narrason-cloud-voice-deletion"] === "1") return;
+  if (removedVoiceIds(runtime.store.config, migrateConfig(body)).length) {
+    throw new RequestError("当前客户端尚未支持百炼同步删除提示，请更新或重开新版 App 后再保存删除。", 409, "client_update_required");
+  }
+}
+
 function normalizeRequestError(error: unknown): RequestError {
-  return error instanceof RequestError ? error : error instanceof z.ZodError
+  return error instanceof VoiceDeletionConflict ? new RequestError(error.message, 409, "configuration_conflict") : error instanceof RequestError ? error : error instanceof z.ZodError
     ? new RequestError(error.issues.map((issue) => `${issue.path.join(".")}：${issue.message}`).join("；"))
     : new RequestError(error instanceof Error ? error.message : String(error), 500, "internal_error");
 }

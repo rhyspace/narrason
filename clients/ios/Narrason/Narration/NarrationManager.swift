@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import NarrasonTerminalCore
+import SwiftUI
 import UIKit
 
 @MainActor
@@ -11,20 +12,35 @@ final class NarrationManager: ObservableObject {
     @Published private(set) var connectionState: WebSocketConnectionState = .disconnected
     @Published private(set) var configuration: TerminalConfiguration?
     @Published private(set) var progress: TerminalProgress?
-    @Published private(set) var subtitleText = "等待快捷指令开始讲述"
+    @Published private(set) var playerIdentity = TerminalPlayerIdentity()
     @Published private(set) var lastTextStatistics: TerminalTextStatistics?
     @Published private(set) var pendingInputCharacterCount: Int?
     @Published var connectionTestError: String?
-    @Published private(set) var historyEntries = (try? TerminalHistoryStore().entries()) ?? []
+    @Published private(set) var historyEntries: [TerminalHistoryEntry] = []
     @Published var historyError: String?
     @Published private(set) var playbackTitle = "还没有正在播放的讲述"
     @Published private(set) var selectedHistoryID: UUID?
 
+    private var historyRefreshTask: Task<Void, Never>?
+
     func refreshHistory() {
-        do {
-            historyEntries = try TerminalHistoryStore().entries()
-        } catch {
-            historyError = error.localizedDescription
+        guard historyRefreshTask == nil else { return }
+        let protectedIDs = Set((state == .idle ? [] : [selectedHistoryID]).compactMap { $0 })
+        historyRefreshTask = Task { [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                Result { () throws -> [TerminalHistoryEntry] in
+                    try TerminalHistoryStore.migrateICloudDriveRootSelectionToNarrasonIfNeeded()
+                    let store = TerminalHistoryStore()
+                    try store.enforceRetention(protecting: protectedIDs)
+                    return try store.entries()
+                }
+            }.value
+            guard let self else { return }
+            defer { self.historyRefreshTask = nil }
+            switch result {
+            case .success(let entries): self.historyEntries = entries
+            case .failure(let error): self.historyError = error.localizedDescription
+            }
         }
     }
 
@@ -33,13 +49,13 @@ final class NarrationManager: ObservableObject {
             let data = try TerminalHistoryStore().wavData(for: entry)
             stopPlayback()
             try player.loadHistory(data: data)
-            subtitleText = entry.script
+            playerIdentity = entry.playerIdentity
             playbackTitle = entry.title
             selectedHistoryID = entry.id
             progress = nil
             lastTextStatistics = entry.statistics
             pendingInputCharacterCount = entry.inputChars
-            player.updateNowPlayingMetadata(title: entry.title, artist: Self.nowPlayingArtist(personaName: entry.voice, compression: entry.compression, speed: entry.speed), inputCharacters: entry.inputChars, oralizedCharacters: entry.statistics?.oralizedChars, artwork: UIImage(named: "NarrasonMark"))
+            player.updateNowPlayingMetadata(title: entry.title, artist: playerPersonaLine, inputCharacters: entry.inputChars, oralizedCharacters: entry.statistics?.oralizedChars, artwork: playerAvatarArtwork())
             state = .playing
         } catch { historyError = error.localizedDescription }
     }
@@ -50,7 +66,7 @@ final class NarrationManager: ObservableObject {
                 stopPlayback()
                 selectedHistoryID = nil
                 playbackTitle = "还没有正在播放的讲述"
-                subtitleText = "等待快捷指令开始讲述"
+                playerIdentity = TerminalPlayerIdentity()
                 lastTextStatistics = nil
                 pendingInputCharacterCount = nil
             }
@@ -94,6 +110,20 @@ final class NarrationManager: ObservableObject {
         )
     }
 
+    var playerPersonaLine: String {
+        playerIdentity.displayLine(in: configuration)
+    }
+
+    private func setPlayerPersona(id: String?, compression: Double?, speed: Double?) {
+        playerIdentity = TerminalPlayerIdentity(personaID: id, compression: compression, speed: speed)
+    }
+
+    private func playerAvatarArtwork() -> UIImage? {
+        let renderer = ImageRenderer(content: TerminalPlayerArtwork(avatar: playerIdentity.avatar(in: configuration)))
+        renderer.scale = 2
+        return renderer.uiImage
+    }
+
     func start(text rawText: String) async throws {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw NarrasonError.emptyText }
@@ -108,7 +138,7 @@ final class NarrationManager: ObservableObject {
         progress = nil
         lastTextStatistics = nil
         pendingInputCharacterCount = text.count
-        subtitleText = "正在生成口播稿…"
+        playerIdentity = TerminalPlayerIdentity()
         playbackTitle = "正在生成新的讲述"
         selectedHistoryID = nil
         state = .connecting
@@ -122,20 +152,17 @@ final class NarrationManager: ObservableObject {
             throw error
         }
         guard currentRequest?.id == request.id else { throw CancellationError() }
-        let personaID = resolvedPersonaID
-        let compression = settings.compressionRatio
-        let speed = settings.speed
-        let personaName = personaID == NarrasonTerminalContract.autoPersonaID
-            ? NarrasonTerminalContract.autoPersonaName
-            : configuration?.personas.first(where: { $0.id == personaID })?.name ?? personaID
+        let personaID = NarrasonTerminalContract.autoPersonaID
+        let compression: Double? = nil
+        let speed: Double? = nil
         if let configuration {
             settings.resetRequestOverrides(using: configuration)
         }
         player.updateNowPlayingMetadata(
             title: "正在生成口播稿…",
-            artist: Self.nowPlayingArtist(personaName: personaName, compression: compression, speed: speed),
+            artist: playerPersonaLine,
             inputCharacters: text.count,
-            artwork: UIImage(named: "NarrasonMark")
+            artwork: playerAvatarArtwork()
         )
         let cancellation = TerminalCancellation()
         generationCancellation = cancellation
@@ -170,12 +197,7 @@ final class NarrationManager: ObservableObject {
                             }
                             self.state = progress.stage == "synthesizing" || progress.stage == "downloading" ? .generatingAudio : .processing
                         },
-                        onScript: { script in
-                            guard self.currentRequest?.id == request.id else { return }
-                            self.subtitleText = self.subtitleText == "正在生成口播稿…"
-                                ? script
-                                : self.subtitleText + "  " + script
-                        },
+                        onScript: { _ in },
                         onAudio: { data in
                             guard self.currentRequest?.id == request.id else { throw CancellationError() }
                             try self.player.appendPCM(data)
@@ -186,27 +208,31 @@ final class NarrationManager: ObservableObject {
                             guard self.currentRequest?.id == request.id else { return }
                             self.playbackTitle = title
                             self.player.updateNowPlayingMetadata(title: title)
+                        },
+                        onIdentity: { identity in
+                            guard self.currentRequest?.id == request.id else { return }
+                            self.playerIdentity = identity
+                            self.player.updateNowPlayingMetadata(artist: self.playerPersonaLine, artwork: self.playerAvatarArtwork())
                         }
                     )
                     guard self.currentRequest?.id == request.id else { throw CancellationError() }
                     self.lastTextStatistics = completion.textStats ?? self.progress?.textStats
                     if let title = completion.displayTitle { self.playbackTitle = title }
+                    self.setPlayerPersona(id: completion.personaID, compression: completion.effectiveCompression, speed: completion.effectiveSpeed)
                     self.player.updateNowPlayingMetadata(
                         title: completion.displayTitle,
-                        artist: Self.nowPlayingArtist(
-                            personaName: self.configuration?.personas.first(where: { $0.id == completion.personaID })?.name ?? personaName,
-                            compression: completion.effectiveCompression ?? compression,
-                            speed: completion.effectiveSpeed ?? speed
-                        ),
+                        artist: self.playerPersonaLine,
                         inputCharacters: completion.textStats?.inputChars,
-                        oralizedCharacters: completion.textStats?.oralizedChars
+                        oralizedCharacters: completion.textStats?.oralizedChars,
+                        artwork: self.playerAvatarArtwork()
                     )
                     guard self.player.duration > 0 else {
                         throw NarrasonError.service(code: "AUDIO_FAILED", message: "服务未返回可播放的音频。")
                     }
                     self.player.finishPCMStream()
-                    self.historyEntries = (try? TerminalHistoryStore().entries()) ?? self.historyEntries
+                    self.selectedHistoryID = completion.historySaveError == nil ? completion.historyID : nil
                     self.historyError = completion.historySaveError
+                    self.refreshHistory()
                     self.currentRequest = nil
                     self.connectionState = .disconnected
                     self.resolveStartup(.success(()))
@@ -235,14 +261,6 @@ final class NarrationManager: ObservableObject {
         continuation?.resume(with: result)
     }
 
-    private static func nowPlayingArtist(personaName: String, compression: Double?, speed: Double?) -> String {
-        "\(personaName) · \(compression.map { formatDecimal($0) + "c" } ?? NarrasonTerminalContract.automaticSettingName) · \(speed.map { formatDecimal($0) + "x" } ?? NarrasonTerminalContract.automaticSettingName)"
-    }
-
-    private static func formatDecimal(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
-    }
-
     func testConnection() async {
         connectionTestError = nil
         guard let url = settings.serverURL else {
@@ -259,6 +277,11 @@ final class NarrationManager: ObservableObject {
             connectionState = .disconnected
             connectionTestError = error.localizedDescription
         }
+    }
+
+    func refreshPersonas() async {
+        guard let url = settings.serverURL else { return }
+        try? await refreshConfiguration(using: NarrasonTerminalClient(serviceURL: url))
     }
 
     func stopPlayback() {
@@ -308,6 +331,9 @@ final class NarrationManager: ObservableObject {
     private func refreshConfiguration(using client: NarrasonTerminalClient) async throws {
         let snapshot = try await client.configuration()
         configuration = snapshot
+        if player.hasActivePlayback {
+            player.updateNowPlayingMetadata(artist: playerPersonaLine, artwork: playerAvatarArtwork())
+        }
         if settings.selectedPersonaId != NarrasonTerminalContract.autoPersonaID && !snapshot.personas.contains(where: { $0.id == settings.selectedPersonaId }) {
             settings.resetRequestOverrides(using: snapshot)
         }

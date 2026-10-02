@@ -123,16 +123,57 @@ var TERMINAL_CONTRACT = {
     "macOS": "macos-menubar",
     "iOS": "ios-app",
     "obsidian": "obsidian-plugin"
+  },
+  "personaAvatar": {
+    "field": "avatar",
+    "encoding": "data-uri",
+    "formats": [
+      "jpeg",
+      "png",
+      "webp"
+    ],
+    "maxCharacters": 1e5,
+    "fallback": "persona-initial",
+    "historyResolution": "record.voice -> configuration.personas.id"
+  },
+  "playbackIdentity": {
+    "event": "metadata",
+    "fields": [
+      "persona",
+      "effective_compression",
+      "effective_speed"
+    ],
+    "timing": "after persona resolution, before the first binary audio frame",
+    "pendingArtwork": "app-icon",
+    "resolution": "persona -> configuration.personas.id"
+  },
+  "history": {
+    "schemaVersion": 1,
+    "timeZone": "Asia/Shanghai",
+    "dateFormat": "yyyy-MM-dd_HH-mm-ss",
+    "packageNaming": "date_time_uuid"
   }
 };
 var COMPRESSION_OPTIONS = TERMINAL_CONTRACT.compressionOptions;
 var SPEED_OPTIONS = TERMINAL_CONTRACT.speedOptions;
-function choiceLabel(value, options) {
-  var _a, _b;
-  return (_b = (_a = options.find((option) => Math.abs(option.value - value) < 1e-4)) == null ? void 0 : _a.label) != null ? _b : value.toFixed(1);
-}
 
 // ../../terminal-core/typescript/terminal-core.ts
+function personaSummary(persona, activePersonaId) {
+  var _a, _b, _c, _d, _e, _f;
+  return {
+    id: persona.id,
+    name: persona.name,
+    avatar: persona.avatar,
+    isDefault: persona.id === activePersonaId,
+    tags: (_a = persona.tags) != null ? _a : [],
+    compression: (_b = persona.language) == null ? void 0 : _b.targetRatio,
+    speed: (_c = persona.voice) == null ? void 0 : _c.speed,
+    voiceName: (_f = (_e = (_d = persona.voice) == null ? void 0 : _d.identities) == null ? void 0 : _e.find((identity) => {
+      var _a2;
+      return identity.id === ((_a2 = persona.voice) == null ? void 0 : _a2.activeIdentityId);
+    })) == null ? void 0 : _f.name
+  };
+}
 var DEFAULT_COMPRESSION_RATIO = TERMINAL_CONTRACT.defaultRequest.compression;
 var DEFAULT_SPEED = TERMINAL_CONTRACT.defaultRequest.speed;
 var AUTO_PERSONA_ID = TERMINAL_CONTRACT.autoPersona.id;
@@ -140,13 +181,6 @@ var AUTO_PERSONA_NAME = TERMINAL_CONTRACT.autoPersona.name;
 var DEFAULT_PERSONA_ID = TERMINAL_CONTRACT.defaultSelection.persona;
 var DEFAULT_SELECTED_COMPRESSION = TERMINAL_CONTRACT.defaultSelection.compression === "auto" ? null : Number(TERMINAL_CONTRACT.defaultSelection.compression);
 var DEFAULT_SELECTED_SPEED = TERMINAL_CONTRACT.defaultSelection.speed === "auto" ? null : Number(TERMINAL_CONTRACT.defaultSelection.speed);
-function defaultPersonaID(personas, activePersonaId) {
-  var _a, _b, _c;
-  const preferred = personas.find((persona) => persona.name.trim() === TERMINAL_CONTRACT.defaultRequest.personaName);
-  if (preferred) return preferred.id;
-  const active = personas.find((persona) => persona.id === activePersonaId);
-  return (_c = (_b = active == null ? void 0 : active.id) != null ? _b : (_a = personas[0]) == null ? void 0 : _a.id) != null ? _c : "";
-}
 function buildSpeechRequest(input, personaId, speed, ratio) {
   return {
     model: TERMINAL_CONTRACT.model,
@@ -250,6 +284,23 @@ var TerminalHistoryCapture = class {
     return pcm.buffer;
   }
 };
+function historyPackageName(entry) {
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(entry.id)) throw new Error("\u975E\u6CD5\u5386\u53F2 ID");
+  const date = new Date(entry.createdAt);
+  if (!Number.isFinite(date.getTime())) throw new Error("\u975E\u6CD5\u5386\u53F2\u65E5\u671F");
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TERMINAL_CONTRACT.history.timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}_${parts.hour}-${parts.minute}-${parts.second}_${entry.id.toLowerCase()}`;
+}
 
 // src/main.ts
 var DEFAULT_SERVER_ADDRESS = "http://127.0.0.1:17831";
@@ -370,16 +421,7 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     __publicField(this, "toolbarCharacterIconEl", null);
     __publicField(this, "toolbarTimeIconEl", null);
     __publicField(this, "toolbarProgressEl", null);
-    __publicField(this, "toolbarMenuEl", null);
-    __publicField(this, "toolbarVoiceSelectEl", null);
-    __publicField(this, "toolbarVoiceDisplayEl", null);
-    __publicField(this, "toolbarSpeedSelectEl", null);
-    __publicField(this, "toolbarSpeedDisplayEl", null);
-    __publicField(this, "toolbarRatioSelectEl", null);
-    __publicField(this, "toolbarRatioDisplayEl", null);
     __publicField(this, "toolbarExpanded", false);
-    __publicField(this, "toolbarMenuOpen", false);
-    __publicField(this, "actionLongPressTimer", null);
     __publicField(this, "suppressNextActionClick", false);
     __publicField(this, "requestRunId", 0);
     __publicField(this, "narrationSocket", null);
@@ -387,9 +429,6 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     __publicField(this, "pcmPlayer", null);
     __publicField(this, "personas", []);
     __publicField(this, "activePersonaId", "");
-    __publicField(this, "selectedPersonaId", AUTO_PERSONA_ID);
-    __publicField(this, "requestSpeed", DEFAULT_SELECTED_SPEED);
-    __publicField(this, "requestRatio", DEFAULT_SELECTED_COMPRESSION);
     __publicField(this, "state", { status: "idle", message: "\u51C6\u5907\u6717\u8BFB", currentTime: 0, duration: 0 });
     __publicField(this, "runInformation", new TerminalRunInformation());
   }
@@ -416,8 +455,6 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.installHeaderActions()));
     this.registerEvent(this.app.workspace.on("layout-change", () => this.installHeaderActions()));
     this.registerEvent(this.app.workspace.on("file-open", () => this.installHeaderActions()));
-    this.registerDomEvent(document, "pointerdown", (event) => this.closeMenuOnOutsidePointer(event));
-    this.registerDomEvent(window, "resize", () => this.positionToolbarMenu());
     this.installHeaderActions();
     void this.refreshServiceConfig(false);
   }
@@ -471,30 +508,8 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
         mark.remove();
         (0, import_obsidian.setIcon)(action, "audio-lines");
       }
-      action.ariaLabel = "\u5355\u51FB\u5F00\u59CB\u6216\u7ED3\u675F\u6717\u8BFB\uFF0C\u53F3\u952E\u8BBE\u7F6E\u672C\u6B21\u8BB2\u8FF0";
+      action.ariaLabel = "\u5355\u51FB\u5F00\u59CB\u6216\u7ED3\u675F\u6717\u8BFB";
       action.removeAttribute("title");
-      action.oncontextmenu = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void this.openToolbarSettings(view);
-      };
-      action.addEventListener("touchstart", () => {
-        if (this.actionLongPressTimer !== null) window.clearTimeout(this.actionLongPressTimer);
-        this.actionLongPressTimer = window.setTimeout(() => {
-          this.suppressNextActionClick = true;
-          void this.openToolbarSettings(view);
-          window.setTimeout(() => {
-            this.suppressNextActionClick = false;
-          }, 700);
-        }, 550);
-      }, { passive: true });
-      const clearLongPress = () => {
-        if (this.actionLongPressTimer !== null) window.clearTimeout(this.actionLongPressTimer);
-        this.actionLongPressTimer = null;
-      };
-      action.addEventListener("touchend", clearLongPress);
-      action.addEventListener("touchmove", clearLongPress);
-      action.addEventListener("touchcancel", clearLongPress);
       this.actions.set(view, action);
     }
   }
@@ -508,7 +523,6 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     await this.startNarration(view);
   }
   async startNarration(view) {
-    var _a;
     const input = view.editor.getValue().trim();
     if (!input) {
       new import_obsidian.Notice("\u5F53\u524D\u7B14\u8BB0\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6B63\u6587\u3002");
@@ -523,13 +537,8 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     try {
       if (!this.personas.length && !await this.refreshServiceConfig(true)) throw new Error("\u65E0\u6CD5\u8BFB\u53D6 Narrason \u7684\u8BB2\u8FF0\u4EBA\u683C\u914D\u7F6E\u3002");
       if (runId !== this.requestRunId) return;
-      const persona = this.selectedPersonaId === AUTO_PERSONA_ID ? { id: AUTO_PERSONA_ID, name: AUTO_PERSONA_NAME } : (_a = this.personas.find((item) => item.id === this.selectedPersonaId)) != null ? _a : this.personas.find((item) => item.id === defaultPersonaID(this.personas, this.activePersonaId));
-      if (!persona) throw new Error("Narrason \u5C1A\u672A\u914D\u7F6E\u53EF\u7528\u7684\u8BB2\u8FF0\u4EBA\u683C\u3002");
-      const speed = this.requestSpeed;
-      const ratio = this.requestRatio;
-      this.resetRequestOverrides();
-      this.updateState({ status: "generating", message: `\u6B63\u5728\u751F\u6210 \xB7 ${persona.name}`, currentTime: 0, duration: 0 });
-      await this.requestNarration(input, persona.id, speed, ratio, runId);
+      this.updateState({ status: "generating", message: "\u6B63\u5728\u81EA\u52A8\u9009\u62E9\u4EBA\u7269", currentTime: 0, duration: 0 });
+      await this.requestNarration(input, AUTO_PERSONA_ID, null, null, runId);
     } catch (error) {
       if (runId !== this.requestRunId) return;
       const message = humanError(error);
@@ -557,7 +566,6 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     this.narrationSocket = null;
     this.releaseAudio();
     this.toolbarExpanded = false;
-    this.toolbarMenuOpen = false;
     this.state = { status: "idle", message: "\u51C6\u5907\u6717\u8BFB", currentTime: 0, duration: 0 };
     (_b = this.toolbarEl) == null ? void 0 : _b.remove();
     this.toolbarEl = null;
@@ -594,11 +602,11 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     const adapter = this.app.vault.adapter;
     const directory = this.historyDirectory;
     if (!await adapter.exists(directory)) await adapter.mkdir(directory);
-    const base = `${directory}/${entry.id}`;
+    const base = `${directory}/${historyPackageName(entry)}`;
     await adapter.mkdir(base);
     await adapter.writeBinary(`${base}/audio.pcm`, pcm);
     await adapter.write(`${base}/script.txt`, entry.script);
-    await adapter.write(`${base}/record.json`, JSON.stringify(entry));
+    await adapter.write(`${base}/record.json`, JSON.stringify({ ...entry, formatVersion: TERMINAL_CONTRACT.history.schemaVersion }));
   }
   async openHistory() {
     try {
@@ -630,7 +638,10 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     this.stopAndClose();
     const runId = this.requestRunId;
     try {
-      const pcm = await this.app.vault.adapter.readBinary(`${this.historyDirectory}/${entry.id.toLowerCase()}/audio.pcm`);
+      const adapter = this.app.vault.adapter;
+      const canonical = `${this.historyDirectory}/${historyPackageName(entry)}`;
+      const base = await adapter.exists(`${canonical}/record.json`) ? canonical : `${this.historyDirectory}/${entry.id.toLowerCase()}`;
+      const pcm = await adapter.readBinary(`${base}/audio.pcm`);
       if (runId !== this.requestRunId) return;
       if (!pcm.byteLength || pcm.byteLength % 2) throw new Error("\u5386\u53F2\u97F3\u9891\u4E0D\u5B8C\u6574");
       this.activeView = view;
@@ -759,28 +770,6 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
       };
     });
   }
-  async openToolbarSettings(view) {
-    this.activeView = view;
-    this.toolbarMenuOpen = true;
-    this.ensurePlayerToolbar();
-    await this.refreshServiceConfig(false);
-    this.renderPersonaOptions();
-    this.renderPlayerToolbar();
-    this.positionToolbarMenu();
-  }
-  closeMenuOnOutsidePointer(event) {
-    var _a, _b, _c;
-    if (!this.toolbarMenuOpen) return;
-    const target = event.target instanceof Node ? event.target : null;
-    if (target && (((_a = this.toolbarEl) == null ? void 0 : _a.contains(target)) || ((_b = this.toolbarActionEl) == null ? void 0 : _b.contains(target)))) return;
-    this.toolbarMenuOpen = false;
-    if (!this.toolbarExpanded) {
-      (_c = this.toolbarEl) == null ? void 0 : _c.remove();
-      this.toolbarEl = null;
-      return;
-    }
-    this.renderPlayerToolbar();
-  }
   async refreshServiceConfig(showError) {
     var _a;
     try {
@@ -791,10 +780,6 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
       if (!config || !Array.isArray(config.personas) || !config.personas.length) throw new Error("\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u53EF\u7528\u7684\u8BB2\u8FF0\u4EBA\u683C\u3002");
       this.personas = config.personas;
       this.activePersonaId = config.activePersonaId;
-      if (this.selectedPersonaId !== AUTO_PERSONA_ID && !this.personas.some((item) => item.id === this.selectedPersonaId)) {
-        this.resetRequestOverrides();
-      }
-      this.renderPersonaOptions();
       return true;
     } catch (error) {
       if (showError) new import_obsidian.Notice(`Narrason\uFF1A${humanError(error)}`);
@@ -844,75 +829,11 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
         }
       };
     }
-    this.toolbarMenuEl = this.toolbarEl.createDiv({ cls: "narrason-player-panel" });
-    const options = this.toolbarMenuEl.createDiv({ cls: "narrason-player-options" });
-    const menuControls = options.createDiv({ cls: "narrason-player-menu-controls" });
-    const voice = createSelectControl(menuControls);
-    this.toolbarVoiceDisplayEl = voice.displayEl;
-    this.toolbarVoiceSelectEl = voice.selectEl;
-    this.toolbarVoiceSelectEl.ariaLabel = "\u9009\u62E9\u8BB2\u8FF0\u4EBA\u683C";
-    this.toolbarVoiceSelectEl.onchange = () => {
-      var _a2, _b2;
-      this.selectedPersonaId = (_b2 = (_a2 = this.toolbarVoiceSelectEl) == null ? void 0 : _a2.value) != null ? _b2 : this.selectedPersonaId;
-      this.renderPlayerToolbar();
-    };
-    const speed = createSelectControl(menuControls);
-    this.toolbarSpeedDisplayEl = speed.displayEl;
-    this.toolbarSpeedSelectEl = speed.selectEl;
-    addOptions(this.toolbarSpeedSelectEl, [["auto", AUTO_PERSONA_NAME], ...SPEED_OPTIONS.map((option) => [String(option.value), option.label])]);
-    this.toolbarSpeedSelectEl.onchange = () => {
-      var _a2, _b2;
-      this.requestSpeed = ((_a2 = this.toolbarSpeedSelectEl) == null ? void 0 : _a2.value) === "auto" ? null : Number((_b2 = this.toolbarSpeedSelectEl) == null ? void 0 : _b2.value) || DEFAULT_SPEED;
-      this.renderPlayerToolbar();
-    };
-    const ratio = createSelectControl(menuControls);
-    this.toolbarRatioDisplayEl = ratio.displayEl;
-    this.toolbarRatioSelectEl = ratio.selectEl;
-    addOptions(this.toolbarRatioSelectEl, [["auto", AUTO_PERSONA_NAME], ...COMPRESSION_OPTIONS.map((option) => [String(option.value), option.label])]);
-    this.toolbarRatioSelectEl.onchange = () => {
-      var _a2, _b2;
-      this.requestRatio = ((_a2 = this.toolbarRatioSelectEl) == null ? void 0 : _a2.value) === "auto" ? null : Number((_b2 = this.toolbarRatioSelectEl) == null ? void 0 : _b2.value) || DEFAULT_COMPRESSION_RATIO;
-      this.renderPlayerToolbar();
-    };
-    this.renderPersonaOptions();
-  }
-  resetRequestOverrides() {
-    this.selectedPersonaId = AUTO_PERSONA_ID;
-    this.requestSpeed = DEFAULT_SELECTED_SPEED;
-    this.requestRatio = DEFAULT_SELECTED_COMPRESSION;
-  }
-  renderPersonaOptions() {
-    if (!this.toolbarVoiceSelectEl) return;
-    this.toolbarVoiceSelectEl.replaceChildren();
-    const automatic = document.createElement("option");
-    automatic.value = AUTO_PERSONA_ID;
-    automatic.text = AUTO_PERSONA_NAME;
-    this.toolbarVoiceSelectEl.appendChild(automatic);
-    for (const persona of this.personas) {
-      const option = document.createElement("option");
-      option.value = persona.id;
-      option.text = persona.name;
-      this.toolbarVoiceSelectEl.appendChild(option);
-    }
-    if (!this.personas.length) {
-      const option = document.createElement("option");
-      option.value = "";
-      option.text = "\u672A\u8FDE\u63A5\u670D\u52A1";
-      this.toolbarVoiceSelectEl.appendChild(option);
-    }
-    this.toolbarVoiceSelectEl.value = this.selectedPersonaId;
-  }
-  updateState(next) {
-    this.state = next;
-    this.ensurePlayerToolbar();
-    this.renderPlayerToolbar();
   }
   renderPlayerToolbar() {
-    var _a, _b, _c, _d, _e, _f, _g;
-    if (!this.toolbarEl || !this.toolbarPauseEl || !this.toolbarTimeEl || !this.toolbarCharacterCountsEl || !this.toolbarProgressEl || !this.toolbarVoiceSelectEl || !this.toolbarSpeedSelectEl || !this.toolbarRatioSelectEl) return;
+    var _a, _b, _c;
+    if (!this.toolbarEl || !this.toolbarPauseEl || !this.toolbarTimeEl || !this.toolbarCharacterCountsEl || !this.toolbarProgressEl) return;
     this.toolbarEl.toggleClass("is-visible", this.toolbarExpanded);
-    this.toolbarEl.toggleClass("is-menu-open", this.toolbarMenuOpen);
-    this.toolbarEl.toggleClass("is-menu-only", this.toolbarMenuOpen && !this.toolbarExpanded);
     this.toolbarEl.toggleClass("is-error", this.state.status === "error");
     (_a = this.toolbarActionEl) == null ? void 0 : _a.toggleClass("is-playing", this.state.status === "playing");
     (_b = this.toolbarActionEl) == null ? void 0 : _b.toggleClass("is-working", this.state.status === "connecting" || this.state.status === "generating");
@@ -925,37 +846,11 @@ var NarrasonObsidianPlugin = class extends import_obsidian.Plugin {
     this.toolbarPauseEl.ariaLabel = paused ? "\u7EE7\u7EED\u64AD\u653E" : "\u6682\u505C\u64AD\u653E";
     const progress = this.state.duration > 0 ? Math.max(0, Math.min(1, this.state.currentTime / this.state.duration)) : 0;
     this.toolbarProgressEl.style.width = `${progress * 100}%`;
-    this.toolbarVoiceSelectEl.value = this.selectedPersonaId;
-    this.toolbarSpeedSelectEl.value = this.requestSpeed === null ? "auto" : String(this.requestSpeed);
-    this.toolbarRatioSelectEl.value = this.requestRatio === null ? "auto" : String(this.requestRatio);
-    const persona = this.personas.find((item) => item.id === this.selectedPersonaId);
-    const personaName = this.selectedPersonaId === AUTO_PERSONA_ID ? AUTO_PERSONA_NAME : (_d = persona == null ? void 0 : persona.name) != null ? _d : "\u672A\u8FDE\u63A5";
-    const speed = this.requestSpeed === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestSpeed, SPEED_OPTIONS);
-    const ratio = this.requestRatio === null ? AUTO_PERSONA_NAME : choiceLabel(this.requestRatio, COMPRESSION_OPTIONS);
-    (_e = this.toolbarVoiceDisplayEl) == null ? void 0 : _e.setText(personaName);
-    this.toolbarVoiceSelectEl.title = this.selectedPersonaId === AUTO_PERSONA_ID ? "\u4EBA\u7269\uFF1A\u81EA\u52A8\u5339\u914D" : persona ? `\u4EBA\u7269\uFF1A${persona.name}\uFF08ID\uFF1A${persona.id}\uFF09` : "\u4EBA\u7269\uFF1A\u672A\u8FDE\u63A5\u670D\u52A1";
-    (_f = this.toolbarSpeedDisplayEl) == null ? void 0 : _f.setText(this.requestSpeed === null ? speed : `${speed}x`);
-    this.toolbarSpeedSelectEl.title = `\u8BED\u901F\uFF1A${this.requestSpeed === null ? speed : `${speed}x`}`;
-    (_g = this.toolbarRatioDisplayEl) == null ? void 0 : _g.setText(this.requestRatio === null ? ratio : `${ratio}c`);
-    this.toolbarRatioSelectEl.title = `\u6587\u5B57\u538B\u7F29\uFF1A${this.requestRatio === null ? ratio : `${ratio}c`}`;
-    this.positionToolbarMenu();
   }
-  positionToolbarMenu() {
-    var _a, _b, _c;
-    if (!this.toolbarExpanded && !this.toolbarMenuOpen || !this.toolbarMenuEl || !this.toolbarActionEl || !this.toolbarEl) return;
-    const owner = (_a = this.toolbarActionEl.closest(".view-header")) != null ? _a : this.toolbarActionEl.parentElement;
-    const ownerRect = owner == null ? void 0 : owner.getBoundingClientRect();
-    const actionRect = this.toolbarActionEl.getBoundingClientRect();
-    const toolbarRect = this.toolbarEl.getBoundingClientRect();
-    const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
-    const minimumLeft = Math.max(8, ((_b = ownerRect == null ? void 0 : ownerRect.left) != null ? _b : 0) + 8);
-    const maximumRight = Math.min(viewportWidth - 8, ((_c = ownerRect == null ? void 0 : ownerRect.right) != null ? _c : viewportWidth) - 8);
-    const availableWidth = Math.max(0, maximumRight - minimumLeft);
-    const panelWidth = Math.min(148, availableWidth);
-    this.toolbarMenuEl.style.width = `${Math.round(panelWidth)}px`;
-    const targetLeft = actionRect.right - panelWidth;
-    const clampedLeft = Math.max(minimumLeft, Math.min(targetLeft, maximumRight - panelWidth));
-    this.toolbarMenuEl.style.left = `${Math.round(clampedLeft - toolbarRect.left)}px`;
+  updateState(next) {
+    this.state = next;
+    this.ensurePlayerToolbar();
+    this.renderPlayerToolbar();
   }
 };
 var NarrasonSettingTab = class extends import_obsidian.PluginSettingTab {
@@ -985,9 +880,26 @@ var NarrasonSettingTab = class extends import_obsidian.PluginSettingTab {
       this.setStatus("\u6B63\u5728\u68C0\u67E5 Narrason\u2026", false);
       const result = await this.narrason.testConnection();
       this.setStatus(result.message, result.ok);
+      renderPersonas();
       button.setDisabled(false).setButtonText("\u6D4B\u8BD5\u8FDE\u63A5");
     }));
-    section.createDiv({ cls: "narrason-settings-note", text: "\u6CA1\u6709 API Key\u3001\u6A21\u578B\u6216\u97F3\u8272\u914D\u7F6E\u9879\u3002\u70B9\u51FB\u7B14\u8BB0\u6807\u9898\u680F\u7684\u58F0\u6CE2\u56FE\u6807\u5373\u53EF\u6717\u8BFB\uFF1B\u53F3\u952E\u6216\u957F\u6309\u56FE\u6807\u53EF\u9009\u62E9\u672C\u6B21\u4F7F\u7528\u7684\u4EBA\u7269\u3001\u538B\u7F29\u6BD4\u4F8B\u548C\u8BED\u901F\u3002" });
+    const personaSection = createSettingsSection(containerEl, "\u8BB2\u8FF0\u4EBA\u7269", "\u81EA\u52A8\u6839\u636E\u6807\u7B7E\u5339\u914D\uFF1B\u672A\u5339\u914D\u65F6\u4F7F\u7528\u9ED8\u8BA4\u4EBA\u7269\u3002\u4EBA\u7269\u914D\u7F6E\u5728\u670D\u52A1\u7AEF\u7F51\u9875\u4FEE\u6539\u3002");
+    const renderPersonas = () => {
+      var _a, _b;
+      personaSection.querySelectorAll(".narrason-persona-summary").forEach((element) => element.remove());
+      if (!this.narrason.personas.length) {
+        personaSection.createDiv({ cls: "narrason-persona-summary", text: "\u8FDE\u63A5\u670D\u52A1\u540E\u663E\u793A\u4EBA\u7269\u914D\u7F6E" });
+        return;
+      }
+      for (const persona of this.narrason.personas) {
+        const summary = personaSummary(persona, this.narrason.activePersonaId);
+        const item = personaSection.createDiv({ cls: "narrason-persona-summary" });
+        item.createDiv({ cls: "narrason-persona-name", text: summary.name + (summary.isDefault ? " \xB7 \u9ED8\u8BA4" : "") });
+        item.createDiv({ text: `ID\uFF1A${summary.id} \xB7 \u6807\u7B7E\uFF1A${summary.tags.length ? summary.tags.join(" \xB7 ") : "\u6682\u65E0"}` });
+        item.createDiv({ text: `\u538B\u7F29\uFF1A${(_a = summary.compression) != null ? _a : "\u2014"} \xB7 \u8BED\u901F\uFF1A${summary.speed == null ? "\u2014" : `${summary.speed}x`} \xB7 \u58F0\u97F3\uFF1A${(_b = summary.voiceName) != null ? _b : "\u672A\u6307\u5B9A"}` });
+      }
+    };
+    renderPersonas();
   }
   setStatus(message, success) {
     var _a, _b;
@@ -1008,20 +920,6 @@ function createMetaItem(parent, icon, valueClass, value, label) {
   (0, import_obsidian.setIcon)(iconEl, icon);
   const valueEl = itemEl.createSpan({ cls: valueClass, text: value });
   return { iconEl, valueEl };
-}
-function createSelectControl(parent) {
-  const control = parent.createDiv({ cls: "narrason-player-select-control" });
-  const displayEl = control.createDiv({ cls: "narrason-player-select-display" });
-  const selectEl = control.createEl("select", { cls: "narrason-player-select-native" });
-  return { displayEl, selectEl };
-}
-function addOptions(select, options) {
-  for (const [value, label] of options) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.text = label;
-    select.appendChild(option);
-  }
 }
 function humanError(error) {
   return error instanceof Error ? error.message : String(error);

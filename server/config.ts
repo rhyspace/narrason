@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { z } from "zod";
+import { removedVoiceIds, VoiceDeletionConflict, VoiceDeletionStore } from "./voice-deletions.js";
+import { PersonaAssetStore } from "./persona-assets.js";
 
 const modelIds = ["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"] as const;
 
@@ -92,10 +94,13 @@ const voiceIdentitySchema = z.object({
   masterFile: z.string().max(512).optional(),
   masterName: z.string().max(256).optional(),
   masterMimeType: z.string().max(128).optional(),
+  enableVolumeNormalization: z.boolean().default(true),
   previewPrompt: z.string().min(1).max(240).default("清晨的光落在窗边，今天也适合认真讲一个好故事。"),
 });
 
 export const personaSchema = z.object({
+  avatar: z.string().max(100000).regex(/^$|^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/).default(""),
+  avatarFile: z.string().max(512).regex(/^Avatars\/[A-Za-z][A-Za-z0-9_-]{0,63}\/avatar\/[a-f0-9]{64}\.(png|jpg|webp)$/).optional(),
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
   name: z.string().trim().min(1).max(80),
   description: z.string().max(240).default(""),
@@ -107,11 +112,11 @@ export const personaSchema = z.object({
     temperature: z.number().min(0).max(1).default(0.3),
   }),
   performance: z.object({
-    instructions: z.string().max(1600).default("温暖、自然、清晰，像一位专业而友好的讲述者，节奏有呼吸感。"),
+    instructions: z.string().max(1600).default(""),
   }),
   voice: z.object({
     activeIdentityId: z.string().default("voice_1"),
-    identities: z.array(voiceIdentitySchema).min(1).default([{ id: "voice_1", name: "主声音", flashVoiceId: "", plusVoiceId: "", previewPrompt: "清晨的光落在窗边，今天也适合认真讲一个好故事。" }]),
+    identities: z.array(voiceIdentitySchema).min(1).default([{ id: "voice_1", name: "主声音", flashVoiceId: "", plusVoiceId: "", enableVolumeNormalization: true, previewPrompt: "清晨的光落在窗边，今天也适合认真讲一个好故事。" }]),
     speed: z.number().min(0.5).max(2).default(1),
     pitch: z.number().min(0.5).max(2).default(1),
     volume: z.number().int().min(0).max(100).default(50),
@@ -188,6 +193,12 @@ export type SecretState = { dashscopeApiKey: string; tokenPlanApiKey: string };
 
 const now = () => new Date().toISOString();
 
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => left.localeCompare(right)))
+    : item);
+}
+
 export function createDefaultConfig(): NarrasonConfig {
   const createdAt = now();
   const config = configSchema.parse({
@@ -237,31 +248,60 @@ export class ConfigStore {
   readonly envPath: string;
   private currentConfig!: NarrasonConfig;
   private currentSecrets!: SecretState;
+  readonly voiceDeletions: VoiceDeletionStore;
+  private assets!: PersonaAssetStore;
+  private mutations: Promise<unknown> = Promise.resolve();
 
   constructor(root = process.cwd()) {
     this.root = resolve(root);
     this.stateDir = join(this.root, ".narrason");
     this.configPath = join(this.stateDir, "config.json");
     this.envPath = join(this.root, ".env");
+    this.voiceDeletions = new VoiceDeletionStore(this.stateDir);
   }
 
   get config(): NarrasonConfig { return structuredClone(this.currentConfig); }
   get secrets(): SecretState { return { ...this.currentSecrets }; }
+  get revision(): string { return createHash("sha256").update(stableJson(this.currentConfig)).digest("hex"); }
+  private mutate<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.mutations.then(action);
+    this.mutations = result.catch(() => {});
+    return result;
+  }
+  async retryVoiceDeletions() {
+    return this.mutate(() => this.voiceDeletions.flush(this.config, this.secrets));
+  }
 
   async init(): Promise<void> {
     await mkdir(this.stateDir, { recursive: true });
-    let config: NarrasonConfig;
-    try {
-      config = migrateConfig(JSON.parse(await readFile(this.configPath, "utf8")));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      config = createDefaultConfig();
-      await this.writeConfig(config);
-    }
-
+    await this.voiceDeletions.init();
     let envValues: Record<string, string> = {};
     try { envValues = parseEnv(await readFile(this.envPath, "utf8")); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    const assetDirectory = process.env.NARRASON_PERSONA_ASSETS_DIR ?? envValues.NARRASON_PERSONA_ASSETS_DIR;
+    this.assets = new PersonaAssetStore(this.stateDir, assetDirectory ? resolve(this.root, assetDirectory) : undefined);
+    let original: string | undefined;
+    try {
+      original = await readFile(this.configPath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const config = original === undefined ? createDefaultConfig() : migrateConfig(JSON.parse(original));
+    // Only a missing config creates defaults; missing iCloud assets must surface as an error.
+    await this.assets.hydrate(config);
+    await this.assets.prepare(config);
+    const disk = { ...config, personas: config.personas.map((persona) => this.assets.diskPersona(persona)) };
+    if (original === undefined || stableJson(JSON.parse(original)) !== stableJson(disk)) {
+      if (original !== undefined) {
+        const backupDirectory = join(this.stateDir, "migration-backups", "persona-assets");
+        await mkdir(backupDirectory, { recursive: true });
+        const hash = createHash("sha256").update(original).digest("hex");
+        await writeFile(join(backupDirectory, `config-${hash}.json`), original, { mode: 0o600 });
+      }
+      await this.writeConfig(config);
+    } else {
+      await this.assets.writeManifests(config);
+    }
 
     this.currentConfig = config;
     this.currentSecrets = {
@@ -270,7 +310,18 @@ export class ConfigStore {
     };
   }
 
-  async saveConfig(input: unknown): Promise<NarrasonConfig> {
+  async saveConfig(input: unknown, expectedRevision?: string): Promise<NarrasonConfig> {
+    return this.mutate(async () => {
+      if (expectedRevision !== undefined && expectedRevision !== this.revision) {
+        throw new VoiceDeletionConflict("配置已发生变化，请重新载入后再保存。");
+      }
+      const saved = await this.saveConfigUnlocked(input);
+      await this.voiceDeletions.flush(saved, this.secrets);
+      return saved;
+    });
+  }
+
+  private async saveConfigUnlocked(input: unknown): Promise<NarrasonConfig> {
     const parsed = migrateConfig(input);
     parsed.provider.workspaceId = "";
     parsed.provider.llmEndpoint = configuredTextEndpoint(parsed.provider.billingMode);
@@ -287,12 +338,17 @@ export class ConfigStore {
     if (!parsed.provider.enabledModels.includes(parsed.engine.defaultModel)) {
       throw new Error("全局默认档位尚未启用。");
     }
+    this.voiceDeletions.assertNoResurrection(this.config, parsed);
+    await this.voiceDeletions.stage(removedVoiceIds(this.config, parsed));
     await this.writeConfig(parsed);
     this.currentConfig = parsed;
     return this.config;
   }
 
   async saveApiKey(mode: "payg" | "token-plan", apiKey: string): Promise<void> {
+    return this.mutate(() => this.saveApiKeyUnlocked(mode, apiKey));
+  }
+  private async saveApiKeyUnlocked(mode: "payg" | "token-plan", apiKey: string): Promise<void> {
     let values: Record<string, string> = {};
     try { values = parseEnv(await readFile(this.envPath, "utf8")); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
@@ -308,6 +364,9 @@ export class ConfigStore {
   }
 
   async saveMaster(personaId: string, identityId: string, body: { fileName: string; mimeType: string; data: string }): Promise<NarrasonConfig> {
+    return this.mutate(() => this.saveMasterUnlocked(personaId, identityId, body));
+  }
+  private async saveMasterUnlocked(personaId: string, identityId: string, body: { fileName: string; mimeType: string; data: string }): Promise<NarrasonConfig> {
     const persona = this.currentConfig.personas.find((entry) => entry.id === personaId);
     if (!persona) throw new Error("人物不存在。 ");
     if (!persona.voice.identities.some((entry) => entry.id === identityId)) throw new Error("声音身份不存在。 ");
@@ -318,21 +377,17 @@ export class ConfigStore {
     if (!extension) throw new Error("母本音频仅支持 WAV、MP3 或 M4A。 ");
     const bytes = Buffer.from(match[2].replace(/\s+/gu, ""), "base64");
     if (bytes.byteLength === 0 || bytes.byteLength > 20 * 1024 * 1024) throw new Error("母本音频必须小于 20 MB。 ");
-    const relative = `voice-masters/${personaId}-${identityId}-${randomUUID()}.${extension}`;
-    const target = resolve(this.stateDir, relative);
-    if (!target.startsWith(`${this.stateDir}/`)) throw new Error("非法母本路径。 ");
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, bytes, { mode: 0o600 });
+    const reference = await this.assets.put(personaId, `voices/${identityId}/masters`, extension, bytes);
     const next = this.config;
     const nextPersona = next.personas.find((entry) => entry.id === personaId)!;
     const identity = nextPersona.voice.identities.find((entry) => entry.id === identityId)!;
-    identity.masterFile = `.narrason/${relative}`;
+    identity.masterFile = reference;
     identity.masterName = body.fileName;
     identity.masterMimeType = match[1] === "audio/x-wav" ? "audio/wav" : match[1];
     identity.flashVoiceId = "";
     identity.plusVoiceId = "";
     nextPersona.updatedAt = now();
-    return this.saveConfig(next);
+    return this.saveConfigUnlocked(next);
   }
 
   async masterDataUrl(personaId: string, identityId: string): Promise<string> {
@@ -341,9 +396,7 @@ export class ConfigStore {
     const identity = persona.voice.identities.find((entry) => entry.id === identityId);
     if (!identity) throw new Error("声音身份不存在。 ");
     if (!identity.masterFile) throw new Error("请先上传用于复刻的模板声音。 ");
-    const relative = identity.masterFile.replace(/^\.narrason\//u, "");
-    const target = resolve(this.stateDir, relative);
-    if (!target.startsWith(`${this.stateDir}/`)) throw new Error("非法母本路径。 ");
+    const target = this.assets.path(identity.masterFile);
     const bytes = await readFile(target);
     if (bytes.byteLength === 0 || bytes.byteLength > 20 * 1024 * 1024) throw new Error("母本音频必须小于 20 MB。 ");
     const mimeType = identity.masterMimeType ?? mimeTypeForMaster(identity.masterFile);
@@ -358,6 +411,18 @@ export class ConfigStore {
   }
 
   async saveClonedVoiceId(personaId: string, identityId: string, model: typeof modelIds[number], voiceId: string): Promise<NarrasonConfig> {
+    return this.mutate(() => this.saveClonedVoiceIdUnlocked(personaId, identityId, model, voiceId));
+  }
+  async cloneVoice(personaId: string, identityId: string, model: typeof modelIds[number],
+    createVoice: (config: NarrasonConfig, dataUrl: string) => Promise<string>) {
+    return this.mutate(async () => {
+      const dataUrl = await this.masterDataUrl(personaId, identityId);
+      const voiceId = await createVoice(this.config, dataUrl);
+      const config = await this.saveClonedVoiceIdUnlocked(personaId, identityId, model, voiceId);
+      return { config, voiceId };
+    });
+  }
+  private async saveClonedVoiceIdUnlocked(personaId: string, identityId: string, model: typeof modelIds[number], voiceId: string): Promise<NarrasonConfig> {
     if (!voiceId.trim()) throw new Error("百炼没有返回 Voice ID。 ");
     const next = this.config;
     const persona = next.personas.find((entry) => entry.id === personaId);
@@ -367,12 +432,15 @@ export class ConfigStore {
     if (model.endsWith("plus")) identity.plusVoiceId = voiceId.trim();
     else identity.flashVoiceId = voiceId.trim();
     persona.updatedAt = now();
-    return this.saveConfig(next);
+    return this.saveConfigUnlocked(next);
   }
 
   private async writeConfig(config: NarrasonConfig): Promise<void> {
+    await this.assets.prepare(config);
+    await this.assets.writeManifests(config);
+    const disk = { ...config, personas: config.personas.map((persona) => this.assets.diskPersona(persona)) };
     const temp = `${this.configPath}.${randomUUID()}.tmp`;
-    await writeFile(temp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(temp, `${JSON.stringify(disk, null, 2)}\n`, { mode: 0o600 });
     await rename(temp, this.configPath);
   }
 
@@ -390,7 +458,7 @@ function mimeTypeForMaster(file: string): string {
   return "audio/wav";
 }
 
-function migrateConfig(input: unknown): NarrasonConfig {
+export function migrateConfig(input: unknown): NarrasonConfig {
   if (!input || typeof input !== "object") return configSchema.parse(input);
   const legacy = input as Record<string, unknown>;
   if (legacy.version !== 1 && legacy.version !== 2 && legacy.version !== 3) return configSchema.parse(input);

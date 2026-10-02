@@ -18,6 +18,9 @@ public enum NarrasonTerminalContract {
     public static let configurationPath = "/api/config"
     public static let healthPath = "/health"
     public static let pauseTimeoutMs = 300000
+    public static let historySchemaVersion = 1
+    public static let historyTimeZone = "Asia/Shanghai"
+    public static let historyDateFormat = "yyyy-MM-dd_HH-mm-ss"
     public static let audioFormat = "pcm"
     public static let pcmChannels = 1
     public static let pcmBytesPerSample = 2

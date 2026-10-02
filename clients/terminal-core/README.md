@@ -29,3 +29,10 @@ Apple clients use their Application Support `Narrason/History` directory (inside
 macOS: open the history dropdown in the menu popover. iOS: select an entry in the app's history section. Obsidian: use the history ribbon or `历史记录：播放已保存的讲述` command. Replay reads local audio and restores the generated script/character metadata without any synthesis or configuration request. Initial generation remains PCM streaming. History retention is currently unlimited; there is no automatic eviction or deletion UI. Older in-memory recordings cannot be recovered after a client exits.
 
 Checks: `node --test tests/terminal-history.test.mjs` from the repository root; `swift test --package-path clients/apple/NarrasonTerminalCore` for disk persistence and cancellation tests.
+
+Resolved playback identity arrives in a `metadata` event containing `persona`,
+`effective_compression`, and `effective_speed`, immediately after classification
+and before binary PCM. Title metadata is independent and must not reset that
+identity. Before resolution, Apple players and Now Playing use the Narrason App
+mark; afterward they resolve the narrator avatar by stable persona ID. The
+`completed` event retains the same fields for history and older clients.

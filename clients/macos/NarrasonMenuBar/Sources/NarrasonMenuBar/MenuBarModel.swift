@@ -71,25 +71,56 @@ final class MenuBarModel: ObservableObject {
     @Published private(set) var historyEntries = (try? TerminalHistoryStore().entries()) ?? []
     @Published var historyError: String?
     @Published private(set) var historyStatistics: TerminalTextStatistics?
+    private var historyRefreshTask: Task<Void, Never>?
     func refreshHistory() {
-        do {
-            historyEntries = try TerminalHistoryStore().entries()
-        } catch {
-            historyError = "历史读取失败：" + error.localizedDescription
+        guard historyRefreshTask == nil else { return }
+        let protectedIDs = Set([selectedHistoryID].compactMap { $0 })
+        historyRefreshTask = Task { [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                Result {
+                    let store = TerminalHistoryStore()
+                    try store.enforceRetention(protecting: protectedIDs)
+                    return try store.entries()
+                }
+            }.value
+            guard let self else { return }
+            self.historyRefreshTask = nil
+            switch result {
+            case .success(let entries): self.historyEntries = entries
+            case .failure(let error): self.historyError = "播客库读取或清理失败：" + error.localizedDescription
+            }
         }
     }
+    @Published private(set) var selectedHistoryID: UUID?
+
+    func deleteHistory(_ entry: TerminalHistoryEntry) {
+        do {
+            try TerminalHistoryStore().delete(entry)
+            if selectedHistoryID == entry.id { stopPlayback() }
+            refreshHistory()
+        } catch { historyError = "历史删除失败：" + error.localizedDescription }
+    }
+
     func replayHistory(_ entry: TerminalHistoryEntry) {
         guard clientEnabled, !isGenerating else { return }
+        if selectedHistoryID == entry.id, player.isLoaded { player.togglePlayback(); return }
         do {
             try player.load(data: TerminalHistoryStore().wavData(for: entry))
-            subtitleText = entry.script
+            selectedHistoryID = entry.id
+            playerTitle = entry.title
+            playerIdentity = entry.playerIdentity
             historyStatistics = entry.statistics
             pendingInputChars = entry.inputChars
             message = "正在播放历史录音"
         } catch { historyError = "历史播放失败：" + error.localizedDescription }
     }
     @Published var message: String?
-    @Published private(set) var subtitleText = "复制文字后，点击中央图标开始讲述。"
+    @Published private(set) var playerTitle = "还没有正在播放的讲述"
+    @Published private(set) var playerIdentity = TerminalPlayerIdentity()
+
+    private func setPlayerPersona(id: String?, compression: Double?, speed: Double?) {
+        playerIdentity = TerminalPlayerIdentity(personaID: id, compression: compression, speed: speed)
+    }
     @Published private(set) var requestProgress: PipelineProgressSnapshot?
 
     let player = AudioPlayerController()
@@ -101,7 +132,7 @@ final class MenuBarModel: ObservableObject {
     @Published var settingsMessage: String?
     @Published var serverBusy = false
     @Published var serverAddress = UserDefaults.standard.string(forKey: "Narrason.serverAddress") ?? "http://127.0.0.1:17831"
-    private(set) var serviceURL = URL(string: UserDefaults.standard.string(forKey: "Narrason.serverAddress") ?? "http://127.0.0.1:17831") ?? URL(string: "http://127.0.0.1:17831")!
+    @Published private(set) var serviceURL = URL(string: UserDefaults.standard.string(forKey: "Narrason.serverAddress") ?? "http://127.0.0.1:17831") ?? URL(string: "http://127.0.0.1:17831")!
 
     private var client: NarrasonClient
     private let pasteboard: NSPasteboard
@@ -329,20 +360,22 @@ final class MenuBarModel: ObservableObject {
             return
         }
 
-        let voice = selectedPersonaId.isEmpty ? NarrasonTerminalContract.defaultSelectedPersonaID : selectedPersonaId
+        let voice = NarrasonTerminalContract.autoPersonaID
         guard !voice.isEmpty else {
             message = "服务没有可用的讲述人格。"
             return
         }
-        let ratio = selectedCompressionRatio
-        let speed = selectedSpeed
+        let ratio: Double? = nil
+        let speed: Double? = nil
         if let configuration {
             resetRequestSelections(with: configuration)
         }
         player.stop()
+        selectedHistoryID = nil
         historyStatistics = nil
         pendingInputChars = clipboard.count
-        subtitleText = "正在生成口播稿…"
+        playerTitle = "正在生成新的讲述"
+        playerIdentity = TerminalPlayerIdentity()
         requestProgress = nil
         isGenerating = true
         message = "正在生成讲述…"
@@ -365,33 +398,44 @@ final class MenuBarModel: ObservableObject {
                     speed: speed,
                     cancellation: cancellation,
                     onAccepted: { sampleRate in
+                        try Task.checkCancellation()
                         try self.player.beginPCMStream(sampleRate: sampleRate)
                         self.message = "等待首帧音频…"
                     },
                     onProgress: { progress in
+                        guard !Task.isCancelled else { return }
                         self.requestProgress = progress
                     },
-                    onScript: { script in
-                        self.subtitleText = self.subtitleText == "正在生成口播稿…" ? script : self.subtitleText + "  " + script
-                    },
+                    onScript: { _ in },
                     onAudio: { data in
+                        try Task.checkCancellation()
                         try self.player.appendPCM(data)
                         self.message = "正在实时播放"
+                    },
+                    onIdentity: { identity in
+                        guard !Task.isCancelled else { return }
+                        self.playerIdentity = identity
                     }
                 )
+                try Task.checkCancellation()
                 self.player.finishPCMStream()
-                self.historyEntries = (try? TerminalHistoryStore().entries()) ?? self.historyEntries
+                self.selectedHistoryID = completion.historySaveError == nil ? completion.historyID : nil
                 self.historyError = completion.historySaveError
+                self.refreshHistory()
                 self.historyStatistics = completion.textStats
+                self.setPlayerPersona(id: completion.personaID, compression: completion.effectiveCompression, speed: completion.effectiveSpeed)
+                if let title = completion.displayTitle { self.playerTitle = title }
                 self.message = completion.historySaveError.map { "已生成，但历史保存失败：" + $0 } ?? "讲述已保存到历史"
                 await self.refresh()
             } catch is CancellationError {
                 self.player.stop()
-                self.subtitleText = "本次讲述已取消。"
+                self.playerIdentity = TerminalPlayerIdentity()
+                self.playerTitle = "本次讲述已取消"
                 self.message = "已取消生成"
             } catch {
                 self.player.stop()
-                self.subtitleText = "本次讲述未能完成。"
+                self.playerIdentity = TerminalPlayerIdentity()
+                self.playerTitle = "本次讲述未能完成"
                 self.message = error.localizedDescription
             }
         }
@@ -400,6 +444,21 @@ final class MenuBarModel: ObservableObject {
     func cancelGeneration() {
         generationCancellation?.cancel(.userCancelled)
         generationTask?.cancel()
+    }
+
+    var hasActiveNarration: Bool {
+        isGenerating || player.isLoaded && (player.isPlaying || player.currentTime < player.duration)
+    }
+
+    func stopPlayback() {
+        cancelGeneration()
+        pauseTimeoutTask?.cancel()
+        pauseTimeoutTask = nil
+        player.stop()
+        selectedHistoryID = nil
+        playerIdentity = TerminalPlayerIdentity()
+        playerTitle = "还没有正在播放的讲述"
+        message = nil
     }
 
     func togglePlayback() { if clientEnabled { player.togglePlayback() } }
@@ -488,7 +547,7 @@ final class MenuBarModel: ObservableObject {
 
     func performPrimaryAction() {
         if isGenerating {
-            cancelGeneration()
+            stopPlayback()
         } else {
             narrateSelectedClipboard()
         }
@@ -499,7 +558,7 @@ final class MenuBarModel: ObservableObject {
     }
 
     func restartService() {
-        guard restartTask == nil else { return }
+        guard restartTask == nil, !serverBusy else { return }
         guard !isGenerating else {
             message = "请先取消当前讲述，再重启服务。"
             return
@@ -509,12 +568,14 @@ final class MenuBarModel: ObservableObject {
             serviceState = .restarting
             health = nil
             message = "正在重启服务…"
+            settingsMessage = "正在重启本地服务…"
             restartTask = Task { [weak self] in
                 await self?.waitForRestartRecovery()
             }
         } catch {
             serviceState = .restartFailed
             message = "无法发起服务重启：\(error.localizedDescription)"
+            settingsMessage = message
         }
     }
 
@@ -542,7 +603,7 @@ final class MenuBarModel: ObservableObject {
         selectedPersonaId = NarrasonTerminalContract.defaultSelectedPersonaID
         selectedCompressionRatio = NarrasonTerminalContract.defaultSelectedCompression
         selectedSpeed = NarrasonTerminalContract.defaultSelectedSpeed
-        subtitleText = "客户端尚未安装。"
+        playerTitle = "客户端尚未安装"
         pendingInputChars = nil
         settingsMessage = "客户端已卸载，快捷键与连接设置已清除。"
     }
@@ -561,8 +622,7 @@ final class MenuBarModel: ObservableObject {
             clipboardMonitoringTask?.cancel()
             clipboardMonitoringTask = nil
             pauseTimeoutTask?.cancel()
-            cancelGeneration()
-            player.stop()
+            stopPlayback()
             clipboardHistory = ClipboardHistory(maximumEntries: 5)
         }
     }
@@ -623,9 +683,10 @@ final class MenuBarModel: ObservableObject {
 
     enum ServerAction: Sendable { case install, start, stop, uninstall }
 
-    func quit() {
-        NSApplication.shared.terminate(nil)
-    }
+    var requestAppLifecycle: ((AppLifecycle.Intent) -> Void)?
+
+    func quit() { requestAppLifecycle?(.quit) }
+    func restartApp() { requestAppLifecycle?(.restart) }
 
     private func restartMonitoring() {
         monitoringTask?.cancel()
@@ -635,18 +696,20 @@ final class MenuBarModel: ObservableObject {
 
     private func waitForRestartRecovery() async {
         defer { restartTask = nil }
+        let localClient = NarrasonClient()
         for _ in 0..<24 {
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
             do {
-                async let health = client.health()
-                async let configuration = client.configuration()
+                async let health = localClient.health()
+                async let configuration = localClient.configuration()
                 let snapshot = try await (health, configuration)
                 self.health = snapshot.0
                 self.configuration = snapshot.1
                 synchronizeSelections(with: snapshot.1)
                 serviceState = .online(configured: snapshot.0.configured)
                 message = "服务已恢复"
+                settingsMessage = "本地服务已恢复。"
                 return
             } catch is CancellationError {
                 return
@@ -656,6 +719,7 @@ final class MenuBarModel: ObservableObject {
         }
         serviceState = .restartFailed
         message = "服务在 12 秒内未恢复"
+        settingsMessage = "重启失败：本地服务在 12 秒内未恢复。"
     }
 
     private func captureClipboardIfChanged() {

@@ -1,3 +1,4 @@
+import { PersonaOrderList } from "./PersonaOrderList";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   ArrowRight, CaretDown, CheckCircle, Cloud, Cpu, DownloadSimple, FileText, FloppyDisk, Headphones, Star,
@@ -9,6 +10,7 @@ type ModelId = "qwen-audio-3.0-tts-flash" | "qwen-audio-3.0-tts-plus";
 type AudioFormat = "mp3" | "wav" | "opus" | "pcm";
 
 type Persona = {
+  avatar?: string;
   id: string;
   name: string;
   description: string;
@@ -34,6 +36,7 @@ type VoiceIdentity = {
   masterFile?: string;
   masterName?: string;
   masterMimeType?: string;
+  enableVolumeNormalization?: boolean;
   previewPrompt: string;
 };
 
@@ -63,7 +66,9 @@ type NarrasonConfig = {
 };
 
 type Readiness = { ready: boolean; checks: { apiKey: boolean; llmModel: boolean; voice: boolean; ffmpeg: boolean } };
-type ApiState = { config: NarrasonConfig; credentials: { dashscopeConfigured: boolean; tokenPlanConfigured: boolean }; readiness: Readiness };
+type CloudVoiceDeletion = { pendingCount: number; message: string };
+type ConfigResponse = { configRevision?: string; cloudVoiceDeletion?: CloudVoiceDeletion };
+type ApiState = ConfigResponse & { config: NarrasonConfig; credentials: { dashscopeConfigured: boolean; tokenPlanConfigured: boolean }; readiness: Readiness };
 type RunLogStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 type RunLog = {
   id: string;
@@ -121,7 +126,7 @@ function normalizeConfigShape(config: NarrasonConfig): NarrasonConfig {
       : [structuredClone(DEFAULT_ORALIZATION_RULES[0]), ...savedRules];
   return {
     ...config,
-    personas: config.personas.map((persona) => ({ ...persona, tags: persona.tags ?? [] })),
+    personas: [...config.personas.filter((persona) => persona.id === config.activePersonaId), ...config.personas.filter((persona) => persona.id !== config.activePersonaId)].map((persona) => ({ ...persona, tags: persona.tags ?? [] })),
     oralization: {
       ...config.oralization,
       rules,
@@ -160,6 +165,11 @@ export function App() {
   const [activePage, setActivePage] = useState<PageId>("engine");
   const [personasExpanded, setPersonasExpanded] = useState(true);
   const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
+  const [mobilePersonaView, setMobilePersonaView] = useState<"list" | "detail">("list");
+  const [personaSearch, setPersonaSearch] = useState("");
+  const [personaActionsOpen, setPersonaActionsOpen] = useState(false);
+  const [reorderingPersonas, setReorderingPersonas] = useState(false);
+  const [retryingVoiceDeletion, setRetryingVoiceDeletion] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
   const [runLogs, setRunLogs] = useState<RunLogPayload | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -189,7 +199,7 @@ export function App() {
   async function api(path: string, init: RequestInit = {}) {
     const response = await fetch(path, {
       ...init,
-      headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
+      headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers, "x-narrason-cloud-voice-deletion": "1" },
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({})) as { error?: string | { message?: string } };
@@ -236,6 +246,30 @@ export function App() {
     });
   }
 
+  function togglePersonaOrder() {
+    setPersonaSearch("");
+    setReorderingPersonas((value) => !value);
+  }
+
+  function orderPersonas(ids: string[]) {
+    updateConfig((next) => {
+      if (ids.length !== next.personas.length || new Set(ids).size !== ids.length || ids.some((id) => !next.personas.some((item) => item.id === id))) return;
+      next.personas = ids.map((id) => next.personas.find((item) => item.id === id)!);
+      next.activePersonaId = next.personas[0].id;
+    });
+  }
+
+  function selectPersona(personaId: string) {
+    if (reorderingPersonas) { setEditingPersonaId(personaId); return; }
+    setEditingPersonaId(personaId);
+    setTagDraft("");
+    setMobilePersonaView("detail");
+    setPersonaActionsOpen(false);
+    setActivePage("personalization");
+    if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo({ top: 0, behavior: "smooth" });
+    else mainRef.current?.scrollTo({ top: 0 });
+  }
+
   function updatePersonaId(value: string) {
     if (!config || !persona || value === persona.id) return;
     if (config.personas.some((item) => item.id !== persona.id && item.id === value)) {
@@ -253,30 +287,50 @@ export function App() {
   }
 
   async function save() {
-    if (!config) return;
+    if (!config) return false;
     setLoading(true);
     try {
       if (apiKeys.payg.trim()) await api("/api/credentials", { method: "PUT", body: JSON.stringify({ mode: "payg", apiKey: apiKeys.payg }) });
       if (apiKeys.tokenPlan.trim()) await api("/api/credentials", { method: "PUT", body: JSON.stringify({ mode: "token-plan", apiKey: apiKeys.tokenPlan }) });
       setApiKeys({ payg: "", tokenPlan: "" });
-      const response = await api("/api/config", { method: "PUT", body: JSON.stringify(config) });
-      const payload = await response.json() as { config: NarrasonConfig; readiness: Readiness };
+      const response = await api("/api/config", { method: "PUT", headers: state?.configRevision ? { "if-match": state.configRevision } : {}, body: JSON.stringify(config) });
+      const payload = await response.json() as ConfigResponse & { config: NarrasonConfig; readiness: Readiness };
       setState((current) => current ? {
         ...current,
         config: payload.config,
+        configRevision: payload.configRevision,
+        cloudVoiceDeletion: payload.cloudVoiceDeletion,
         readiness: payload.readiness,
         credentials: {
           dashscopeConfigured: current.credentials.dashscopeConfigured || Boolean(apiKeys.payg.trim()),
           tokenPlanConfigured: current.credentials.tokenPlanConfigured || Boolean(apiKeys.tokenPlan.trim()),
         },
       } : current);
+      if (payload.cloudVoiceDeletion?.pendingCount) {
+        showError(new Error(payload.cloudVoiceDeletion.message));
+        return false;
+      }
       showSuccess("配置已保存；监听地址和端口会在服务重启后生效。 ");
-    } catch (error) { showError(error); }
+      return true;
+    } catch (error) { showError(error); return false; }
     finally { setLoading(false); }
+  }
+
+  async function retryCloudVoiceDeletion() {
+    setRetryingVoiceDeletion(true);
+    try {
+      const response = await api("/api/voice-deletions/retry", { method: "POST" });
+      const payload = await response.json() as { cloudVoiceDeletion: CloudVoiceDeletion };
+      setState((current) => current ? { ...current, cloudVoiceDeletion: payload.cloudVoiceDeletion } : current);
+      if (payload.cloudVoiceDeletion.pendingCount) showError(new Error(payload.cloudVoiceDeletion.message));
+      else showSuccess("待删百炼音色已全部删除。");
+    } catch (error) { showError(error); }
+    finally { setRetryingVoiceDeletion(false); }
   }
 
   async function preview() {
     if (!persona) return;
+    if (!await save()) return;
     setPreviewOpen(true);
     setPreviewing(true);
     try {
@@ -299,6 +353,8 @@ export function App() {
     updateConfig((next) => { next.personas.push(copy); });
     setEditingPersonaId(id);
     setActivePage("personalization");
+    setMobilePersonaView("detail");
+    setPersonaActionsOpen(false);
     setPersonasExpanded(true);
     showSuccess("已创建新人物草稿，请自定义人物 ID 后保存。 ");
   }
@@ -309,13 +365,14 @@ export function App() {
       showError(new Error("至少需要保留一个讲述人物。 "));
       return;
     }
-    if (!window.confirm(`确定删除“${persona.name}”吗？保存配置后此操作将生效。`)) return;
+    if (!window.confirm(`确定删除“${persona.name}”吗？保存后会同步删除其不再被其他人物使用的百炼 Flash / Plus 音色，云端删除不可撤销。本地模板和原音归档保留。`)) return;
     updateConfig((next) => {
-      const currentIndex = next.personas.findIndex((item) => item.id === persona.id);
       next.personas = next.personas.filter((item) => item.id !== persona.id);
-      if (next.activePersonaId === persona.id) next.activePersonaId = next.personas[Math.min(currentIndex, next.personas.length - 1)].id;
+      next.activePersonaId = next.personas[0].id;
     });
     setEditingPersonaId(null);
+    if (window.matchMedia("(max-width: 760px)").matches) setMobilePersonaView("list");
+    setPersonaActionsOpen(false);
     showSuccess(`已删除“${persona.name}”草稿，请保存配置以生效。 `);
   }
 
@@ -336,12 +393,13 @@ export function App() {
     const identityId = uploadIdentityId;
     if (!file || !persona || !identityId) return;
     if (file.size > 20 * 1024 * 1024) { showError(new Error("母本音频不能超过 20 MB。 ")); return; }
+    if (!await save()) return;
     setLoading(true);
     try {
       const data = await fileToDataUrl(file);
       const response = await api(`/api/personas/${encodeURIComponent(persona.id)}/voices/${encodeURIComponent(identityId)}/master`, { method: "POST", body: JSON.stringify({ fileName: file.name, mimeType: file.type, data }) });
-      const payload = await response.json() as { config: NarrasonConfig; readiness: Readiness };
-      setState((current) => current ? { ...current, config: payload.config, readiness: payload.readiness } : current);
+      const payload = await response.json() as ConfigResponse & { config: NarrasonConfig; readiness: Readiness };
+      setState((current) => current ? { ...current, config: payload.config, configRevision: payload.configRevision, cloudVoiceDeletion: payload.cloudVoiceDeletion, readiness: payload.readiness } : current);
       showSuccess("模板声音已保存，可以试听并创建与它对应的复刻音色。 ");
     } catch (error) { showError(error); }
     finally { setLoading(false); setUploadIdentityId(null); event.target.value = ""; }
@@ -351,12 +409,13 @@ export function App() {
     if (!persona) return;
     const identity = persona.voice.identities.find((item) => item.id === identityId);
     if (!identity?.masterFile) { showError(new Error("请先上传用于复刻的模板声音。 ")); return; }
+    if (!await save()) return;
     const target = `${identityId}:${model}`;
     setCloningTarget(target);
     try {
-      const response = await api(`/api/personas/${encodeURIComponent(persona.id)}/voices/${encodeURIComponent(identityId)}/clone`, { method: "POST", body: JSON.stringify({ model }) });
-      const payload = await response.json() as { config: NarrasonConfig; readiness: Readiness; voiceId: string };
-      setState((current) => current ? { ...current, config: payload.config, readiness: payload.readiness } : current);
+      const response = await api(`/api/personas/${encodeURIComponent(persona.id)}/voices/${encodeURIComponent(identityId)}/clone`, { method: "POST", body: JSON.stringify({ model, enableVolumeNormalization: identity.enableVolumeNormalization ?? true }) });
+      const payload = await response.json() as ConfigResponse & { config: NarrasonConfig; readiness: Readiness; voiceId: string };
+      setState((current) => current ? { ...current, config: payload.config, configRevision: payload.configRevision, cloudVoiceDeletion: payload.cloudVoiceDeletion, readiness: payload.readiness } : current);
       showSuccess(`${identity.name}的 ${model.endsWith("plus") ? "Plus" : "Flash"} 复刻声音已创建，可以立即试听。 `);
     } catch (error) { showError(error); }
     finally { setCloningTarget(null); }
@@ -364,6 +423,7 @@ export function App() {
 
   async function previewClonedVoice(identity: VoiceIdentity, model: ModelId) {
     if (!persona) return;
+    if (!await save()) return;
     const target = `${identity.id}:${model}`;
     setVoicePreviewTarget(target);
     try {
@@ -387,6 +447,7 @@ export function App() {
 
   function removeVoiceIdentity(identityId: string) {
     if (!persona || persona.voice.identities.length <= 1) { showError(new Error("至少保留一组声音身份。")); return; }
+    if (!window.confirm("删除这组声音？保存后会同步删除不再被其他人物或声音使用的百炼 Flash / Plus 音色，云端删除不可撤销。本地模板和原音归档保留。")) return;
     updatePersona((next) => {
       next.voice.identities = next.voice.identities.filter((item) => item.id !== identityId);
       if (next.voice.activeIdentityId === identityId) next.voice.activeIdentityId = next.voice.identities[0].id;
@@ -437,18 +498,40 @@ export function App() {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
-      const response = await api("/api/import", { method: "POST", body: JSON.stringify(parsed) });
-      const payload = await response.json() as { config: NarrasonConfig; readiness: Readiness };
-      setState((current) => current ? { ...current, config: payload.config, readiness: payload.readiness } : current);
-      showSuccess("配置已校验并导入。 ");
+      if (!window.confirm("导入会替换当前配置。若移除了现有人物或声音，会同步删除不再使用的百炼 Flash / Plus 音色，云端删除不可撤销。本地模板和原音归档保留。继续导入？")) return;
+      setLoading(true);
+      const response = await api("/api/import", { method: "POST", headers: state?.configRevision ? { "if-match": state.configRevision } : {}, body: JSON.stringify(parsed) });
+      const payload = await response.json() as ConfigResponse & { config: NarrasonConfig; readiness: Readiness };
+      setState((current) => current ? { ...current, config: payload.config, configRevision: payload.configRevision, cloudVoiceDeletion: payload.cloudVoiceDeletion, readiness: payload.readiness } : current);
+      if (payload.cloudVoiceDeletion?.pendingCount) showError(new Error(payload.cloudVoiceDeletion.message));
+      else showSuccess("配置已校验并导入。 ");
     } catch (error) { showError(error); }
-    finally { event.target.value = ""; }
+    finally { setLoading(false); event.target.value = ""; }
   }
 
   function showSuccess(text: string) { setNotice({ kind: "success", text }); window.setTimeout(() => setNotice(null), 3200); }
   function showError(error: unknown) { setNotice({ kind: "error", text: error instanceof Error ? error.message : String(error) }); }
 
-  if (!state || !config || !persona) return <div className="loading-screen"><img src="/assets/narrason-mark.png" alt="" /><span>{loading ? "正在连接 Narrason…" : "无法读取配置"}</span></div>;
+  async function uploadAvatar(file?: File) {
+    if (!file) return;
+    try {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error("请选择 10 MB 以内的 PNG、JPEG 或 WebP 图片。");
+      const image = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 256;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("无法处理头像图片");
+      const side = Math.min(image.width, image.height);
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, 256, 256);
+      context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256);
+      image.close();
+      const avatar = canvas.toDataURL("image/jpeg", 0.8);
+      updatePersona((next) => { next.avatar = avatar; });
+    } catch (error) { showError(error); }
+  }
+
+  if (!state || !config || !persona) return <div className="loading-screen"><img src="/assets/narrason-mark.png" alt="" /><span>{loading ? "正在连接 Narrason…" : "无法读取配置"}</span>{notice && <p role="alert">{notice.text}</p>}<button className="secondary" disabled={loading} onClick={() => void loadConfig()}>重新连接</button></div>;
   const tokenPlanEndpoints = aliyunEndpoints("token-plan");
   const paygEndpoints = aliyunEndpoints("payg");
   const categoryReady: Record<PageId, boolean> = {
@@ -458,16 +541,20 @@ export function App() {
     delivery: config.chunking.targetChars > 0 && config.output.realtimeSampleRate > 0 && config.output.fileSampleRate > 0,
     logs: false,
   };
+  const normalizedPersonaSearch = personaSearch.trim().toLocaleLowerCase();
+  const filteredPersonas = config.personas.filter((item) =>
+    [item.name, item.id, ...(item.tags ?? [])].some((value) => value.toLocaleLowerCase().includes(normalizedPersonaSearch)),
+  );
 
   return (
-    <div className="app-shell">
+    <div inert={loading || retryingVoiceDeletion || previewing || cloningTarget !== null || voicePreviewTarget !== null} className={activePage === "personalization" && mobilePersonaView === "list" ? "app-shell mobile-persona-list" : "app-shell"}>
       <aside className="sidebar">
         <Brand />
         <nav aria-label="配置导航">
           <div className="nav-section">
             <div className="nav-section-heading server"><LockKey size={14} weight="fill" /><span><strong>服务端</strong><small>全局处理与运行配置</small></span></div>
             {navItems.filter(([id]) => id !== "personalization").map(([id, title, subtitle, Icon]) => (
-              <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => { setActivePage(id); mainRef.current?.scrollTo({ top: 0 }); }}>
+                <button key={id} className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => { setActivePage(id); setPersonaActionsOpen(false); mainRef.current?.scrollTo({ top: 0 }); }}>
                 <Icon size={19} weight={activePage === id ? "fill" : "regular"} />
                 <span><strong>{title}</strong><small>{subtitle}</small></span>
                 {id !== "logs" && categoryReady[id] && <CheckCircle className="nav-check" size={16} weight="fill" aria-label="已配置" />}
@@ -478,14 +565,29 @@ export function App() {
             <div className="nav-section-heading client"><UserFocus size={14} weight="fill" /><span><strong>客户端</strong><small>个人的个性化讲述</small></span></div>
             {navItems.filter(([id]) => id === "personalization").map(([id, title, subtitle, Icon]) => (
               <div className="nav-group" key={id}>
-                <button className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => { setActivePage(id); setPersonasExpanded((current) => activePage === id ? !current : true); mainRef.current?.scrollTo({ top: 0 }); }} aria-expanded={personasExpanded}>
+                <button className={activePage === id ? "nav-item active" : "nav-item"} onClick={() => {
+                  setActivePage(id);
+                  setPersonaActionsOpen(false);
+                  if (window.matchMedia("(max-width: 760px)").matches) {
+                    setMobilePersonaView("list");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  } else {
+                    setMobilePersonaView("detail");
+                    setPersonasExpanded((current) => activePage === id ? !current : true);
+                    mainRef.current?.scrollTo({ top: 0 });
+                  }
+                }} aria-expanded={window.matchMedia("(max-width: 760px)").matches ? undefined : personasExpanded}>
                   <Icon size={19} weight={activePage === id ? "fill" : "regular"} />
                   <span><strong>{title}</strong><small>{subtitle}</small></span>
                   {categoryReady[id] && <CheckCircle className="nav-check" size={16} weight="fill" aria-label="已配置" />}
                   <CaretDown className={personasExpanded ? "nav-caret expanded" : "nav-caret"} size={13} weight="bold" />
                 </button>
                 {personasExpanded && <div className="persona-nav-list" aria-label="讲述人物">
-                  {config.personas.map((item) => <button key={item.id} type="button" className={activePage === "personalization" && item.id === persona.id ? "persona-nav-item active" : "persona-nav-item"} onClick={() => { setEditingPersonaId(item.id); setTagDraft(""); setActivePage("personalization"); mainRef.current?.scrollTo({ top: 0 }); }}><span className="persona-nav-avatar">{item.name.trim().slice(0, 1) || "人"}</span><span><strong>{item.name || "未命名人物"}{item.id === config.activePersonaId && <Star size={11} weight="fill" className="default-star" aria-label="默认人物" />}</strong><small>{item.tags?.length ? item.tags.join(" · ") : "暂无标签"}</small></span></button>)}
+                  <button type="button" className="persona-order-toggle" onClick={togglePersonaOrder} disabled={config.personas.length < 2}>{reorderingPersonas ? "完成排序" : "调整顺序"}</button>
+                  <PersonaOrderList items={config.personas} enabled={reorderingPersonas} className="persona-order-list" onOrder={orderPersonas}>
+                    {(item, index) => <button key={item.id} type="button" className={activePage === "personalization" && item.id === persona.id ? "persona-nav-item active" : "persona-nav-item"} onClick={() => selectPersona(item.id)}><span className="persona-nav-avatar">{item.avatar ? <img src={item.avatar} alt="" /> : item.name.trim().slice(0, 1) || "人"}</span><span><strong>{item.name || "未命名人物"}{index === 0 && <Star size={11} weight="fill" className="default-star" aria-label="默认人物" />}</strong><small>{item.tags?.length ? item.tags.join(" · ") : "暂无标签"}</small></span></button>}
+                  </PersonaOrderList>
+                  {reorderingPersonas && <p className="persona-order-hint">拖动把手排列，第一位为默认人物。保存后生效。</p>}
                   <button type="button" className="persona-nav-add" onClick={addPersona}><Plus size={13} weight="bold" /> 添加人物</button>
                 </div>}
               </div>
@@ -497,15 +599,29 @@ export function App() {
       </aside>
 
       <main ref={mainRef} className="main-panel">
+        {!!state.cloudVoiceDeletion?.pendingCount && <div className="cloud-deletion-notice" role="status">
+          <span>{state.cloudVoiceDeletion.message}</span>
+          <button type="button" className="secondary" onClick={() => void retryCloudVoiceDeletion()} disabled={retryingVoiceDeletion}>重试云端删除</button>
+        </div>}
         <header className="page-header">
           <div><span className="page-eyebrow">{activePage === "logs" ? "OBSERVABILITY" : "SETTINGS"}</span><h1>{pageMeta[activePage].title}</h1><p>{pageMeta[activePage].subtitle}</p></div>
           <div className="header-actions">
             {activePage === "logs" ? <button className="secondary" onClick={() => void loadLogs()} disabled={logsLoading}><ArrowRight size={17} /> {logsLoading ? "刷新中…" : "刷新记录"}</button> : <>
               <StatusBadge readiness={state.readiness} />
-              {activePage === "personalization" && <button className="secondary" onClick={() => updateConfig((next) => { next.activePersonaId = persona.id; })} disabled={persona.id === config.activePersonaId}><Star size={17} weight={persona.id === config.activePersonaId ? "fill" : "regular"} /> {persona.id === config.activePersonaId ? "默认人物" : "设为默认"}</button>}
-              {activePage === "personalization" && <button className="danger-ghost" onClick={deletePersona} disabled={config.personas.length <= 1}><Trash size={17} /> 删除人物</button>}
-              {activePage === "personalization" && <button className="secondary" onClick={() => void preview()} disabled={previewing}><Play size={17} weight="fill" /> 预览人物</button>}
-              <button className="primary" onClick={() => void save()} disabled={loading}><FloppyDisk size={17} /> {loading ? "处理中…" : "保存配置"}</button>
+              {activePage === "personalization" && <>
+                <div className="persona-desktop-actions">
+                  <button className="danger-ghost" onClick={deletePersona} disabled={config.personas.length <= 1}><Trash size={17} /> 删除人物</button>
+                  <button className="secondary" onClick={() => void preview()} disabled={previewing}><Play size={17} weight="fill" /> 预览人物</button>
+                </div>
+                <div className="persona-mobile-actions">
+                  <button className="secondary" aria-expanded={personaActionsOpen} onClick={() => setPersonaActionsOpen((open) => !open)}><ListBullets size={16} /> 更多 <CaretDown size={12} /></button>
+                  {personaActionsOpen && <div className="persona-mobile-action-menu">
+                    <button type="button" onClick={() => { setPersonaActionsOpen(false); void preview(); }} disabled={previewing}><Play size={16} /> 预览人物</button>
+                    <button type="button" className="danger" onClick={deletePersona} disabled={config.personas.length <= 1}><Trash size={16} /> 删除人物</button>
+                  </div>}
+                </div>
+              </>}
+              <button className="primary" onClick={() => { setPersonaActionsOpen(false); void save(); }} disabled={loading}><FloppyDisk size={17} /> {loading ? "处理中…" : "保存配置"}</button>
             </>}
           </div>
         </header>
@@ -604,15 +720,48 @@ export function App() {
           </section>
         </div>}
 
-        {activePage === "personalization" && <div className="page-content">
+        {activePage === "personalization" && <div className="page-content persona-page">
+          <section className={mobilePersonaView === "list" ? "persona-mobile-directory active" : "persona-mobile-directory"} aria-labelledby="persona-directory-title">
+            <div className="persona-directory-heading">
+              <div><span>PERSONAS</span><h2 id="persona-directory-title">讲述人物</h2><p>选择要编辑的人物。第一位为默认人物；调整顺序后保存生效。</p></div>
+              <div className="persona-directory-actions">
+                <button type="button" className="secondary" onClick={togglePersonaOrder} disabled={config.personas.length < 2}>{reorderingPersonas ? "完成排序" : "调整顺序"}</button>
+                <button type="button" className="secondary" onClick={addPersona}><Plus size={16} weight="bold" /> 添加人物</button>
+              </div>
+            </div>
+            <label className="persona-search">
+              <span>搜索人物、ID 或标签</span>
+              <input disabled={reorderingPersonas} value={personaSearch} onChange={(event) => setPersonaSearch(event.target.value)} placeholder="输入名称、ID 或标签" />
+            </label>
+            {reorderingPersonas && <p className="persona-order-hint">拖动人物右侧的把手调整顺序。</p>}
+            <PersonaOrderList items={filteredPersonas} enabled={reorderingPersonas} className="persona-directory-list" onOrder={orderPersonas}>
+              {(item, index) => <button key={item.id} type="button" className={item.id === persona.id ? "persona-directory-item active" : "persona-directory-item"} aria-current={item.id === persona.id ? "page" : undefined} onClick={() => selectPersona(item.id)}>
+                <span className="persona-directory-avatar">{item.avatar ? <img src={item.avatar} alt="" /> : item.name.trim().slice(0, 1) || "人"}</span>
+                <span className="persona-directory-copy">
+                  <span className="persona-directory-name"><strong>{item.name || "未命名人物"}</strong><span className="persona-directory-badges">{index === 0 && !normalizedPersonaSearch && <span className="persona-default-badge"><Star size={11} weight="fill" /> 默认</span>}{item.id === persona.id && <span className="persona-editing-badge">正在编辑</span>}</span></span>
+                  <small>{item.id}</small>
+                  <span className="persona-directory-tags">{item.tags?.length ? item.tags.map((tag) => <span key={tag}>{tag}</span>) : <span>暂无标签</span>}</span>
+                </span>
+                <span className="persona-directory-index">{index + 1}</span>
+              </button>}
+            </PersonaOrderList>
+            {filteredPersonas.length === 0 && <p className="persona-directory-empty">没有找到匹配的人物。</p>}
+            <div className="persona-directory-save"><button type="button" className="primary" disabled={loading} onClick={async () => {
+              if (await save()) setReorderingPersonas(false);
+            }}><FloppyDisk size={17} /> 保存配置</button></div>
+          </section>
+
+          <div className={mobilePersonaView === "detail" ? "persona-mobile-editor active" : "persona-mobile-editor"}>
+          <div className="persona-mobile-back"><button type="button" onClick={() => { setPersonaActionsOpen(false); setMobilePersonaView("list"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>← 人物列表</button><span>{config.personas.findIndex((item) => item.id === persona.id) + 1} / {config.personas.length}</span></div>
           <section className="persona-switcher persona-summary">
-            <div className="persona-avatar"><UserFocus size={22} weight="duotone" /></div>
+            <div className="persona-avatar">{persona.avatar ? <img src={persona.avatar} alt={`${persona.name}头像`} /> : <UserFocus size={22} weight="duotone" />}</div>
             <div><small>正在编辑的人物</small><strong>{persona.name}</strong><span>{persona.id === config.activePersonaId ? "默认兜底人物 · " : ""}{persona.tags?.length ? persona.tags.join(" · ") : "尚未分配自动选择标签"}</span></div>
             <span className="persona-count">人物 {config.personas.findIndex((item) => item.id === persona.id) + 1} / {config.personas.length}</span>
           </section>
 
           <section className="settings-section">
           <SectionTitle number="01" title="人物信息" />
+          <div className="persona-avatar-editor"><label className="secondary">上传头像<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { void uploadAvatar(event.target.files?.[0]); event.target.value = ""; }} /></label>{persona.avatar && <button className="danger-ghost" onClick={() => updatePersona((next) => { next.avatar = ""; })}>移除头像</button>}<span className="hint">居中裁剪为方形，保存配置后用于播放列表。</span></div>
           <div className="persona-name-row">
             <Field label="人物 ID（API voice）" value={persona.id} placeholder="例如 knowledge_podcast" onChange={updatePersonaId} />
             <Field label="人物名称" value={persona.name} onChange={(value) => updatePersona((next) => { next.name = value; })} />
@@ -660,7 +809,7 @@ export function App() {
             <div className="panel-block">
               <Subheading number="3.1" title="表达与情绪" subtitle="统一输出为 TTS instructions" />
               <TextArea label="表演提示词（instructions）" value={persona.performance?.instructions ?? legacyPerformanceInstructions(persona)} maxLength={1600} onChange={(value) => updatePersona((next) => { next.performance.instructions = value; })} />
-              <p className="prompt-guide"><strong>阿里云 TTS 参数</strong>这段内容会作为阿里云 Qwen Audio TTS 的 `instructions` 传入，用于控制情绪、语气、角色感、节奏、停顿和重点表达；单次请求可在其后补充要求。</p>
+              <p className="prompt-guide"><strong>阿里云 TTS 参数</strong>这段内容会作为阿里云 Qwen Audio TTS 的 `instructions` 传入，用于控制情绪、语气、角色感、节奏、停顿和重点表达；默认留空，不自动添加提示词；单次请求可在其后补充要求。</p>
               <p className="prompt-example">例如：整体温暖、自然、克制，像专业而友好的播客讲述者；重点内容稍微加强语气，段落之间保留自然停顿。</p>
             </div>
             <div className="panel-block divided">
@@ -694,6 +843,7 @@ export function App() {
               previewTarget={voicePreviewTarget}
               previewUrls={voicePreviewUrls}
               onNameChange={(value) => updatePersona((next) => { const item = next.voice.identities.find((entry) => entry.id === identity.id); if (item) item.name = value; })}
+              onNormalizationChange={(value) => updatePersona((next) => { const item = next.voice.identities.find((entry) => entry.id === identity.id); if (item) item.enableVolumeNormalization = value; })}
               onUse={() => updatePersona((next) => { next.voice.activeIdentityId = identity.id; })}
               onUpload={() => { setUploadIdentityId(identity.id); window.setTimeout(() => masterRef.current?.click(), 0); }}
               onDelete={() => removeVoiceIdentity(identity.id)}
@@ -704,6 +854,7 @@ export function App() {
           </div>
           <button className="add-voice-card" type="button" onClick={addVoiceIdentity}><Plus size={17} weight="bold" /><span><strong>添加其他声音</strong><small>再上传一份模板，并创建与它对应的复刻音色</small></span></button>
           </section>
+          </div>
         </div>}
 
         {activePage === "delivery" && <div className="page-content delivery-page">
@@ -952,6 +1103,7 @@ function VoiceIdentityCard(props: {
   previewTarget: string | null;
   previewUrls: Record<string, string>;
   onNameChange: (value: string) => void;
+  onNormalizationChange: (value: boolean) => void;
   onUse: () => void;
   onUpload: () => void;
   onDelete: () => void;
@@ -990,6 +1142,8 @@ function VoiceIdentityCard(props: {
 
       <section className="cloned-voice-panel">
         <div className="voice-panel-title"><span>2</span><div><strong>对应的复刻声音</strong><small>每个模型独立创建，始终关联左侧模板</small></div></div>
+        <Toggle label="样本音量归一化" checked={identity.enableVolumeNormalization ?? true} onChange={props.onNormalizationChange} />
+        <p className="prompt-guide">复刻时规整模板音量；修改后需重新复刻才会影响音色，不改变本地模板录音。</p>
         <div className="clone-result-list">
           {models.map(({ label, model, voiceId }) => {
             const target = `${identity.id}:${model}`;
