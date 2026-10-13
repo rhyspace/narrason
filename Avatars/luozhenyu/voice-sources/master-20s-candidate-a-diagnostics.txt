@@ -1,0 +1,35 @@
+[aist#0:0/pcm_s16le @ 0xc4b014180] Guessed Channel Layout: mono
+Input #0, wav, from 'voices/2026-10-02/luozhenyu/master-20s-candidate-a.wav':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Duration: 00:00:19.40, bitrate: 384 kb/s
+  Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 24000 Hz, mono, s16, 384 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (pcm_s16le (native) -> pcm_s16le (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Audio: pcm_s16le, 24000 Hz, mono, s16, 384 kb/s
+    Metadata:
+      encoder         : Lavc63.1.101 pcm_s16le
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 0
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 1.023208 | silence_duration: 1.023208
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 4.251
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 4.563667 | silence_duration: 0.312667
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 5.609542
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 5.851375 | silence_duration: 0.241833
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 7.371333
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 7.698667 | silence_duration: 0.327333
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 9.362917
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 9.664917 | silence_duration: 0.302
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 13.07375
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 13.292375 | silence_duration: 0.218625
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 13.292625
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 13.921417 | silence_duration: 0.628792
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 14.98725
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 15.557 | silence_duration: 0.56975
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_start: 18.60925
+[Parsed_silencedetect_0 @ 0xc4ac6c9c0] silence_end: 19.4 | silence_duration: 0.79075
+[out#0/null @ 0xc4ac6c180] video:0KiB audio:909KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+size=N/A time=00:00:19.40 bitrate=N/A speed=8.18e+03x elapsed=0:00:00.00    

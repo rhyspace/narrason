@@ -1,0 +1,16 @@
+{
+  "status": 403,
+  "headers": {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    "Date": "Thu, 01 Oct 2026 19:13:30 GMT",
+    "Connection": "close",
+    "Content-Length": "272"
+  },
+  "result": {
+    "error": "Token Plan 无权使用当前模型：{\"code\":\"AccessDenied.Unpurchased\",\"message\":\"Access to model denied. Please make sure you are eligible for using the model.\",\"request_id\":\"237e2d35-4a01-4f7f-9b1c-a4869b91c156\"}",
+    "code": "token_plan_unpurchased"
+  }
+}

@@ -53,6 +53,8 @@ final class ServiceLifecycleTests: XCTestCase {
         XCTAssertEqual(registration["WorkingDirectory"] as? String, agent.serverDirectory.path)
         XCTAssertEqual((registration["ProgramArguments"] as? [String])?.first, agent.serverDirectory.appending(path: "bin/node").path)
         XCTAssertEqual((registration["EnvironmentVariables"] as? [String: String])?["NARRASON_HOST"], "127.0.0.1")
+        XCTAssertEqual((registration["EnvironmentVariables"] as? [String: String])?["NARRASON_HOME"], agent.stateDirectory.path)
+        XCTAssertEqual(registration["StandardErrorPath"] as? String, agent.stateDirectory.appending(path: "logs/stderr.log").path)
         try agent.start()
         XCTAssertTrue(agent.isRunning)
         try agent.stop()
@@ -61,18 +63,19 @@ final class ServiceLifecycleTests: XCTestCase {
         XCTAssertEqual(try plist(agent)["RunAtLoad"] as? Bool, false)
         XCTAssertEqual(try plist(agent)["KeepAlive"] as? Bool, false)
         for file in [".env", "recording.wav", "logs/stderr.log"] {
-            try Data("private server data".utf8).write(to: agent.serverDirectory.appending(path: file))
+            try Data("private server data".utf8).write(to: agent.stateDirectory.appending(path: file))
         }
         try agent.start()
         try agent.uninstall()
         XCTAssertFalse(agent.isInstalled)
         XCTAssertFalse(agent.isRunning)
         XCTAssertFalse(FileManager.default.fileExists(atPath: agent.serverDirectory.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: agent.stateDirectory.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: agent.plistURL.path))
         XCTAssertEqual(try String(contentsOf: client, encoding: .utf8), "client")
         // Installer media remains separate; a reinstall has no old runtime data.
         try agent.install()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: agent.serverDirectory.appending(path: ".env").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: agent.stateDirectory.appending(path: ".env").path))
     }
 
     func testLegacyRunningServiceIsInstalledAndStopRemainsRestartable() throws {
@@ -106,6 +109,19 @@ final class ServiceLifecycleTests: XCTestCase {
         XCTAssertThrowsError(try agent.uninstall())
         XCTAssertTrue(agent.hasManagedFiles)
         XCTAssertTrue(FileManager.default.fileExists(atPath: agent.plistURL.path))
+    }
+
+    func testUninstallRefusesLinkedInstallationAndKeepsUserData() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fake = FakeLaunchd()
+        let agent = try fixture(directory, fake)
+        try agent.install()
+        let owned = directory.appending(path: "Owned")
+        try FileManager.default.moveItem(at: agent.stateDirectory, to: owned)
+        try FileManager.default.createSymbolicLink(at: agent.stateDirectory, withDestinationURL: owned)
+        XCTAssertThrowsError(try agent.uninstall())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: owned.appending(path: "server/.narrason-server-installation").path))
     }
 
     private func plist(_ agent: NarrasonLaunchAgent) throws -> [String: Any] {

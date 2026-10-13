@@ -5,11 +5,11 @@
       "name" : "NarrasonTerminalCore",
       "path" : "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/clients/apple/NarrasonTerminalCore",
       "projects" : [
-        "90d1e5d293b1ce626775997160efea540759c4896a7fbcc67de517337ae2090a",
+        "f411045b1102e7a78610af64eb2caec636aeab68e711c27e45183bdb81d33650",
         "9111785159ed589874b902615ce3fb3b2773ee64e45f83393fc3127ab47b4879"
       ]
     },
-    "signature" : "39ad2d4f8747adf47cc67c35b9847f478585913132924f1039ed9393e55c02d7",
+    "signature" : "f668cddecd5919294cbcebb59360a8451b5462f5667ca25990b3a838641aca66",
     "type" : "workspace"
   },
   {
@@ -207,8 +207,48 @@
               {
                 "fileType" : "sourcecode.swift",
                 "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_0",
+                "name" : "TerminalConfigurationTransportTests.swift",
+                "path" : "TerminalConfigurationTransportTests.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_1",
+                "name" : "TerminalHistoryRetentionTests.swift",
+                "path" : "TerminalHistoryRetentionTests.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_2",
                 "name" : "TerminalHistoryTests.swift",
                 "path" : "TerminalHistoryTests.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_3",
+                "name" : "TerminalPlayerTests.swift",
+                "path" : "TerminalPlayerTests.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_4",
+                "name" : "TerminalReaderConfigurationTests.swift",
+                "path" : "TerminalReaderConfigurationTests.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_5",
+                "name" : "TerminalReaderEditorTests.swift",
+                "path" : "TerminalReaderEditorTests.swift",
                 "sourceTree" : "<group>",
                 "type" : "file"
               }
@@ -240,6 +280,30 @@
               {
                 "fileType" : "sourcecode.swift",
                 "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_2",
+                "name" : "TerminalApplicationSection.swift",
+                "path" : "TerminalApplicationSection.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_3",
+                "name" : "TerminalApplicationShell.swift",
+                "path" : "TerminalApplicationShell.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_4",
+                "name" : "TerminalConfigurationTransport.swift",
+                "path" : "TerminalConfigurationTransport.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_5",
                 "name" : "TerminalContract.generated.swift",
                 "path" : "TerminalContract.generated.swift",
                 "sourceTree" : "<group>",
@@ -247,7 +311,7 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_3",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_6",
                 "name" : "TerminalHistory.swift",
                 "path" : "TerminalHistory.swift",
                 "sourceTree" : "<group>",
@@ -255,7 +319,31 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_4",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_7",
+                "name" : "TerminalHistoryRetention.swift",
+                "path" : "TerminalHistoryRetention.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_8",
+                "name" : "TerminalHistoryRow.swift",
+                "path" : "TerminalHistoryRow.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_9",
+                "name" : "TerminalHistorySettingsView.swift",
+                "path" : "TerminalHistorySettingsView.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_10",
                 "name" : "TerminalInformationFormatter.swift",
                 "path" : "TerminalInformationFormatter.swift",
                 "sourceTree" : "<group>",
@@ -263,9 +351,73 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_5",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_11",
+                "name" : "TerminalLibraryBrowsing.swift",
+                "path" : "TerminalLibraryBrowsing.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_12",
                 "name" : "TerminalModels.swift",
                 "path" : "TerminalModels.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_13",
+                "name" : "TerminalNarrationPlayer.swift",
+                "path" : "TerminalNarrationPlayer.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_14",
+                "name" : "TerminalPersonaAvatar.swift",
+                "path" : "TerminalPersonaAvatar.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_15",
+                "name" : "TerminalPlayerInformation.swift",
+                "path" : "TerminalPlayerInformation.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_16",
+                "name" : "TerminalReaderConfiguration.swift",
+                "path" : "TerminalReaderConfiguration.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_17",
+                "name" : "TerminalReaderEditorModel.swift",
+                "path" : "TerminalReaderEditorModel.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_18",
+                "name" : "TerminalReaderManagementView.swift",
+                "path" : "TerminalReaderManagementView.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_19",
+                "name" : "TerminalReaderPreviewPlayer.swift",
+                "path" : "TerminalReaderPreviewPlayer.swift",
                 "sourceTree" : "<group>",
                 "type" : "file"
               }
@@ -297,6 +449,30 @@
               {
                 "fileType" : "sourcecode.swift",
                 "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_2",
+                "name" : "TerminalApplicationSection.swift",
+                "path" : "TerminalApplicationSection.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_3",
+                "name" : "TerminalApplicationShell.swift",
+                "path" : "TerminalApplicationShell.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_4",
+                "name" : "TerminalConfigurationTransport.swift",
+                "path" : "TerminalConfigurationTransport.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_5",
                 "name" : "TerminalContract.generated.swift",
                 "path" : "TerminalContract.generated.swift",
                 "sourceTree" : "<group>",
@@ -304,7 +480,7 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_3",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_6",
                 "name" : "TerminalHistory.swift",
                 "path" : "TerminalHistory.swift",
                 "sourceTree" : "<group>",
@@ -312,7 +488,31 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_4",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_7",
+                "name" : "TerminalHistoryRetention.swift",
+                "path" : "TerminalHistoryRetention.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_8",
+                "name" : "TerminalHistoryRow.swift",
+                "path" : "TerminalHistoryRow.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_9",
+                "name" : "TerminalHistorySettingsView.swift",
+                "path" : "TerminalHistorySettingsView.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_10",
                 "name" : "TerminalInformationFormatter.swift",
                 "path" : "TerminalInformationFormatter.swift",
                 "sourceTree" : "<group>",
@@ -320,9 +520,73 @@
               },
               {
                 "fileType" : "sourcecode.swift",
-                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_5",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_11",
+                "name" : "TerminalLibraryBrowsing.swift",
+                "path" : "TerminalLibraryBrowsing.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_12",
                 "name" : "TerminalModels.swift",
                 "path" : "TerminalModels.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_13",
+                "name" : "TerminalNarrationPlayer.swift",
+                "path" : "TerminalNarrationPlayer.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_14",
+                "name" : "TerminalPersonaAvatar.swift",
+                "path" : "TerminalPersonaAvatar.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_15",
+                "name" : "TerminalPlayerInformation.swift",
+                "path" : "TerminalPlayerInformation.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_16",
+                "name" : "TerminalReaderConfiguration.swift",
+                "path" : "TerminalReaderConfiguration.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_17",
+                "name" : "TerminalReaderEditorModel.swift",
+                "path" : "TerminalReaderEditorModel.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_18",
+                "name" : "TerminalReaderManagementView.swift",
+                "path" : "TerminalReaderManagementView.swift",
+                "sourceTree" : "<group>",
+                "type" : "file"
+              },
+              {
+                "fileType" : "sourcecode.swift",
+                "guid" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_19",
+                "name" : "TerminalReaderPreviewPlayer.swift",
+                "path" : "TerminalReaderPreviewPlayer.swift",
                 "sourceTree" : "<group>",
                 "type" : "file"
               }
@@ -346,15 +610,15 @@
       "projectIsPackage" : "true",
       "projectName" : "NarrasonTerminalCore",
       "targets" : [
-        "eb6b1c28decfec994795090c7ae451004f209d79cc390c2642380f937c1899d3",
+        "77419703c24d8eaaa027cacb7e1f0dccf92960d4b29288bd9360b31cc2851ead",
         "8d9090433cd18317445c1c83c6d44fd98b1b4155cfe903296aadff7b25b1c0b6",
         "9727cd23d1d0d69419df3bb5b7e2999d5b6ff42c3f0b78bc8d963dcde0634d8b",
-        "d75d59003dcb2c9725a36e5024af061a1feb1926a9ff0ecf0647262b2d97fa11",
-        "59e1abeb6ad7c0659b20e869c07ab3e19ab1ebfe251523ee41534c3e9ee1bb9c",
+        "bc8b3c5898ebae956ce35cf2e813b398107d4f7c894a7449062c73979e0d2501",
+        "f79365b9ef102e932a33188d053cac4163badd122cb35edcee0025889e18dd6b",
         "0882b887e41439e797298849bae32c0c693e4ecbdc0a32762b655f92a655e8c3"
       ]
     },
-    "signature" : "90d1e5d293b1ce626775997160efea540759c4896a7fbcc67de517337ae2090a",
+    "signature" : "f411045b1102e7a78610af64eb2caec636aeab68e711c27e45183bdb81d33650",
     "type" : "project"
   },
   {
@@ -537,6 +801,51 @@
 
               ],
               "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_1",
+              "guid" : "PACKAGE-PRODUCT:narrasonterminalcore_NarrasonTerminalCoreTests.NarrasonTerminalCoreTests::BUILDPHASE_0::1",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_2",
+              "guid" : "PACKAGE-PRODUCT:narrasonterminalcore_NarrasonTerminalCoreTests.NarrasonTerminalCoreTests::BUILDPHASE_0::2",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_3",
+              "guid" : "PACKAGE-PRODUCT:narrasonterminalcore_NarrasonTerminalCoreTests.NarrasonTerminalCoreTests::BUILDPHASE_0::3",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_4",
+              "guid" : "PACKAGE-PRODUCT:narrasonterminalcore_NarrasonTerminalCoreTests.NarrasonTerminalCoreTests::BUILDPHASE_0::4",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_2::REF_5",
+              "guid" : "PACKAGE-PRODUCT:narrasonterminalcore_NarrasonTerminalCoreTests.NarrasonTerminalCoreTests::BUILDPHASE_0::5",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
             }
           ],
           "guid" : "PACKAGE-PRODUCT:narrasonterminalcore_NarrasonTerminalCoreTests.NarrasonTerminalCoreTests::BUILDPHASE_0",
@@ -580,7 +889,7 @@
       "productTypeIdentifier" : "com.apple.product-type.bundle.unit-test",
       "type" : "standard"
     },
-    "signature" : "eb6b1c28decfec994795090c7ae451004f209d79cc390c2642380f937c1899d3",
+    "signature" : "77419703c24d8eaaa027cacb7e1f0dccf92960d4b29288bd9360b31cc2851ead",
     "type" : "target"
   },
   {
@@ -959,6 +1268,132 @@
 
               ],
               "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_6",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::6",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_7",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::7",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_8",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::8",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_9",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::9",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_10",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::10",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_11",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::11",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_12",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::12",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_13",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::13",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_14",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::14",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_15",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::15",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_16",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::16",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_17",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::17",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_18",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::18",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_3::REF_19",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0::19",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
             }
           ],
           "guid" : "PACKAGE-TARGET:NarrasonTerminalCore::BUILDPHASE_0",
@@ -985,7 +1420,7 @@
       "productTypeIdentifier" : "org.swift.product-type.library.static",
       "type" : "standard"
     },
-    "signature" : "d75d59003dcb2c9725a36e5024af061a1feb1926a9ff0ecf0647262b2d97fa11",
+    "signature" : "bc8b3c5898ebae956ce35cf2e813b398107d4f7c894a7449062c73979e0d2501",
     "type" : "target"
   },
   {
@@ -1210,6 +1645,132 @@
 
               ],
               "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_6",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::6",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_7",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::7",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_8",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::8",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_9",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::9",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_10",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::10",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_11",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::11",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_12",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::12",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_13",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::13",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_14",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::14",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_15",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::15",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_16",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::16",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_17",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::17",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_18",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::18",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
+            },
+            {
+              "codeSignOnCopy" : "false",
+              "fileReference" : "PACKAGE:narrasonterminalcore::MAINGROUP::REF_4::REF_19",
+              "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0::19",
+              "platformFilters" : [
+
+              ],
+              "removeHeadersOnCopy" : "false"
             }
           ],
           "guid" : "PACKAGE-TARGET:NarrasonTerminalCore--73C76B206AC53CE3-dynamic::BUILDPHASE_0",
@@ -1235,7 +1796,7 @@
       "productTypeIdentifier" : "com.apple.product-type.library.dynamic",
       "type" : "standard"
     },
-    "signature" : "59e1abeb6ad7c0659b20e869c07ab3e19ab1ebfe251523ee41534c3e9ee1bb9c",
+    "signature" : "f79365b9ef102e932a33188d053cac4163badd122cb35edcee0025889e18dd6b",
     "type" : "target"
   },
   {

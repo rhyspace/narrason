@@ -8,10 +8,10 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { removedVoiceIds, VoiceDeletionConflict } from "./voice-deletions.js";
 import { ConfigStore, configSchema, migrateConfig, redactedConfig, type NarrasonConfig } from "./config.js";
 import { contentTypeFor, NarrationPipeline, PipelineQueue, RequestError, type PipelineProgress, type ResolvedNarrationIdentity, type PipelineTimings, type SpeechRequest, type StreamingSpeechRequest, type SynthesisResult, type TextStatistics, type TokenPlanFallbackReason, type TokenUsage } from "./pipeline.js";
-import { RequestLogStore, type RequestCancellationReason, type RequestLogEntry, type RequestLogStatus } from "./request-log.js";
+import { RequestLogStore, type RequestCancellationReason, type RequestLogEntry, type RequestLogModelFilter, type RequestLogStatus } from "./request-log.js";
 
 const speechSchema = z.object({
-  model: z.enum(["narrason-auto", "narrason-flash", "narrason-plus"]),
+  model: z.enum(["narrason-auto", "narrason-flash-3.1", "narrason-flash", "narrason-plus"]),
   input: z.string().min(1),
   voice: z.string().min(1),
   instructions: z.string().max(1600).optional(),
@@ -52,8 +52,8 @@ export type NarrasonRuntime = {
   };
 };
 
-export async function createNarrasonRuntime(root = process.cwd()): Promise<{ runtime: NarrasonRuntime }> {
-  const store = new ConfigStore(root);
+export async function createNarrasonRuntime(root = process.cwd(), stateRoot?: string): Promise<{ runtime: NarrasonRuntime }> {
+  const store = new ConfigStore(root, stateRoot);
   await store.init();
   const requestLogs = new RequestLogStore(store.stateDir);
   await requestLogs.init();
@@ -61,7 +61,7 @@ export async function createNarrasonRuntime(root = process.cwd()): Promise<{ run
   const ffmpegAvailable = spawnSync(ffmpegPath, ["-version"], { stdio: "ignore" }).status === 0;
   const runtime: NarrasonRuntime = {
     store,
-    pipeline: new NarrationPipeline(root, { ffmpegPath }),
+    pipeline: new NarrationPipeline(root, { ffmpegPath, stateDirectory: store.stateDir }),
     queue: new PipelineQueue(() => store.config.server.maxQueue, () => store.config.server.maxConcurrent),
     requestLogs,
     ffmpegAvailable,
@@ -126,18 +126,20 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   }
 
   if (method === "GET" && url.pathname === "/api/config") {
-    sendJson(response, 200, { ...redactedConfig(runtime.store), configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
+    sendJson(response, 200, { ...redactedConfig(runtime.store), configRevision: runtime.store.revision, readerCatalogUpdatedAt: runtime.store.readerCatalogUpdatedAt, previewRevision: runtime.store.previewRevision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), personaAssetSyncWarning: runtime.store.personaAssetSyncWarning, readiness: readiness(runtime) });
     return;
   }
 
   if (method === "GET" && url.pathname === "/api/request-logs") {
     const limit = Number(url.searchParams.get("limit") ?? "80");
     const status = url.searchParams.get("status");
-    const validStatus = status === "queued" || status === "running" || status === "succeeded" || status === "failed" || status === "cancelled"
+    const validStatus = status === "active" || status === "queued" || status === "running" || status === "succeeded" || status === "failed" || status === "cancelled"
       ? status
       : undefined;
+    const model = url.searchParams.get("model");
+    const validModel: RequestLogModelFilter | undefined = model === "3.1-flash" || model === "3.0-flash" || model === "3.0-plus" ? model : undefined;
     sendJson(response, 200, {
-      records: runtime.requestLogs.list(Number.isFinite(limit) ? limit : 80, validStatus),
+      records: runtime.requestLogs.list(Number.isFinite(limit) ? limit : 80, validStatus, validModel),
       summary: runtime.requestLogs.summary(),
       retention: runtime.requestLogs.retention(),
     });
@@ -145,10 +147,12 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   }
 
   if (method === "PUT" && url.pathname === "/api/config") {
-    const body = await readJson(request);
-    requireCloudDeletionContract(request, runtime, body);
-    const saved = await runtime.store.saveConfig(body, request.headers["if-match"] as string | undefined);
-    sendJson(response, 200, { config: saved, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
+    const body = await readJson(request, 32 * 1024 * 1024);
+    const envelope = body && typeof body === "object" && "config" in body ? body as { config: unknown; personaIdRenames?: Record<string, string> } : undefined;
+    const configBody = envelope?.config ?? body;
+    requireCloudDeletionContract(request, runtime, configBody);
+    const saved = await runtime.store.saveConfig(configBody, request.headers["if-match"] as string | undefined, envelope?.personaIdRenames);
+    sendJson(response, 200, { config: saved, configRevision: runtime.store.revision, readerCatalogUpdatedAt: runtime.store.readerCatalogUpdatedAt, previewRevision: runtime.store.previewRevision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), personaAssetSyncWarning: runtime.store.personaAssetSyncWarning, readiness: readiness(runtime) });
     return;
   }
 
@@ -169,7 +173,7 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   if (method === "POST" && masterMatch) {
     const body = z.object({ fileName: z.string().min(1).max(256), mimeType: z.string().min(1).max(128), data: z.string().min(1) }).parse(await readJson(request, 30 * 1024 * 1024));
     const config = await runtime.store.saveMaster(decodeURIComponent(masterMatch[1]), decodeURIComponent(masterMatch[2]), body);
-    sendJson(response, 200, { config, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
+    sendJson(response, 200, { config, configRevision: runtime.store.revision, readerCatalogUpdatedAt: runtime.store.readerCatalogUpdatedAt, previewRevision: runtime.store.previewRevision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
     return;
   }
 
@@ -186,7 +190,7 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
   const cloneMatch = url.pathname.match(/^\/api\/personas\/([^/]+)\/voices\/([^/]+)\/clone$/u);
   if (method === "POST" && cloneMatch) {
     const body = z.object({
-      model: z.enum(["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]),
+      model: z.enum(["qwen-audio-3.1-tts-flash", "qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]),
       enableVolumeNormalization: z.boolean().optional(),
       maxPromptAudioLength: z.number().min(3).max(30).optional(),
     }).parse(await readJson(request));
@@ -195,7 +199,6 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
     const { config: saved, voiceId } = await runtime.store.cloneVoice(personaId, identityId, body.model, async (config, dataUrl) => {
     const cloneApiKey = providerApiKeyForModel(runtime, body.model);
     if (!cloneApiKey) throw new RequestError(`尚未配置${providerModeForModel(config, body.model) === "token-plan" ? " Token Plan" : "按量付费"} API Key。`, 422, "configuration_error");
-    if (!config.provider.enabledModels.includes(body.model)) throw new RequestError(`模型未启用：${body.model}`, 422, "configuration_error");
     const persona = config.personas.find((entry) => entry.id === personaId);
     if (!persona) throw new RequestError("人物不存在。 ", 404, "not_found");
     const identity = persona.voice.identities.find((entry) => entry.id === identityId);
@@ -224,13 +227,13 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
     if (!voiceId) throw new RequestError("声音复刻未返回 Voice ID。", 502, "provider_error");
     return voiceId;
     });
-    sendJson(response, 200, { config: saved, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime), voiceId, model: body.model });
+    sendJson(response, 200, { config: saved, configRevision: runtime.store.revision, readerCatalogUpdatedAt: runtime.store.readerCatalogUpdatedAt, previewRevision: runtime.store.previewRevision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime), voiceId, model: body.model });
     return;
   }
 
   const voicePreviewMatch = url.pathname.match(/^\/api\/personas\/([^/]+)\/voices\/([^/]+)\/preview$/u);
   if (method === "POST" && voicePreviewMatch) {
-    const body = z.object({ model: z.enum(["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]), text: z.string().min(1).max(240) }).parse(await readJson(request));
+    const body = z.object({ model: z.enum(["qwen-audio-3.1-tts-flash", "qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]), text: z.string().min(1).max(240) }).parse(await readJson(request));
     const bytes = await runtime.pipeline.previewClonedVoice({
       personaId: decodeURIComponent(voicePreviewMatch[1]),
       identityId: decodeURIComponent(voicePreviewMatch[2]),
@@ -255,12 +258,12 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
     const body = await readJson(request);
     requireCloudDeletionContract(request, runtime, body);
     const config = await runtime.store.saveConfig(body, request.headers["if-match"] as string | undefined);
-    sendJson(response, 200, { config, configRevision: runtime.store.revision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
+    sendJson(response, 200, { config, configRevision: runtime.store.revision, readerCatalogUpdatedAt: runtime.store.readerCatalogUpdatedAt, previewRevision: runtime.store.previewRevision, cloudVoiceDeletion: runtime.store.voiceDeletions.summary(runtime.store.config), readiness: readiness(runtime) });
     return;
   }
 
   if (method === "POST" && url.pathname === "/api/preview") {
-    const body = z.object({ personaId: z.string().min(1), model: z.enum(["narrason-auto", "narrason-flash", "narrason-plus"]).default("narrason-auto") }).parse(await readJson(request));
+    const body = z.object({ personaId: z.string().min(1), model: z.enum(["narrason-auto", "narrason-flash-3.1", "narrason-flash", "narrason-plus"]).default("narrason-auto") }).parse(await readJson(request));
     const result = await trackedSynthesis(runtime, { model: body.model, input: previewText, voice: body.personaId, response_format: "mp3" }, {
       terminalId: "web-settings-preview",
       origin: { endpoint: "/api/preview", transport: "http", protocol: "settings-preview", source: "Web 设置预览" },
@@ -307,6 +310,7 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
 
 function publicModels(config: NarrasonConfig) {
   const models = ["narrason-auto"];
+  if (config.provider.enabledModels.includes("qwen-audio-3.1-tts-flash")) models.push("narrason-flash-3.1");
   if (config.provider.enabledModels.includes("qwen-audio-3.0-tts-flash")) models.push("narrason-flash");
   if (config.provider.enabledModels.includes("qwen-audio-3.0-tts-plus")) models.push("narrason-plus");
   return models;
@@ -335,23 +339,32 @@ function isConfigured(runtime: NarrasonRuntime): boolean {
   const config = runtime.store.config;
   const active = config.personas.find((persona) => persona.id === config.activePersonaId);
   const identity = active?.voice.identities.find((item) => item.id === active.voice.activeIdentityId) ?? active?.voice.identities[0];
-  const voiceReady = config.provider.billingMode === "auto"
-    ? Boolean(identity?.flashVoiceId && identity?.plusVoiceId)
-    : config.provider.billingMode === "token-plan"
-    ? Boolean(identity?.plusVoiceId)
-    : Boolean(identity?.flashVoiceId || identity?.plusVoiceId);
+  const voiceReady = defaultVoiceReady(config, identity);
   return Boolean(providerKeysReady(runtime) && config.provider.llmModel && voiceReady);
 }
 
+function defaultSpeechModel(config: NarrasonConfig): string {
+  return config.engine.defaultModel === "narrason-auto"
+    ? config.provider.billingMode === "payg" ? "qwen-audio-3.0-tts-flash" : "qwen-audio-3.0-tts-plus"
+    : config.engine.defaultModel;
+}
+
+function defaultVoiceReady(config: NarrasonConfig, identity: NarrasonConfig["personas"][number]["voice"]["identities"][number] | undefined): boolean {
+  const model = defaultSpeechModel(config);
+  if (model === "qwen-audio-3.1-tts-flash") return Boolean(identity?.flash31VoiceId);
+  if (model === "qwen-audio-3.0-tts-flash") return Boolean(identity?.flashVoiceId);
+  return Boolean(identity?.plusVoiceId && (config.provider.billingMode !== "auto" || identity?.flashVoiceId));
+}
+
 function providerKeysReady(runtime: NarrasonRuntime): boolean {
-  const mode = runtime.store.config.provider.billingMode;
-  if (mode === "auto") return Boolean(runtime.store.secrets.tokenPlanApiKey && runtime.store.secrets.dashscopeApiKey);
+  const config = runtime.store.config;
+  const mode = providerModeForModel(config, defaultSpeechModel(config));
+  if (mode === "token-plan" && config.provider.billingMode === "auto") return Boolean(runtime.store.secrets.tokenPlanApiKey && runtime.store.secrets.dashscopeApiKey);
   return Boolean(mode === "token-plan" ? runtime.store.secrets.tokenPlanApiKey : runtime.store.secrets.dashscopeApiKey);
 }
 
 function providerModeForModel(config: NarrasonConfig, model: string): "payg" | "token-plan" {
-  if (config.provider.billingMode === "auto") return model.endsWith("plus") ? "token-plan" : "payg";
-  return config.provider.billingMode;
+  return config.provider.billingMode !== "payg" && model === "qwen-audio-3.0-tts-plus" ? "token-plan" : "payg";
 }
 
 function providerApiKeyForModel(runtime: NarrasonRuntime, model: string): string {
@@ -379,11 +392,7 @@ function readiness(runtime: NarrasonRuntime) {
     checks: {
       apiKey: providerKeysReady(runtime),
       llmModel: Boolean(config.provider.llmModel),
-      voice: config.provider.billingMode === "auto"
-        ? Boolean(identity?.flashVoiceId && identity?.plusVoiceId)
-        : config.provider.billingMode === "token-plan"
-        ? Boolean(identity?.plusVoiceId)
-        : Boolean(identity?.flashVoiceId || identity?.plusVoiceId),
+      voice: defaultVoiceReady(config, identity),
       ffmpeg: runtime.ffmpegAvailable,
     },
   };
@@ -659,6 +668,7 @@ async function completeRequestLog(runtime: NarrasonRuntime, id: string, result: 
       timings: result.timings,
       textStats: result.textStats,
       ...(tokenUsage ? { tokenUsage } : {}),
+      ...(result.ttsTokenUsage ? { ttsTokenUsage: result.ttsTokenUsage } : {}),
       metrics: {
         actualCompressionRatio: result.textStats.inputChars > 0 ? result.textStats.oralizedChars / result.textStats.inputChars : 0,
         textFirstTokenMs,

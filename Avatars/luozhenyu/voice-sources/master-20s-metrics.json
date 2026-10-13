@@ -1,0 +1,80 @@
+{
+  "duration_seconds": 22.5,
+  "sample_rate_hz": 24000,
+  "channels": 1,
+  "sample_encoding": "PCM signed 16-bit little-endian WAV",
+  "bytes": 1080078,
+  "peak_dbfs": -3.644891246687477,
+  "rms_dbfs": -20.117976373786618,
+  "full_scale_sample_count": 0,
+  "dc_offset": -4.398148148148148e-06,
+  "source_stereo_channel_correlation": 0.9999999999423054,
+  "silence_detection": {
+    "threshold_dbfs": -40,
+    "minimum_duration_seconds": 0.15,
+    "pauses": [
+      {
+        "start_seconds": 0.0,
+        "end_seconds": 0.273208,
+        "duration_seconds": 0.273208
+      },
+      {
+        "start_seconds": 3.501,
+        "end_seconds": 3.813667,
+        "duration_seconds": 0.312667
+      },
+      {
+        "start_seconds": 4.859542,
+        "end_seconds": 5.101375,
+        "duration_seconds": 0.241833
+      },
+      {
+        "start_seconds": 6.621334,
+        "end_seconds": 6.948667,
+        "duration_seconds": 0.327333
+      },
+      {
+        "start_seconds": 8.612917,
+        "end_seconds": 8.914917,
+        "duration_seconds": 0.302
+      },
+      {
+        "start_seconds": 12.32375,
+        "end_seconds": 12.542375,
+        "duration_seconds": 0.218625
+      },
+      {
+        "start_seconds": 12.542625,
+        "end_seconds": 13.171417,
+        "duration_seconds": 0.628792
+      },
+      {
+        "start_seconds": 14.23725,
+        "end_seconds": 14.807,
+        "duration_seconds": 0.56975
+      },
+      {
+        "start_seconds": 17.85925,
+        "end_seconds": 19.055708,
+        "duration_seconds": 1.196458
+      },
+      {
+        "start_seconds": 19.751042,
+        "end_seconds": 19.948542,
+        "duration_seconds": 0.1975
+      },
+      {
+        "start_seconds": 20.965541,
+        "end_seconds": 21.178458,
+        "duration_seconds": 0.212917
+      },
+      {
+        "start_seconds": 22.328542,
+        "end_seconds": 22.5,
+        "duration_seconds": 0.171458
+      }
+    ],
+    "longest_pause_seconds": 1.196458,
+    "total_detected_pause_seconds": 4.652541
+  }
+}

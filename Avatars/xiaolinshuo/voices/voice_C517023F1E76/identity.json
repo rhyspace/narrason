@@ -1,0 +1,11 @@
+{
+  "id": "voice_C517023F1E76",
+  "name": "公开节目",
+  "flashVoiceId": "qwen-audio-3.0-tts-flash-xiaolinshu-2e656362d00a4a62a6cff33b50c9f7a8",
+  "plusVoiceId": "qwen-audio-3.0-tts-plus-xiaolinshu-55138f5abe4446ec8b7c7ad27b76f6c5",
+  "masterFile": "Avatars/xiaolinshuo/voices/voice_C517023F1E76/masters/b7ef5975d7eb0720e93e42388674cdbec8ac52cc1fffb211648aeec32eda9a99.wav",
+  "masterName": "master-candidate-22s.wav",
+  "masterMimeType": "audio/wav",
+  "enableVolumeNormalization": true,
+  "previewPrompt": "此刻，让声音带着温度，把复杂的内容讲得清楚又自然。"
+}

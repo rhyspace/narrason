@@ -12,7 +12,7 @@ Narrason 是运行在 Mac 上的完整讲述链路服务。它负责文本规范
 
 ## 启动
 
-需要 Node.js 22+ 与 FFmpeg。
+开发运行需要 Node.js 22+；连续 WebSocket 合成不依赖 FFmpeg。
 
 ```bash
 npm install
@@ -26,7 +26,7 @@ npm start
 
 ```bash
 npm run dev:api
-npm run dev -- --host 0.0.0.0
+npm run dev
 ```
 
 ## 配置范围
@@ -72,7 +72,29 @@ curl http://127.0.0.1:17831/v1/audio/speech \
 
 `voice` 对应一个完整人物，而不只是一个裸 Provider Voice ID。输入支持 Markdown、HTML、结构化 JSON 和普通文本。输出支持 Qwen 原生的 `mp3`、`pcm`、`wav` 和 `opus`。
 
-## 本地状态
+## 独立安装的服务
+
+发布目录包含相互独立的 `Narrason.app` 和 `NarrasonServer/`。后者自带当前 CPU 架构对应的 Node.js、服务程序、网页与 `install.command`，无需源码目录或预先安装 Node.js。将两者放在同一目录时，App 可以安装服务；也可以直接运行独立安装包的 `install.command`。默认安装只写入当前用户的注册文件，不自动启动服务。
+
+每台 Mac 都使用当前用户的 `~/.narrason`：
+
+```text
+~/.narrason/
+  server/            独立运行环境、服务及网页
+  config.json        业务配置
+  .env               本机密钥与资源位置
+  request-log.json   调用记录
+  voice-deletions.json
+  voice-masters/     保留的本地母本
+  logs/              stdout / stderr
+  tmp/               临时文件
+```
+
+launchd 的工作目录为 `~/.narrason/server`，并通过 `NARRASON_HOME` 指定配置目录。App 的服务管理使用这一固定的用户目录；远程客户端继续通过 HTTP/HTTPS 服务地址连接。iCloud `Narrason` 用户资料目录保持独立。
+
+迁移已有源码目录部署时，安装器支持 `--migrate-from <原项目目录> --start`：先检查队列空闲并停止旧服务，再复制配置、密钥及运行状态，替换注册并验证健康；失败时恢复旧注册。旧源码和旧注册备份均保留。不要把带有本机密钥的安装结果作为分发包。
+
+## 开发模式本地状态
 
 - `.env`：百炼 API Key，不包含在配置导出中。
 - `.narrason/config.json`：版本化业务配置，采用临时文件加原子替换保存。

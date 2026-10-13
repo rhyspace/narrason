@@ -5,11 +5,38 @@ import { randomUUID } from "node:crypto";
 import { convert } from "html-to-text";
 import { marked } from "marked";
 import { type NarrasonConfig, type Persona } from "./config.js";
-import { QwenWebSocketSynthesis, type QwenWebSocketFactory } from "./qwen-websocket.js";
+import { QwenWebSocketSynthesis, type QwenWebSocketFactory, type TtsTokenUsage } from "./qwen-websocket.js";
+import { richLanguageCategories, richLanguageEnabled, richLanguagePrompt } from "./qwen-rich-language-rules.js";
 import { lucideIconNames } from "./lucide-icon-names.js";
+import { recoverClipboardText } from "./input-text.js";
 
-export type PublicModel = "narrason-auto" | "narrason-flash" | "narrason-plus";
+export type PublicModel = "narrason-auto" | "narrason-flash-3.1" | "narrason-flash" | "narrason-plus";
 export type AudioFormat = "mp3" | "wav" | "opus" | "pcm";
+
+function synthesisModeFor(persona: Persona, config: NarrasonConfig): "duplex" | "single-input" {
+  // Rich-language tags require one complete text submission. They take
+  // precedence over the global default; otherwise the service-wide choice wins.
+  return richLanguageEnabled(persona.language) ? "single-input" : config.server.synthesisMode;
+}
+
+const PERSONA_ALIAS_PREFIX_CHARS = 100;
+
+function leadingPersonaAlias(input: string, personas: Persona[]): { persona: Persona; alias: string; markerStart: number; markerEnd: number } | null {
+  const prefix = Array.from(input).slice(0, PERSONA_ALIAS_PREFIX_CHARS).join("");
+  const personaByAlias = new Map<string, { persona: Persona; alias: string }>();
+  for (const persona of personas) {
+    for (const alias of [persona.name, ...persona.aliases]) personaByAlias.set(alias.toLocaleLowerCase("en-US"), { persona, alias });
+  }
+
+  const markerPattern = /【([^】]+)】/gu;
+  for (const match of prefix.matchAll(markerPattern)) {
+    const selected = personaByAlias.get(match[1].trim().toLocaleLowerCase("en-US"));
+    if (selected && match.index !== undefined) {
+      return { ...selected, markerStart: match.index, markerEnd: match.index + match[0].length };
+    }
+  }
+  return null;
+}
 
 export type SpeechRequest = {
   model: PublicModel;
@@ -26,6 +53,7 @@ export type SpeechRequest = {
 export type StreamingSpeechRequest = Omit<SpeechRequest, "input">;
 
 export type PipelineDependencies = {
+  stateDirectory?: string;
   fetchImpl?: typeof fetch;
   ffmpegPath?: string;
   webSocketFactory?: QwenWebSocketFactory;
@@ -96,6 +124,7 @@ export type PipelineOptions = {
 };
 
 export type SynthesisResult = {
+  ttsTokenUsage?: TtsTokenUsage;
   bytes: Buffer;
   format: AudioFormat;
   persona: Persona;
@@ -185,6 +214,20 @@ export function normalizeDocument(input: string): string {
     return convert(marked.parse(trimmed, { async: false }) as string, { wordwrap: false }).trim();
   }
   return trimmed;
+}
+
+/** Split an input for provider limits without trimming, normalizing, or adding text. */
+function verbatimChunks(input: string, maxChars: number): string[] {
+  const characters = Array.from(input);
+  const chunks: string[] = [];
+  for (let offset = 0; offset < characters.length; offset += maxChars) {
+    chunks.push(characters.slice(offset, offset + maxChars).join(""));
+  }
+  return chunks;
+}
+
+function personaTTSInstruction(persona: Persona): string {
+  return persona.performance.instructionsEnabled ? persona.performance.instructions.trim() : "";
 }
 
 function flattenJson(value: unknown, path = ""): string[] {
@@ -397,12 +440,14 @@ export class PipelineQueue {
 }
 
 export class NarrationPipeline {
+  private readonly stateDirectory: string;
   private readonly fetchImpl: typeof fetch;
   private readonly ffmpegPath: string;
   private readonly webSocketFactory?: QwenWebSocketFactory;
   private readonly ttsTransport: "websocket" | "http";
 
   constructor(private readonly root: string, dependencies: PipelineDependencies = {}) {
+    this.stateDirectory = dependencies.stateDirectory ?? resolve(root, ".narrason");
     this.fetchImpl = dependencies.fetchImpl ?? fetch;
     this.ffmpegPath = dependencies.ffmpegPath ?? process.env.FFMPEG_PATH ?? "ffmpeg";
     this.webSocketFactory = dependencies.webSocketFactory;
@@ -439,24 +484,47 @@ export class NarrationPipeline {
     }
   }
 
-  async synthesize(request: SpeechRequest, config: NarrasonConfig, credentials: ProviderCredentials, options: PipelineOptions = {}): Promise<SynthesisResult> {
+  async synthesize(rawRequest: SpeechRequest, config: NarrasonConfig, credentials: ProviderCredentials, options: PipelineOptions = {}): Promise<SynthesisResult> {
+    const request = { ...rawRequest, input: recoverClipboardText(rawRequest.input) };
     throwIfAborted(options.signal);
     const pipelineStarted = performance.now();
     if (request.stream_format === "sse") throw new RequestError("Narrason v1 暂不支持流式音频。 ");
-    if (!config.provider.llmModel) throw new RequestError("尚未配置口播语言模型 ID。", 422, "configuration_error");
+    const requestedPersona = config.personas.find((item) => item.id === request.voice);
+    const aliasMatch = request.voice === "auto" ? leadingPersonaAlias(request.input, config.personas) : null;
+    const selectedPersona = requestedPersona ?? (aliasMatch ? {
+      ...aliasMatch.persona,
+      language: {
+        ...aliasMatch.persona.language,
+        prompt: [
+          aliasMatch.persona.language.prompt,
+          `本次讲述者可称为“${aliasMatch.alias}”。输入中的“【${aliasMatch.alias}】”是已移除的人物选择标记；若原文需要自我介绍或自然提及讲述者，可使用这个名字，不要仅因标记存在而新增开场白。`,
+        ].filter(Boolean).join("\n"),
+      },
+    } : undefined);
+    const effectiveInput = aliasMatch
+      ? `${request.input.slice(0, aliasMatch.markerStart)}${request.input.slice(aliasMatch.markerEnd)}`
+      : request.input;
+    const effectiveRequest = effectiveInput === request.input ? request : { ...request, input: effectiveInput };
+    const needsClassification = request.voice === "auto" && !selectedPersona;
+    const needsRewrite = Boolean(selectedPersona && selectedPersona.language.rewriteEnabled !== false);
+    if (!config.provider.llmModel && (needsClassification || needsRewrite)) {
+      throw new RequestError("尚未配置口播语言模型 ID。", 422, "configuration_error");
+    }
     if (request.input.length > config.chunking.maxInputChars) throw new RequestError(`input 超过 ${config.chunking.maxInputChars} 字符限制。`);
-    const selectedPersona = config.personas.find((item) => item.id === request.voice);
-    if (request.voice !== "auto" && !selectedPersona) throw new RequestError(`未知人物：${request.voice}`);
+    if (request.voice !== "auto" && !requestedPersona) throw new RequestError(`未知人物：${request.voice}`);
+    if (!effectiveInput.trim()) throw new RequestError("input 不能为空。 ");
     const initialTextStats = { inputChars: request.input.length, oralizedChars: 0, targetRatio: request.oralization_ratio ?? selectedPersona?.language.targetRatio ?? 0.7 };
     options.onProgress?.({ stage: "preparing", current: 0, total: 0, elapsedMs: 0, textStats: initialTextStats });
     const providerModel = resolveProviderModel(request.model, config);
     if (!config.provider.enabledModels.some((model) => model === providerModel)) throw new RequestError(`模型未启用：${providerModel}`);
     const format = request.response_format ?? config.output.format;
     const sampleRate = options.sampleRate ?? config.output.fileSampleRate;
-    const normalized = normalizeDocument(request.input);
-    const chunks = this.ttsTransport === "websocket"
-      ? oralizationSections(request.input)
-      : semanticChunks(normalized, config.chunking.targetChars);
+    const normalized = selectedPersona?.language.rewriteEnabled === false ? effectiveInput : normalizeDocument(effectiveInput);
+    const chunks = selectedPersona?.language.rewriteEnabled === false
+      ? verbatimChunks(effectiveInput, config.chunking.targetChars)
+      : this.ttsTransport === "websocket"
+        ? oralizationSections(effectiveInput)
+        : semanticChunks(normalized, config.chunking.targetChars);
     const prepareMs = elapsedMs(pipelineStarted);
     const primary = providerRoute(request.model, providerModel, config, credentials);
     let forwardedAudio = 0;
@@ -468,13 +536,14 @@ export class NarrationPipeline {
       },
     };
     const runRoute = async (route: ProviderRoute, runOptions: PipelineOptions) => {
-      const classification = selectedPersona ? null : await this.classifyPersona(request.input, chunks, config, route, runOptions);
+      const classification = selectedPersona ? null : await this.classifyPersona(effectiveInput, chunks, config, route, runOptions);
       const persona = selectedPersona ?? classification!.persona;
+      const personaChunks = persona.language.rewriteEnabled === false ? verbatimChunks(effectiveInput, config.chunking.targetChars) : chunks;
       const speed = request.speed ?? persona.voice.speed;
       if (!Number.isFinite(speed) || speed < 0.5 || speed > 2) throw new RequestError("speed 必须在 0.5 到 2.0 之间。 ");
       const targetRatio = request.oralization_ratio ?? persona.language.targetRatio;
       runOptions.onIdentity?.({ persona: persona.id, effective_speed: speed, effective_compression: targetRatio });
-      return this.synthesizeWithRoute({ request, config, persona, route, speed, format, sampleRate, chunks, prepareMs, pipelineStarted, options: runOptions, targetRatio, inputChars: request.input.length, classificationResponseId: classification?.responseId });
+      return this.synthesizeWithRoute({ request: effectiveRequest, config, persona, route, speed, format, sampleRate, chunks: personaChunks, prepareMs, pipelineStarted, options: runOptions, targetRatio, inputChars: request.input.length, classificationResponseId: classification?.responseId });
     };
     try {
       const result = await runRoute(primary, primaryOptions);
@@ -482,7 +551,7 @@ export class NarrationPipeline {
       return result;
     } catch (error) {
       const fallbackReason = tokenPlanFallbackReason(error);
-      if (config.provider.billingMode !== "auto" || request.model !== "narrason-auto" || !fallbackReason || forwardedAudio > 0) throw error;
+      if (primary.mode !== "token-plan" || config.provider.billingMode !== "auto" || request.model !== "narrason-auto" || !fallbackReason || forwardedAudio > 0) throw error;
       const fallback: ProviderRoute = {
         mode: "payg",
         apiKey: credentials.dashscopeApiKey,
@@ -502,7 +571,8 @@ export class NarrationPipeline {
     options: PipelineOptions = {},
   ): Promise<SynthesisResult> {
     if (this.ttsTransport !== "websocket") throw new RequestError("增量文本输入需要千问 WebSocket 合成。", 422, "configuration_error");
-    if (request.voice === "auto") {
+    const requestedPersona = config.personas.find((item) => item.id === request.voice);
+    if (request.voice === "auto" || (requestedPersona && synthesisModeFor(requestedPersona, config) === "single-input")) {
       const parts: string[] = [];
       let length = 0;
       for await (const part of inputs) {
@@ -511,11 +581,13 @@ export class NarrationPipeline {
         if (length > config.chunking.maxInputChars) throw new RequestError(`input 超过 ${config.chunking.maxInputChars} 字符限制。`);
         parts.push(part);
       }
-      return this.synthesize({ ...request, input: parts.join("\n") }, config, credentials, options);
+      return this.synthesize({ ...request, input: parts.join("") }, config, credentials, options);
     }
     const pipelineStarted = performance.now();
     const persona = config.personas.find((item) => item.id === request.voice);
     if (!persona) throw new RequestError(`未知人物：${request.voice}`);
+    const rewriteEnabled = persona.language.rewriteEnabled !== false;
+    if (rewriteEnabled && !config.provider.llmModel) throw new RequestError("尚未配置口播语言模型 ID。", 422, "configuration_error");
     const targetRatio = request.oralization_ratio ?? persona.language.targetRatio;
     const providerModel = resolveProviderModel(request.model, config);
     if (!config.provider.enabledModels.some((model) => model === providerModel)) throw new RequestError(`模型未启用：${providerModel}`);
@@ -536,7 +608,7 @@ export class NarrationPipeline {
       const timings: PipelineTimings = { queueWaitMs: options.queueWaitMs ?? 0, prepareMs: elapsedMs(pipelineStarted), oralizeMs: 0, ttsMs: 0, downloadMs: 0, mergeMs: 0, totalMs: 0, segments: rawChunks.length };
       const scripts: string[] = [];
       let displayTitle = fallbackDisplayTitle(rawChunks.join("\n"));
-      const instruction = [persona.performance.instructions.trim(), request.instructions?.trim()].filter(Boolean).join("；");
+      const instruction = [personaTTSInstruction(persona), request.instructions?.trim()].filter(Boolean).join("；");
       const session = new QwenWebSocketSynthesis({
         url: webSocketEndpoint(route.mode), apiKey: route.apiKey, model: route.providerModel,
         voice: voiceId, format, sampleRate,
@@ -551,19 +623,21 @@ export class NarrationPipeline {
         await session.start();
         for (let index = 0; index < rawChunks.length; index += 1) {
           throwIfAborted(options.signal);
-          options.onProgress?.({ stage: "oralizing", current: index + 1, total: rawChunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
+          options.onProgress?.({ stage: rewriteEnabled ? "oralizing" : "synthesizing", current: index + 1, total: rawChunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
           const stageStarted = performance.now();
-          const oralized = await this.oralizeChunk({ chunk: rawChunks[index], index, total: rawChunks.length, previous: scripts.at(-1), persona, config, route, targetRatio, signal: options.signal, includeTitle: index === 0, onTokenUsage: options.onTokenUsage });
+          const oralized = rewriteEnabled
+            ? await this.oralizeChunk({ chunk: rawChunks[index], index, total: rawChunks.length, previous: scripts.at(-1), persona, config, route, targetRatio, signal: options.signal, includeTitle: index === 0, onTokenUsage: options.onTokenUsage })
+            : { script: rawChunks[index], title: "" };
           const script = oralized.script;
-          if (index === 0 && oralized.title) {
+          if (rewriteEnabled && index === 0 && oralized.title) {
             displayTitle = oralized.title;
             options.onTitle?.(displayTitle);
           }
-          timings.oralizeMs += elapsedMs(stageStarted);
+          if (rewriteEnabled) timings.oralizeMs += elapsedMs(stageStarted);
           scripts.push(script);
           options.onScript?.(script);
           options.onProgress?.({ stage: "synthesizing", current: index + 1, total: rawChunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
-          session.sendText(ensureSentenceBoundary(script));
+          session.sendText(rewriteEnabled ? ensureSentenceBoundary(script) : script);
         }
         const result = await session.finish();
         throwIfAborted(options.signal);
@@ -571,7 +645,7 @@ export class NarrationPipeline {
         timings.downloadMs = result.audioTransferMs;
         timings.segments = scripts.length;
         timings.totalMs = elapsedMs(pipelineStarted) + timings.queueWaitMs;
-        return { bytes: result.bytes, format, persona, providerModel: route.providerModel, providerTransport: "websocket", segments: scripts.length, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio }, displayTitle };
+        return { bytes: result.bytes, ttsTokenUsage: result.tokenUsage, format, persona, providerModel: route.providerModel, providerTransport: "websocket", segments: scripts.length, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio }, displayTitle };
       } catch (error) {
         await session.abort();
         throw error;
@@ -593,7 +667,7 @@ export class NarrationPipeline {
     const voiceId = resolveVoiceId(persona, primary.providerModel);
     if (!primary.apiKey) throw new RequestError(`尚未配置${primary.mode === "token-plan" ? " Token Plan" : "按量付费"} API Key。`, 422, "configuration_error");
     if (!voiceId) throw new RequestError(`人物“${persona.name}”尚未配置 ${primary.providerModel.endsWith("plus") ? "Plus" : "Flash"} Voice ID。`, 422, "configuration_error");
-    const instruction = [persona.performance.instructions.trim(), request.instructions?.trim()].filter(Boolean).join("；");
+    const instruction = [personaTTSInstruction(persona), request.instructions?.trim()].filter(Boolean).join("；");
     const abortPrimary = () => { void primarySession?.abort(); };
     options.signal?.addEventListener("abort", abortPrimary, { once: true });
 
@@ -602,7 +676,7 @@ export class NarrationPipeline {
         throwIfAborted(options.signal);
         inputChars += input.length;
         if (inputChars > config.chunking.maxInputChars) throw new RequestError(`input 超过 ${config.chunking.maxInputChars} 字符限制。`);
-        const pieces = semanticChunks(normalizeDocument(input), config.chunking.targetChars);
+        const pieces = rewriteEnabled ? semanticChunks(normalizeDocument(input), config.chunking.targetChars) : verbatimChunks(input, config.chunking.targetChars);
         rawChunks.push(...pieces);
         if (primaryFallbackReason) continue;
         try {
@@ -620,6 +694,13 @@ export class NarrationPipeline {
           for (let pieceIndex = 0; pieceIndex < pieces.length; pieceIndex += 1) {
             const piece = pieces[pieceIndex];
             const index = rawChunks.length - pieces.length + pieceIndex;
+            if (!rewriteEnabled) {
+              scripts.push(piece);
+              options.onScript?.(piece);
+              options.onProgress?.({ stage: "synthesizing", current: scripts.length, total: rawChunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
+              primarySession?.sendText(piece);
+              continue;
+            }
             options.onProgress?.({ stage: "oralizing", current: index + 1, total: index + 1, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
             const stageStarted = performance.now();
             const script = await this.oralizeChunkStream({
@@ -639,7 +720,7 @@ export class NarrationPipeline {
           }
         } catch (error) {
           const fallbackReason = tokenPlanFallbackReason(error);
-          if (config.provider.billingMode === "auto" && request.model === "narrason-auto" && fallbackReason && forwardedAudio === 0) {
+          if (primary.mode === "token-plan" && config.provider.billingMode === "auto" && request.model === "narrason-auto" && fallbackReason && forwardedAudio === 0) {
             primaryFallbackReason = fallbackReason;
             await primarySession?.abort();
           } else throw error;
@@ -652,10 +733,10 @@ export class NarrationPipeline {
           throwIfAborted(options.signal);
           const timings: PipelineTimings = { queueWaitMs: options.queueWaitMs ?? 0, prepareMs: 0, oralizeMs: primaryOralizeMs, ttsMs: result.totalMs, downloadMs: result.audioTransferMs, mergeMs: 0, totalMs: elapsedMs(pipelineStarted) + (options.queueWaitMs ?? 0), segments: scripts.length };
           options.signal?.removeEventListener("abort", abortPrimary);
-          return { bytes: result.bytes, format, persona, providerModel: primary.providerModel, providerTransport: "websocket", segments: scripts.length, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio }, displayTitle };
+          return { bytes: result.bytes, ttsTokenUsage: result.tokenUsage, format, persona, providerModel: primary.providerModel, providerTransport: "websocket", segments: scripts.length, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio }, displayTitle };
         } catch (error) {
           const fallbackReason = tokenPlanFallbackReason(error);
-          if (!(config.provider.billingMode === "auto" && request.model === "narrason-auto" && fallbackReason && forwardedAudio === 0)) throw error;
+          if (!(primary.mode === "token-plan" && config.provider.billingMode === "auto" && request.model === "narrason-auto" && fallbackReason && forwardedAudio === 0)) throw error;
           primaryFallbackReason = fallbackReason;
         }
       }
@@ -711,9 +792,12 @@ export class NarrationPipeline {
     const voiceId = resolveVoiceId(persona, route.providerModel);
     if (!voiceId) throw new RequestError(`人物“${persona.name}”尚未配置 ${route.providerModel.endsWith("plus") ? "Plus" : "Flash"} Voice ID。`, 422, "configuration_error");
     if (this.ttsTransport === "websocket") {
+      if (synthesisModeFor(persona, config) === "single-input") {
+        return this.synthesizeWithSingleInput({ request, config, persona, route, speed, format, sampleRate, chunks, prepareMs, pipelineStarted, options, voiceId, targetRatio, inputChars, classificationResponseId });
+      }
       return this.synthesizeWithWebSocket({ request, config, persona, route, speed, format, sampleRate, chunks, prepareMs, pipelineStarted, options, voiceId, targetRatio, inputChars, classificationResponseId });
     }
-    const workDir = resolve(this.root, ".narrason", "tmp", randomUUID());
+    const workDir = resolve(this.stateDirectory, "tmp", randomUUID());
     await mkdir(workDir, { recursive: true });
 
     try {
@@ -728,19 +812,22 @@ export class NarrationPipeline {
         segments: chunks.length,
       };
       const scripts: string[] = [];
+      const rewriteEnabled = persona.language.rewriteEnabled !== false;
       let displayTitle = fallbackDisplayTitle(request.input);
       for (let index = 0; index < chunks.length; index += 1) {
-        options.onProgress?.({ stage: "oralizing", current: index + 1, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
+        options.onProgress?.({ stage: rewriteEnabled ? "oralizing" : "synthesizing", current: index + 1, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
         const stageStarted = performance.now();
-        const oralized = await this.oralizeChunk({ chunk: chunks[index], index, total: chunks.length, previous: scripts.at(-1), persona, config, route, targetRatio, signal: options.signal, includeTitle: index === 0, onTokenUsage: options.onTokenUsage, classificationResponseId });
+        const oralized = rewriteEnabled
+          ? await this.oralizeChunk({ chunk: chunks[index], index, total: chunks.length, previous: scripts.at(-1), persona, config, route, targetRatio, signal: options.signal, includeTitle: index === 0, onTokenUsage: options.onTokenUsage, classificationResponseId })
+          : { script: chunks[index], title: "" };
         const script = oralized.script;
-        if (index === 0 && oralized.title) {
+        if (rewriteEnabled && index === 0 && oralized.title) {
           displayTitle = oralized.title;
           options.onTitle?.(displayTitle);
         }
         scripts.push(script);
         options.onScript?.(script);
-        timings.oralizeMs += elapsedMs(stageStarted);
+        if (rewriteEnabled) timings.oralizeMs += elapsedMs(stageStarted);
       }
       const textStats = { inputChars, oralizedChars: scripts.join("").length, targetRatio };
       const segmentFiles: string[] = [];
@@ -773,6 +860,69 @@ export class NarrationPipeline {
     }
   }
 
+  private async synthesizeWithSingleInput(args: { request: SpeechRequest; config: NarrasonConfig; persona: Persona; route: ProviderRoute; speed: number; format: AudioFormat; sampleRate: number; chunks: string[]; prepareMs: number; pipelineStarted: number; options: PipelineOptions; voiceId: string; targetRatio: number; inputChars: number; classificationResponseId?: string }): Promise<SynthesisResult> {
+    const { request, config, persona, route, speed, format, sampleRate, chunks, prepareMs, pipelineStarted, options, voiceId, targetRatio, inputChars, classificationResponseId } = args;
+    const scripts: string[] = [];
+    let oralizeMs = 0;
+    let displayTitle = fallbackDisplayTitle(request.input);
+    const rewriteEnabled = persona.language.rewriteEnabled !== false;
+    if (!rewriteEnabled) {
+      const original = chunks.join("");
+      scripts.push(original);
+      options.onScript?.(original);
+    } else {
+      for (let index = 0; index < chunks.length; index += 1) {
+        throwIfAborted(options.signal);
+        options.onProgress?.({ stage: "oralizing", current: index + 1, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("\n\n").length, targetRatio } });
+        const started = performance.now();
+        const script = await this.oralizeChunkStream({
+          chunk: chunks[index], index, total: chunks.length, previous: scripts.at(-1),
+          kind: chunks.length === 1 ? "document" : "section", persona, config, route, targetRatio,
+          signal: options.signal, includeTitle: index === 0, classificationResponseId,
+          onTokenUsage: options.onTokenUsage, onTextToken: options.onTextToken,
+          onTitle: (title) => { displayTitle = title; options.onTitle?.(title); },
+          // Preserve the complete LLM output, including paragraphs and future
+          // tags. No sentence reaches TTS before the whole script is ready.
+          onSentence: async () => {},
+        });
+        oralizeMs += elapsedMs(started);
+        scripts.push(script);
+        options.onScript?.(`${index ? "\n\n" : ""}${script}`);
+      }
+    }
+    const text = rewriteEnabled ? scripts.join("\n\n") : scripts.join("");
+    if (!text) throw new RequestError("没有可合成的口播文本。", 500, "pipeline_error");
+    if (Array.from(text).length > 20_000) throw new RequestError("单次提交测试朗读者的完整口播稿不能超过 20,000 字符，请缩短原文后重试。", 400, "invalid_request_error");
+    throwIfAborted(options.signal);
+    const textStats = { inputChars, oralizedChars: text.length, targetRatio };
+    const session = new QwenWebSocketSynthesis({
+      url: webSocketEndpoint(route.mode), apiKey: route.apiKey, model: route.providerModel,
+      voice: voiceId, format, sampleRate, bitRateKbps: config.output.bitRateKbps,
+      volume: persona.voice.volume, rate: speed, pitch: persona.voice.pitch,
+      instruction: [personaTTSInstruction(persona), request.instructions?.trim()].filter(Boolean).join("；"),
+      singleInput: true, factory: this.webSocketFactory,
+      onAudioStart: () => options.onProgress?.({ stage: "downloading", current: 1, total: 1, elapsedMs: elapsedMs(pipelineStarted), textStats }),
+      onAudioChunk: options.onAudioChunk,
+    });
+    const abort = () => { void session.abort(); };
+    options.signal?.addEventListener("abort", abort, { once: true });
+    try {
+      options.onProgress?.({ stage: "synthesizing", current: 1, total: 1, elapsedMs: elapsedMs(pipelineStarted), textStats });
+      await session.start();
+      throwIfAborted(options.signal);
+      session.sendText(text);
+      const result = await session.finish();
+      throwIfAborted(options.signal);
+      const timings: PipelineTimings = { queueWaitMs: options.queueWaitMs ?? 0, prepareMs, oralizeMs, ttsMs: result.totalMs, downloadMs: result.audioTransferMs, mergeMs: 0, totalMs: elapsedMs(pipelineStarted) + (options.queueWaitMs ?? 0), segments: 1 };
+      return { bytes: result.bytes, ttsTokenUsage: result.tokenUsage, format, persona, providerModel: route.providerModel, providerTransport: "websocket", segments: 1, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats, displayTitle };
+    } catch (error) {
+      await session.abort();
+      throw error;
+    } finally {
+      options.signal?.removeEventListener("abort", abort);
+    }
+  }
+
   private async synthesizeWithWebSocket(args: { request: SpeechRequest; config: NarrasonConfig; persona: Persona; route: ProviderRoute; speed: number; format: AudioFormat; sampleRate: number; chunks: string[]; prepareMs: number; pipelineStarted: number; options: PipelineOptions; voiceId: string; targetRatio: number; inputChars: number; classificationResponseId?: string }): Promise<SynthesisResult> {
     const { request, config, persona, route, speed, format, sampleRate, chunks, prepareMs, pipelineStarted, options, voiceId, targetRatio, inputChars, classificationResponseId } = args;
     const timings: PipelineTimings = {
@@ -785,7 +935,8 @@ export class NarrationPipeline {
       totalMs: 0,
       segments: chunks.length,
     };
-    const instruction = [persona.performance.instructions.trim(), request.instructions?.trim()].filter(Boolean).join("；");
+    const instruction = [personaTTSInstruction(persona), request.instructions?.trim()].filter(Boolean).join("；");
+    const rewriteEnabled = persona.language.rewriteEnabled !== false;
     const sessionState: { current: QwenWebSocketSynthesis | null } = { current: null };
     const scripts: string[] = [];
     let displayTitle = fallbackDisplayTitle(chunks.join("\n"));
@@ -793,10 +944,33 @@ export class NarrationPipeline {
     const abortSession = () => { void sessionState.current?.abort(); };
     options.signal?.addEventListener("abort", abortSession, { once: true });
 
+    const ensureSession = async () => {
+      if (sessionState.current) return;
+      sessionState.current = new QwenWebSocketSynthesis({
+        url: webSocketEndpoint(route.mode), apiKey: route.apiKey, model: route.providerModel,
+        voice: voiceId, format, sampleRate, bitRateKbps: config.output.bitRateKbps,
+        volume: persona.voice.volume, rate: speed, pitch: persona.voice.pitch, instruction,
+        factory: this.webSocketFactory,
+        onAudioStart: () => options.onProgress?.({ stage: "downloading", current: scripts.length, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } }),
+        onAudioChunk: options.onAudioChunk,
+      });
+      await sessionState.current.start();
+    };
+
     try {
       let previousSection = "";
+      if (!rewriteEnabled) await ensureSession();
       for (let index = 0; index < chunks.length; index += 1) {
         throwIfAborted(options.signal);
+        if (!rewriteEnabled) {
+          const script = chunks[index];
+          scripts.push(script);
+          options.onScript?.(script);
+          options.onProgress?.({ stage: "synthesizing", current: index + 1, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
+          await ensureSession();
+          sessionState.current?.sendText(script);
+          continue;
+        }
         options.onProgress?.({ stage: "oralizing", current: index + 1, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
         const stageStarted = performance.now();
         const script = await this.oralizeChunkStream({
@@ -808,29 +982,12 @@ export class NarrationPipeline {
           onTitle: (title) => { displayTitle = title; titleEmitted = true; options.onTitle?.(title); },
           onSentence: async (sentence) => {
             throwIfAborted(options.signal);
-            if (!sessionState.current) {
-              sessionState.current = new QwenWebSocketSynthesis({
-                url: webSocketEndpoint(route.mode),
-                apiKey: route.apiKey,
-                model: route.providerModel,
-                voice: voiceId,
-                format,
-                sampleRate,
-                bitRateKbps: config.output.bitRateKbps,
-                volume: persona.voice.volume,
-                rate: speed,
-                pitch: persona.voice.pitch,
-                instruction,
-                factory: this.webSocketFactory,
-                onAudioStart: () => options.onProgress?.({ stage: "downloading", current: scripts.length, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } }),
-                onAudioChunk: options.onAudioChunk,
-              });
-              await sessionState.current.start();
-              throwIfAborted(options.signal);
-            }
+            await ensureSession();
+            throwIfAborted(options.signal);
             scripts.push(sentence);
             options.onScript?.(sentence);
             options.onProgress?.({ stage: "synthesizing", current: scripts.length, total: chunks.length, elapsedMs: elapsedMs(pipelineStarted), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio } });
+            if (!sessionState.current) throw cancelledRequestError();
             sessionState.current.sendText(ensureSentenceBoundary(sentence));
           },
         });
@@ -846,7 +1003,7 @@ export class NarrationPipeline {
       timings.ttsMs = result.totalMs;
       timings.downloadMs = result.audioTransferMs;
       timings.totalMs = elapsedMs(pipelineStarted) + timings.queueWaitMs;
-      return { bytes: result.bytes, format, persona, providerModel: route.providerModel, providerTransport: "websocket", segments: scripts.length, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio }, displayTitle };
+      return { bytes: result.bytes, ttsTokenUsage: result.tokenUsage, format, persona, providerModel: route.providerModel, providerTransport: "websocket", segments: scripts.length, timings, ttfaMs: result.firstAudioMs, audioDurationMs: audioDurationForBytes(result.bytes, format, sampleRate), textStats: { inputChars, oralizedChars: scripts.join("").length, targetRatio }, displayTitle };
     } catch (error) {
       await sessionState.current?.abort();
       throw error;
@@ -905,8 +1062,7 @@ export class NarrationPipeline {
     if (!persona) throw new RequestError("人物不存在。", 404, "not_found");
     const identity = persona.voice.identities.find((item) => item.id === identityId);
     if (!identity) throw new RequestError("声音身份不存在。", 404, "not_found");
-    if (!config.provider.enabledModels.includes(model as never)) throw new RequestError(`模型未启用：${model}`, 422, "configuration_error");
-    const voiceId = model.endsWith("plus") ? identity.plusVoiceId : identity.flashVoiceId;
+    const voiceId = model === "qwen-audio-3.1-tts-flash" ? identity.flash31VoiceId : model.endsWith("plus") ? identity.plusVoiceId : identity.flashVoiceId;
     if (!voiceId) throw new RequestError("这个模型的复刻声音还没有创建。", 422, "configuration_error");
     const route = providerRoute(model.endsWith("plus") ? "narrason-plus" : "narrason-flash", model, config, credentials);
     if (!route.apiKey) throw new RequestError(`尚未配置${route.mode === "token-plan" ? " Token Plan" : "按量付费"} API Key。`, 422, "configuration_error");
@@ -944,16 +1100,20 @@ export class NarrationPipeline {
   }
 
   private oralizationSystemPrompt(chunk: string, persona: Persona, config: NarrasonConfig, targetRatio: number, includeTitle = false): string {
+    const tagsEnabled = richLanguageEnabled(persona.language);
+    const tagCategories = richLanguageCategories(persona.language);
     return [
       "你是 Narrason 的口播稿编辑器。只输出可以直接朗读的中文口播稿，不要解释任务，不要使用 Markdown。",
       persona.language.prompt,
-      ...(persona.language.richLanguageTags.trim() ? [`富语言 / 复原标签倾向：${persona.language.richLanguageTags.trim()}。仅在确有助于表达时自然使用可被 Qwen Audio 识别的标签；不要堆叠标签，也不要让标签取代口播正文。`] : []),
+      ...(tagsEnabled ? [richLanguagePrompt(persona.language.richLanguageTags, tagCategories)] : []),
       config.oralization.prompt.replaceAll("${targetLength}", String(Math.max(1, Math.round(chunk.length * targetRatio)))),
       `目标口播长度约为原文的 ${targetRatio.toFixed(2)} 倍；保留关键数字、专名、因果与结论。`,
       ...(includeTitle ? [
         `本次还要在口播稿最前面生成一个简短标题，严格使用 ${TITLE_OPEN}标题${TITLE_CLOSE} 包裹。`,
         `标题最多 ${MAX_DISPLAY_TITLE_CHARS} 个汉字，用于系统播放器显示；标题标签和标题内容都不能进入后面的口播稿，也不能被朗读。`,
-        "标题标签结束后换行，再输出完整口播稿；不要输出任何其他标签或说明。",
+        tagsEnabled
+          ? "标题标签结束后换行，再输出完整口播稿；正文只允许上述官方富语言标签，不要输出其他标签或说明，标题内不加富语言标签。"
+          : "标题标签结束后换行，再输出完整口播稿；不要输出任何其他标签或说明。",
       ] : []),
     ].join("\n");
   }
@@ -964,7 +1124,7 @@ export class NarrationPipeline {
       ? "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer"
       : "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer";
     const instruction = [
-      persona.performance.instructions.trim(),
+      personaTTSInstruction(persona),
       extraInstruction?.trim(),
     ].filter(Boolean).join("；");
     const ttsStarted = performance.now();
@@ -1054,15 +1214,15 @@ function normalizeTerminalId(value: string | undefined): string {
 }
 
 function resolveProviderModel(model: PublicModel, config: NarrasonConfig): string {
+  if (model === "narrason-flash-3.1") return "qwen-audio-3.1-tts-flash";
   if (model === "narrason-flash") return "qwen-audio-3.0-tts-flash";
   if (model === "narrason-plus") return "qwen-audio-3.0-tts-plus";
+  if (config.engine.defaultModel === "narrason-auto") return config.provider.billingMode === "payg" ? "qwen-audio-3.0-tts-flash" : "qwen-audio-3.0-tts-plus";
   return config.engine.defaultModel;
 }
 
 function providerRoute(model: PublicModel, providerModel: string, config: NarrasonConfig, credentials: ProviderCredentials): ProviderRoute {
-  const mode = config.provider.billingMode === "auto"
-    ? (model === "narrason-flash" ? "payg" : "token-plan")
-    : config.provider.billingMode;
+  const mode = config.provider.billingMode !== "payg" && providerModel === "qwen-audio-3.0-tts-plus" ? "token-plan" : "payg";
   return {
     mode,
     apiKey: mode === "token-plan" ? credentials.tokenPlanApiKey : credentials.dashscopeApiKey,
@@ -1079,7 +1239,7 @@ function tokenPlanFallbackReason(error: unknown): TokenPlanFallbackReason | null
 
 function resolveVoiceId(persona: Persona, model: string): string {
   const identity = persona.voice.identities.find((item) => item.id === persona.voice.activeIdentityId) ?? persona.voice.identities[0];
-  return model.endsWith("plus") ? identity?.plusVoiceId ?? "" : identity?.flashVoiceId ?? "";
+  return model === "qwen-audio-3.1-tts-flash" ? identity?.flash31VoiceId ?? "" : model.endsWith("plus") ? identity?.plusVoiceId ?? "" : identity?.flashVoiceId ?? "";
 }
 
 function webSocketEndpoint(mode: ProviderRoute["mode"]): string {

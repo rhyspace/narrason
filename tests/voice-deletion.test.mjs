@@ -85,13 +85,15 @@ test("persona deletion deduplicates IDs and protects every remaining sound's sha
     other.id = "survivor"; other.tags = [];
     other.voice.identities = [other.voice.identities[0]];
     other.voice.identities[0].flashVoiceId = "removed-flash";
+    other.voice.identities[0].flashVoices = [{ voiceId: "removed-flash" }];
     config.personas.push(other);
     config.personas[0].voice.identities[1].plusVoiceId = "kept-plus";
     await runtime.store.saveConfig(config);
-    config.personas.shift(); config.activePersonaId = "survivor";
-    const response = await save(config);
+    const latest = runtime.store.config;
+    latest.personas.shift(); latest.activePersonaId = "survivor";
+    const response = await save(latest);
     assert.equal(response.status, 200);
-    assert.deepEqual(calls, ["kept-flash"]);
+    assert.deepEqual(calls, ["kept-flash", "removed-plus"]);
     assert.equal(runtime.store.config.personas[0].id, "survivor");
   });
 });
@@ -165,6 +167,51 @@ test("config mutation lock rejects a stale save after deletion, and recloning al
     assert.equal(stale.status, 409);
     assert.match((await stale.json()).error, /配置已发生变化/u);
     assert.equal(runtime.store.config.personas[0].voice.identities.length, 1);
-    assert.deepEqual(calls, ["new-flash", "removed-plus"]);
+    assert.deepEqual(calls, ["new-flash", "removed-plus", "removed-flash"]);
+  });
+});
+
+
+test("regeneration retains versions; selection does not delete; individual deletion protects shared versions", async () => {
+  await fixture(async ({ runtime, calls, save }) => {
+    for (const model of ["qwen-audio-3.1-tts-flash", "qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"]) {
+      await runtime.store.saveClonedVoiceId("default", "voice_1", model, `${model}-first`);
+      await runtime.store.saveClonedVoiceId("default", "voice_1", model, `${model}-latest`);
+    }
+    let draft = runtime.store.config;
+    let sound = draft.personas[0].voice.identities[0];
+    assert.equal(sound.flash31Voices.length, 2);
+    assert.equal(sound.flashVoices.length, 3);
+    assert.equal(sound.plusVoices.length, 3);
+    assert.equal(sound.flash31VoiceId, "qwen-audio-3.1-tts-flash-latest");
+    sound.flash31VoiceId = sound.flash31Voices[0].voiceId;
+    assert.equal((await save(draft)).status, 200);
+    assert.deepEqual(calls, []);
+    draft = runtime.store.config; sound = draft.personas[0].voice.identities[0];
+    const deleted = sound.flash31Voices.shift().voiceId;
+    sound.flash31VoiceId = sound.flash31Voices[0].voiceId;
+    assert.equal((await save(draft)).status, 200);
+    assert.deepEqual(calls, [deleted]);
+    draft = runtime.store.config; sound = draft.personas[0].voice.identities[0];
+    draft.personas[0].voice.identities[1].flash31Voices = structuredClone(sound.flash31Voices);
+    sound.flash31Voices = []; sound.flash31VoiceId = "";
+    assert.equal((await save(draft)).status, 200);
+    assert.deepEqual(calls, [deleted]);
+    assert.equal(runtime.store.config.personas[0].voice.identities[0].flash31Voices.length, 0);
+  });
+});
+
+test("clone preview uses selected generation from requested sound rather than active sound", async () => {
+  const { NarrationPipeline } = await import("../dist/node/pipeline.js");
+  await fixture(async ({ runtime }) => {
+    const config = runtime.store.config;
+    const pipeline = new NarrationPipeline("/private/tmp");
+    let voice;
+    pipeline.synthesizeSegment = async (args) => { voice = args.voiceId; return { bytes: Buffer.from("mock") }; };
+    await pipeline.previewClonedVoice({ personaId: "default", identityId: "extra", model: "qwen-audio-3.0-tts-flash", text: "测试", config, credentials: runtime.store.secrets });
+    assert.equal(voice, "removed-flash");
+    await runtime.store.saveClonedVoiceId("default", "extra", "qwen-audio-3.1-tts-flash", "selected-31");
+    await pipeline.previewClonedVoice({ personaId: "default", identityId: "extra", model: "qwen-audio-3.1-tts-flash", text: "测试", config: runtime.store.config, credentials: runtime.store.secrets });
+    assert.equal(voice, "selected-31");
   });
 });

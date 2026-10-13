@@ -1,0 +1,32 @@
+{
+  "17831": {
+    "status": "ok",
+    "configured": true,
+    "queue": {
+      "active": 0,
+      "queued": 0,
+      "terminals": {
+        "active": 0,
+        "queued": 0
+      },
+      "maxConcurrent": 4
+    },
+    "configRevision": "85b0d3424b8dadcde04b17c7ca21f45511acaa1eea065f129490e69648be99d3",
+    "personaCount": 6
+  },
+  "17832": {
+    "status": "ok",
+    "configured": true,
+    "queue": {
+      "active": 0,
+      "queued": 0,
+      "terminals": {
+        "active": 0,
+        "queued": 0
+      },
+      "maxConcurrent": 4
+    },
+    "configRevision": "85b0d3424b8dadcde04b17c7ca21f45511acaa1eea065f129490e69648be99d3",
+    "personaCount": 6
+  }
+}

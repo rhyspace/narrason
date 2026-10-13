@@ -1,0 +1,6 @@
+Target dependency graph (3 targets)
+Target 'Narrason' in project 'Narrason'
+➜ Explicit dependency on target 'NarrasonTerminalCore-product' in project 'NarrasonTerminalCore'
+Target 'NarrasonTerminalCore-product' in project 'NarrasonTerminalCore'
+➜ Explicit dependency on target 'NarrasonTerminalCore' in project 'NarrasonTerminalCore'
+Target 'NarrasonTerminalCore' in project 'NarrasonTerminalCore' (no dependencies)

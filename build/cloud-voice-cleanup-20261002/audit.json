@@ -1,0 +1,366 @@
+{
+  "at": "2026-10-02T08:16:12.842Z",
+  "references": [
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-liyivoice1-f62e9391c90242bba59e19faf35ee0fd",
+      "persona": "李易",
+      "sound": "生命旁白"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-liyi-59ef6191154c41acb80c8e56aa9f8af5",
+      "persona": "李易",
+      "sound": "生命旁白"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-maoxtvoice-65f913f1fa4d44e195b5b27a09d9b512",
+      "persona": "毛晓彤",
+      "sound": "春节采访"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-maoxiaoton-9b79fd52c72e4ca48f351f90f965f3dc",
+      "persona": "毛晓彤",
+      "sound": "春节采访"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-wolfivoice-ed30c8b94ffe4f9ba86e0b72824ed77d",
+      "persona": "风中狼",
+      "sound": "引体分享"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-wolfivoice-a94493381e5c448991cf5dfd97a1c736",
+      "persona": "风中狼",
+      "sound": "引体分享"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-ebe465a0a58b4e38889d1a697bc8e95e",
+      "persona": "罗振宇",
+      "sound": "文明之旅"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccc21840f7e47a79f3f4e815e79c25b",
+      "persona": "罗振宇",
+      "sound": "文明之旅"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-zhuokevoic-100e234df3dd46a9942bdfc94aa915cd",
+      "persona": "卓克",
+      "sound": "卓老板聊科技原音"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-zhuokevoic-37dede3cfc6249d585a618bdeb14cc48",
+      "persona": "卓克",
+      "sound": "卓老板聊科技原音"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-liyivoice1-f62e9391c90242bba59e19faf35ee0fd",
+      "persona": "李易",
+      "sound": "生命旁白"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-liyi-59ef6191154c41acb80c8e56aa9f8af5",
+      "persona": "李易",
+      "sound": "生命旁白"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-maoxtvoice-65f913f1fa4d44e195b5b27a09d9b512",
+      "persona": "毛晓彤",
+      "sound": "春节采访"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-maoxiaoton-9b79fd52c72e4ca48f351f90f965f3dc",
+      "persona": "毛晓彤",
+      "sound": "春节采访"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-wolfivoice-ed30c8b94ffe4f9ba86e0b72824ed77d",
+      "persona": "风中狼",
+      "sound": "引体分享"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-wolfivoice-a94493381e5c448991cf5dfd97a1c736",
+      "persona": "风中狼",
+      "sound": "引体分享"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-ebe465a0a58b4e38889d1a697bc8e95e",
+      "persona": "罗振宇",
+      "sound": "文明之旅"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccc21840f7e47a79f3f4e815e79c25b",
+      "persona": "罗振宇",
+      "sound": "文明之旅"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-zhuokevoic-100e234df3dd46a9942bdfc94aa915cd",
+      "persona": "卓克",
+      "sound": "卓老板聊科技原音"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-zhuokevoic-37dede3cfc6249d585a618bdeb14cc48",
+      "persona": "卓克",
+      "sound": "卓老板聊科技原音"
+    }
+  ],
+  "inventory": [
+    {
+      "voice_id": "cosyvoice-v3.5-flash-bailian-35bfc1335160455dbe7a8eeda0f13431",
+      "status": "OK",
+      "created": "2026-08-02 15:27:03",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-flash-bailian-f9dc15e8800446dcb41d5644da010045",
+      "status": "OK",
+      "created": "2026-08-02 17:44:57",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-flash-bailian-fad391358d2e4b03af2638e8bd5f428d",
+      "status": "OK",
+      "created": "2026-08-02 18:09:39",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-plus-bailian-ad99cd5db9214ab7a72a733c1a406b34",
+      "status": "OK",
+      "created": "2026-06-19 17:20:03",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-plus-bailian-bd7cd356fb56427387ffffddcefb7a45",
+      "status": "OK",
+      "created": "2026-08-02 18:08:30",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-plus-bailian-c6ab322700ff4c82959c3cd21894b732",
+      "status": "OK",
+      "created": "2026-08-02 15:29:05",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-liyi-fcecaa3277d2478ca8af96b05101309c",
+      "status": "OK",
+      "created": "2026-08-03 22:08:17",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-liyivoice1-f62e9391c90242bba59e19faf35ee0fd",
+      "status": "OK",
+      "created": "2026-10-02 13:26:57",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-29d093c20d044ba8aa8e4999662c4d8d",
+      "status": "OK",
+      "created": "2026-10-02 05:17:09",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-6b8e5d23b749485da9a4211c9ceaaa4b",
+      "status": "OK",
+      "created": "2026-10-02 03:07:41",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-7612166f1d1d4a62b080fac77a77b313",
+      "status": "OK",
+      "created": "2026-10-02 05:28:50",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-c40283d68d0d41a98f53e2c366348612",
+      "status": "OK",
+      "created": "2026-10-02 09:58:58",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-ebe465a0a58b4e38889d1a697bc8e95e",
+      "status": "OK",
+      "created": "2026-10-02 09:59:29",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-mao-438d0a07bbbd4e059f4766cba940ac92",
+      "status": "OK",
+      "created": "2026-08-03 22:08:22",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-maoxtvoice-65f913f1fa4d44e195b5b27a09d9b512",
+      "status": "OK",
+      "created": "2026-10-02 10:01:44",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-wolfi-cf0bf437a1a84cc8bd2902ad4e38228d",
+      "status": "OK",
+      "created": "2026-08-03 22:07:52",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-wolfivoice-ed30c8b94ffe4f9ba86e0b72824ed77d",
+      "status": "OK",
+      "created": "2026-10-02 10:01:08",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-zhuokevoic-100e234df3dd46a9942bdfc94aa915cd",
+      "status": "OK",
+      "created": "2026-10-02 10:00:08",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-zhuokevoic-4a22722bac934265aed882b81dc2dc92",
+      "status": "OK",
+      "created": "2026-10-02 03:09:46",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-liyi-59ef6191154c41acb80c8e56aa9f8af5",
+      "status": "OK",
+      "created": "2026-08-08 20:48:49",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccc21840f7e47a79f3f4e815e79c25b",
+      "status": "OK",
+      "created": "2026-10-02 05:28:58",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccca4c18a1c42a6ae28c0626e05b768",
+      "status": "OK",
+      "created": "2026-10-02 03:12:14",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-maoxiaoton-9b79fd52c72e4ca48f351f90f965f3dc",
+      "status": "OK",
+      "created": "2026-08-08 21:14:56",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-wolfivoice-a94493381e5c448991cf5dfd97a1c736",
+      "status": "OK",
+      "created": "2026-08-08 21:16:13",
+      "route": "payg"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-zhuokevoic-37dede3cfc6249d585a618bdeb14cc48",
+      "status": "OK",
+      "created": "2026-10-02 03:12:21",
+      "route": "payg"
+    }
+  ],
+  "candidates": [
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-liyi-fcecaa3277d2478ca8af96b05101309c",
+      "status": "OK",
+      "created": "2026-08-03 22:08:17",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-29d093c20d044ba8aa8e4999662c4d8d",
+      "status": "OK",
+      "created": "2026-10-02 05:17:09",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-6b8e5d23b749485da9a4211c9ceaaa4b",
+      "status": "OK",
+      "created": "2026-10-02 03:07:41",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-7612166f1d1d4a62b080fac77a77b313",
+      "status": "OK",
+      "created": "2026-10-02 05:28:50",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-luozhenyuv-c40283d68d0d41a98f53e2c366348612",
+      "status": "OK",
+      "created": "2026-10-02 09:58:58",
+      "route": "payg",
+      "evidence": "Same enrollment prefix as verified Narrason voices"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-mao-438d0a07bbbd4e059f4766cba940ac92",
+      "status": "OK",
+      "created": "2026-08-03 22:08:22",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-wolfi-cf0bf437a1a84cc8bd2902ad4e38228d",
+      "status": "OK",
+      "created": "2026-08-03 22:07:52",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-flash-zhuokevoic-4a22722bac934265aed882b81dc2dc92",
+      "status": "OK",
+      "created": "2026-10-02 03:09:46",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    },
+    {
+      "voice_id": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccca4c18a1c42a6ae28c0626e05b768",
+      "status": "OK",
+      "created": "2026-10-02 03:12:14",
+      "route": "payg",
+      "evidence": "Archived Narrason voice ID"
+    }
+  ],
+  "unsupportedRoutes": [
+    {
+      "route": "token-plan",
+      "error": "token-plan: 404 InvalidParameter Model not exist."
+    }
+  ],
+  "unrelated": [
+    {
+      "voice_id": "cosyvoice-v3.5-flash-bailian-35bfc1335160455dbe7a8eeda0f13431",
+      "status": "OK",
+      "created": "2026-08-02 15:27:03",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-flash-bailian-f9dc15e8800446dcb41d5644da010045",
+      "status": "OK",
+      "created": "2026-08-02 17:44:57",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-flash-bailian-fad391358d2e4b03af2638e8bd5f428d",
+      "status": "OK",
+      "created": "2026-08-02 18:09:39",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-plus-bailian-ad99cd5db9214ab7a72a733c1a406b34",
+      "status": "OK",
+      "created": "2026-06-19 17:20:03",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-plus-bailian-bd7cd356fb56427387ffffddcefb7a45",
+      "status": "OK",
+      "created": "2026-08-02 18:08:30",
+      "route": "payg"
+    },
+    {
+      "voice_id": "cosyvoice-v3.5-plus-bailian-c6ab322700ff4c82959c3cd21894b732",
+      "status": "OK",
+      "created": "2026-08-02 15:29:05",
+      "route": "payg"
+    }
+  ]
+}

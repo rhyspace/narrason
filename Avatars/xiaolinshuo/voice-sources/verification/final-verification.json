@@ -1,0 +1,36 @@
+{
+  "personaId": "xiaolinshuo",
+  "name": "小Lin说",
+  "tags": [
+    "财经",
+    "经济",
+    "金融",
+    "商业"
+  ],
+  "activeSoundId": "voice_C517023F1E76",
+  "flashVoiceId": "qwen-audio-3.0-tts-flash-xiaolinshu-2e656362d00a4a62a6cff33b50c9f7a8",
+  "plusVoiceId": "qwen-audio-3.0-tts-plus-xiaolinshu-55138f5abe4446ec8b7c7ad27b76f6c5",
+  "masterFile": ".narrason/voice-masters/xiaolinshuo-voice_C517023F1E76-f552bdac-d020-4439-9635-8547661d0496.wav",
+  "masterMatchesOriginalCandidate": true,
+  "avatarExactMatch": true,
+  "otherPersonasUnchanged": true,
+  "globalConfigurationUnchanged": true,
+  "defaultPersonaId": "maoxt",
+  "compression": 0.7,
+  "speed": 1,
+  "normalization": true,
+  "source": "https://www.bilibili.com/video/BV1zhNceuEXY/",
+  "execution": "Same native TerminalReaderService source as the new App. App UI automation remained unavailable; no web editor used.",
+  "plusRoute": "Token Plan cloning failed with Model not exist. Explicit temporary payg route succeeded; original routing restored.",
+  "audioQA": "audio-qa.json; all three full decodes pass; human perceptual similarity remains unaccepted.",
+  "pipelineResolvedPersonaId": "xiaolinshuo",
+  "pipelineProviderModel": "qwen-audio-3.0-tts-flash",
+  "pipelineAutomaticFallbackReason": "token-plan-unpurchased",
+  "pipelineTextStats": {
+    "inputChars": 76,
+    "oralizedChars": 121,
+    "targetRatio": 0.7
+  },
+  "archiveStatus": "copied-and-verified",
+  "archiveFileCount": 7
+}

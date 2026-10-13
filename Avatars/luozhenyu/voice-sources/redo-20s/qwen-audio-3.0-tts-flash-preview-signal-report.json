@@ -1,0 +1,98 @@
+{
+  "file": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/redo-20s/qwen-audio-3.0-tts-flash-preview.mp3",
+  "sha256": "dc11ef630ac32cf080065f0287f21d85c7506140b82af4fc6c6817f8db8d4fb3",
+  "ffprobe": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "mp3",
+      "duration": "12.936000",
+      "size": "258811",
+      "bit_rate": "160056"
+    }
+  },
+  "decoded_duration_seconds": 12.936,
+  "decode_success": true,
+  "peak_dbfs": 0.5691179451007864,
+  "rms_dbfs": -17.19993683044751,
+  "peak_abs_amplitude": 1.067716360092163,
+  "decoded_samples_at_or_above_fullscale": 1,
+  "dc_offset": 0.00010283346295160658,
+  "nonfinite_sample_count": 0,
+  "silence_detection": {
+    "threshold_dbfs": -40,
+    "minimum_duration_seconds": 0.15,
+    "pauses": [
+      {
+        "start_seconds": 0.41979199999999994,
+        "end_seconds": 0.832625,
+        "duration_seconds": 0.412833
+      },
+      {
+        "start_seconds": 1.6193330000000001,
+        "end_seconds": 2.14825,
+        "duration_seconds": 0.528917
+      },
+      {
+        "start_seconds": 4.602291,
+        "end_seconds": 5.029333,
+        "duration_seconds": 0.427042
+      },
+      {
+        "start_seconds": 7.477499999999999,
+        "end_seconds": 7.8405,
+        "duration_seconds": 0.363
+      },
+      {
+        "start_seconds": 9.239291999999999,
+        "end_seconds": 10.094292,
+        "duration_seconds": 0.855
+      },
+      {
+        "start_seconds": 11.101167,
+        "end_seconds": 11.554292,
+        "duration_seconds": 0.453125
+      }
+    ],
+    "longest_pause_seconds": 0.855,
+    "total_detected_pause_seconds": 3.039917
+  },
+  "expected_text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。",
+  "transport_header_mismatch": true,
+  "pcm16_validation": {
+    "max_peak_time_seconds": 8.04625,
+    "max_peak_neighbor_float_samples": [
+      -0.19917210936546326,
+      0.1073070615530014,
+      0.1313801407814026,
+      -0.058785270899534225,
+      -0.5283063650131226,
+      0.8255243897438049,
+      -0.5004952549934387,
+      -0.7042313814163208,
+      1.067716360092163,
+      -0.6134740114212036,
+      -0.6904796361923218,
+      0.8450139164924622,
+      -0.4023256003856659,
+      -0.05014662817120552,
+      0.04151684790849686,
+      -0.3397873640060425,
+      0.7026139497756958
+    ],
+    "pcm16_saturation_sample_count": 1,
+    "pcm16_saturation_fraction": 3.2209853638425065e-06,
+    "longest_saturated_run_samples": 1,
+    "longest_saturated_run_ms": 0.041666666666666664,
+    "pcm16_saturation_times_seconds": [
+      8.04625
+    ]
+  }
+}

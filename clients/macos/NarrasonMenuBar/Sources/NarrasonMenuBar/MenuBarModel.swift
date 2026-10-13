@@ -68,11 +68,34 @@ final class MenuBarModel: ObservableObject {
     @Published private(set) var shortcutMessage: String?
     @Published private(set) var activeShortcutAction: ShortcutAction?
     @Published private(set) var clipboardHistory = ClipboardHistory(maximumEntries: 5)
-    @Published private(set) var historyEntries = (try? TerminalHistoryStore().entries()) ?? []
+    @Published private(set) var historyEntries = TerminalHistoryStore().cachedEntries()
     @Published var historyError: String?
     @Published private(set) var historyStatistics: TerminalTextStatistics?
+    @Published private(set) var pendingFavorite = false
+    var playerIsFavorite: Bool {
+        if let selectedHistoryID { return historyEntries.first { $0.id == selectedHistoryID }?.isFavorite ?? false }
+        return pendingFavorite
+    }
+    func toggleFavorite(_ entry: TerminalHistoryEntry) {
+        do {
+            let store = TerminalHistoryStore()
+            try store.setFavorite(entry, to: !entry.isFavorite)
+            historyEntries = store.cachedEntries()
+            refreshHistory()
+        } catch { historyError = error.localizedDescription }
+    }
+    func togglePlayerFavorite() {
+        if let entry = historyEntries.first(where: { $0.id == selectedHistoryID }) {
+            toggleFavorite(entry)
+        } else if isGenerating {
+            pendingFavorite.toggle()
+        }
+    }
+
     private var historyRefreshTask: Task<Void, Never>?
     func refreshHistory() {
+        Task { await refresh() }
+        historyEntries = TerminalHistoryStore().cachedEntries()
         guard historyRefreshTask == nil else { return }
         let protectedIDs = Set([selectedHistoryID].compactMap { $0 })
         historyRefreshTask = Task { [weak self] in
@@ -107,7 +130,7 @@ final class MenuBarModel: ObservableObject {
         do {
             try player.load(data: TerminalHistoryStore().wavData(for: entry))
             selectedHistoryID = entry.id
-            playerTitle = entry.title
+            playerTitle = entry.readableTitle
             playerIdentity = entry.playerIdentity
             historyStatistics = entry.statistics
             pendingInputChars = entry.inputChars
@@ -138,6 +161,9 @@ final class MenuBarModel: ObservableObject {
     private let pasteboard: NSPasteboard
     private let launchAgent: NarrasonLaunchAgent
     private var monitoringTask: Task<Void, Never>?
+    private var configurationRefreshTask: Task<Void, Never>?
+    private var configurationRefreshID: UUID?
+    private var configurationLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
     private var clipboardMonitoringTask: Task<Void, Never>?
     private var generationTask: Task<Void, Never>?
     private var generationCancellation: TerminalCancellation?
@@ -166,6 +192,7 @@ final class MenuBarModel: ObservableObject {
         serverLegacy = launchAgent.isLegacyInstallation
         lastPasteboardChangeCount = pasteboard.changeCount
         self.client = client ?? NarrasonClient(baseURL: serviceURL)
+        configuration = TerminalReaderResourceStore(serviceURL: serviceURL).cachedConfiguration()?.terminalConfiguration
         startNarrationShortcut = Self.loadShortcut(forKey: "startNarration") ?? .defaultStartNarration
         togglePlaybackShortcut = Self.loadShortcut(forKey: "togglePlayback") ?? .defaultTogglePlayback
         if clientEnabled { captureCurrentClipboard() }
@@ -202,6 +229,7 @@ final class MenuBarModel: ObservableObject {
 
     deinit {
         monitoringTask?.cancel()
+        configurationRefreshTask?.cancel()
         clipboardMonitoringTask?.cancel()
         generationTask?.cancel()
         restartTask?.cancel()
@@ -320,15 +348,31 @@ final class MenuBarModel: ObservableObject {
         serverLegacy = launchAgent.isLegacyInstallation
         guard !isRestarting, clientEnabled else { return }
         let requestedURL = serviceURL
+        let libraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
+        if configurationLibraryPath != libraryPath {
+            configurationLibraryPath = libraryPath
+            configurationRefreshTask?.cancel()
+            configurationRefreshTask = nil
+            configuration = TerminalReaderResourceStore(serviceURL: serviceURL).cachedConfiguration()?.terminalConfiguration
+        }
+        if configurationRefreshTask == nil {
+            let refreshID = UUID()
+            configurationRefreshID = refreshID
+            let readerClient = client
+            configurationRefreshTask = Task { [weak self] in
+                defer { if self?.configurationRefreshID == refreshID { self?.configurationRefreshTask = nil } }
+                guard let snapshot = try? await readerClient.configuration(), let self,
+                      configurationRefreshID == refreshID, clientEnabled, requestedURL == serviceURL,
+                      libraryPath == TerminalHistoryStore().directory.standardizedFileURL.path, !Task.isCancelled else { return }
+                configuration = snapshot
+                synchronizeSelections(with: snapshot)
+            }
+        }
         do {
-            async let health = client.health()
-            async let configuration = client.configuration()
-            let snapshot = try await (health, configuration)
+            let snapshot = try await client.health()
             guard clientEnabled, requestedURL == serviceURL, !Task.isCancelled else { return }
-            self.health = snapshot.0
-            self.configuration = snapshot.1
-            synchronizeSelections(with: snapshot.1)
-            serviceState = .online(configured: snapshot.0.configured)
+            self.health = snapshot
+            serviceState = .online(configured: snapshot.configured)
             if message == "无法连接 Narrason 服务。" {
                 message = nil
             }
@@ -374,6 +418,7 @@ final class MenuBarModel: ObservableObject {
         selectedHistoryID = nil
         historyStatistics = nil
         pendingInputChars = clipboard.count
+        pendingFavorite = false
         playerTitle = "正在生成新的讲述"
         playerIdentity = TerminalPlayerIdentity()
         requestProgress = nil
@@ -415,7 +460,8 @@ final class MenuBarModel: ObservableObject {
                     onIdentity: { identity in
                         guard !Task.isCancelled else { return }
                         self.playerIdentity = identity
-                    }
+                    },
+                    isFavorite: { self.pendingFavorite }
                 )
                 try Task.checkCancellation()
                 self.player.finishPCMStream()
@@ -639,7 +685,9 @@ final class MenuBarModel: ObservableObject {
         serviceURL = url
         UserDefaults.standard.set(serverAddress, forKey: "Narrason.serverAddress")
         client = NarrasonClient(baseURL: url)
-        configuration = nil
+        configurationRefreshTask?.cancel()
+        configurationRefreshTask = nil
+        configuration = TerminalReaderResourceStore(serviceURL: url).cachedConfiguration()?.terminalConfiguration
         health = nil
         hasInitializedSelections = false
         restartMonitoring()

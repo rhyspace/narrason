@@ -21,6 +21,9 @@ public enum NarrasonTerminalContract {
     public static let historySchemaVersion = 1
     public static let historyTimeZone = "Asia/Shanghai"
     public static let historyDateFormat = "yyyy-MM-dd_HH-mm-ss"
+    public static let avatarMaxCharacters = 2000000
+    public static let avatarMaxDimension = 1024
+    public static let avatarJPEGQuality = 0.95
     public static let audioFormat = "pcm"
     public static let pcmChannels = 1
     public static let pcmBytesPerSample = 2

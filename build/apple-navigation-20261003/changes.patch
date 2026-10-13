@@ -1,0 +1,293 @@
+--- clients/apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalApplicationSection.swift (before task)
++++ clients/apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalApplicationSection.swift
+@@ -14,4 +14,12 @@
+         case .settings: "设置项"
+         }
+     }
++
++    public var systemImage: String {
++        switch self {
++        case .library: "square.stack"
++        case .readers: "person.2"
++        case .settings: "gearshape"
++        }
++    }
+ }
+--- clients/apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalApplicationShell.swift (before task)
++++ clients/apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalApplicationShell.swift
+@@ -49,12 +49,20 @@
+         HStack(spacing: 6) {
+             ForEach(TerminalApplicationSection.allCases) { destination in
+                 Button { section = destination } label: {
+-                    Text(destination.title)
++                    Label(destination.title, systemImage: destination.systemImage)
++                        #if os(iOS)
++                        .font(.system(size: 15, weight: section == destination ? .semibold : .medium))
++                        #else
+                         .font(.system(size: 14, weight: section == destination ? .semibold : .medium))
++                        #endif
++                        .lineLimit(1)
+                         #if os(iOS)
+                         .frame(maxWidth: .infinity, minHeight: 22)
++                        .padding(.horizontal, 8)
++                        #else
++                        .padding(.horizontal, 16)
+                         #endif
+-                        .padding(.horizontal, 20).padding(.vertical, 9)
++                        .padding(.vertical, 9)
+                         .foregroundStyle(section == destination ? Self.accent : .secondary)
+                         .background(section == destination ? Self.accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                 }
+--- clients/apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalReaderManagementView.swift (before task)
++++ clients/apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalReaderManagementView.swift
+@@ -64,11 +64,11 @@
+             #else
+             NavigationStack {
+                 directory
+-                    .navigationTitle("朗读者")
+-                    .navigationBarTitleDisplayMode(.inline)
++                    .toolbar(.hidden, for: .navigationBar)
+                     .navigationDestination(isPresented: $editing) {
+                         inspector.navigationTitle(store.reader?.name ?? "朗读者")
+                             .navigationBarTitleDisplayMode(.inline)
++                            .toolbar(.visible, for: .navigationBar)
+                     }
+             }
+             #endif
+@@ -104,8 +104,10 @@
+     }
+     private var directory: some View {
+         VStack(spacing: 0) {
++            #if os(macOS)
+             TextField("搜索朗读者或标签", text: $search).textFieldStyle(.roundedBorder).padding(12)
+                 .disabled(isReordering)
++            #endif
+             HStack {
+                 Text("第一位为默认朗读者").font(.caption).foregroundStyle(.secondary)
+                 Spacer(minLength: 4)
+@@ -118,6 +120,9 @@
+                 .controlSize(.small).disabled(store.isBusy || store.readers.count < 2)
+                 .accessibilityIdentifier("reader-order-toggle")
+             }.padding(.horizontal, 12).padding(.bottom, 8)
++                #if os(iOS)
++                .padding(.top, 12)
++                #endif
+             readerList
+             if isReordering {
+                 Text("拖动人物行调整顺序；第一位为默认朗读者")
+--- clients/ios/Narrason/App/ContentView.swift (before task)
++++ clients/ios/Narrason/App/ContentView.swift
+@@ -81,6 +81,10 @@
+     var body: some View {
+         NavigationStack {
+             List {
++                librarySearch
++                    .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
++                    .listRowSeparator(.hidden)
++                    .listRowBackground(Color.clear)
+                 if manager.historyEntries.isEmpty {
+                     Section { emptyLibrary }
+                 } else if entries.isEmpty {
+@@ -88,16 +92,22 @@
+                 } else {
+                     if search.isEmpty, let latest = TerminalLibraryBrowsing.continuation(in: manager.historyEntries, selectedID: manager.selectedHistoryID) {
+                         Section {
++                            sectionHeader("继续收听")
++                                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
++                                .listRowSeparator(.hidden)
++                                .listRowBackground(Color.clear)
+                             recentEpisode(latest)
+                                 .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 22, trailing: 20))
+                                 .listRowSeparator(.hidden)
+                                 .listRowBackground(Color.clear)
+-                        } header: {
+-                            sectionHeader("继续收听")
+                         }
+                     }
+ 
+                     Section {
++                        episodeListHeading
++                            .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 10, trailing: 20))
++                            .listRowSeparator(.hidden)
++                            .listRowBackground(Color.clear)
+                         ForEach(entries) { entry in
+                             HistoryEpisodeRow(
+                                 entry: entry,
+@@ -107,41 +117,52 @@
+                             .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 16))
+                             .listRowBackground(ListeningTheme.libraryBackground)
+                         }
+-                    } header: {
+-                        HStack(spacing: 7) {
+-                            Text(search.isEmpty ? "最近讲述" : "搜索结果")
+-                            Text("\(entries.count)")
+-                                .foregroundStyle(.secondary)
+-                                .monospacedDigit()
+-                            Spacer()
+-                            if search.isEmpty {
+-                                Menu {
+-                                    Picker("排列顺序", selection: $newestFirst) {
+-                                        Text("最新在前").tag(true)
+-                                        Text("最早在前").tag(false)
+-                                    }
+-                                } label: {
+-                                    Label(newestFirst ? "最新在前" : "最早在前", systemImage: "arrow.up.arrow.down")
+-                                        .font(.caption.weight(.medium))
+-                                }
+-                                .textCase(nil)
+-                            }
+-                        }
+-                        .padding(.trailing, 4)
+                     }
+                 }
+             }
+             .listStyle(.plain)
+             .scrollContentBackground(.hidden)
+             .background(ListeningTheme.libraryBackground)
+-            .navigationTitle(TerminalApplicationSection.library.title)
+-            .navigationBarTitleDisplayMode(.inline)
+-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索标题或口播内容")
++            .toolbar(.hidden, for: .navigationBar)
+             .textInputAutocapitalization(.never)
+             .autocorrectionDisabled()
+             .scrollDismissesKeyboard(.interactively)
+             .safeAreaPadding(.bottom, 170)
+         }
++    }
++
++    private var librarySearch: some View {
++        HStack(spacing: 8) {
++            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
++            TextField("搜索标题或口播内容", text: $search)
++                .accessibilityLabel("搜索标题或口播内容")
++            if !search.isEmpty {
++                Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
++                    .buttonStyle(.plain).accessibilityLabel("清除搜索")
++            }
++        }
++        .padding(10)
++        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
++    }
++
++    private var episodeListHeading: some View {
++        HStack(spacing: 7) {
++            Text(search.isEmpty ? "最近讲述" : "搜索结果")
++            Text("\(entries.count)").foregroundStyle(.secondary).monospacedDigit()
++            Spacer()
++            if search.isEmpty {
++                Menu {
++                    Picker("排列顺序", selection: $newestFirst) {
++                        Text("最新在前").tag(true)
++                        Text("最早在前").tag(false)
++                    }
++                } label: {
++                    Label(newestFirst ? "最新在前" : "最早在前", systemImage: "arrow.up.arrow.down")
++                        .font(.caption.weight(.medium))
++                }
++            }
++        }
++        .font(.subheadline.weight(.semibold))
+     }
+ 
+     private var emptyLibrary: some View {
+@@ -672,6 +693,7 @@
+             .padding(.bottom, 20)
+         }
+         .background(ListeningTheme.background)
++        .toolbar(.visible, for: .navigationBar)
+         .navigationTitle("讲述详情")
+         .navigationBarTitleDisplayMode(.inline)
+         .safeAreaInset(edge: .bottom, spacing: 0) {
+@@ -845,8 +867,7 @@
+                 .scrollContentBackground(.hidden)
+             }
+             .background(ListeningTheme.background)
+-            .navigationTitle(TerminalApplicationSection.settings.title)
+-            .navigationBarTitleDisplayMode(.inline)
++            .toolbar(.hidden, for: .navigationBar)
+             .onAppear { historyFolderName = TerminalHistoryStore.selectedFolderName }
+             .task { await manager.refreshPersonas() }
+             .safeAreaPadding(.bottom, 170)
+--- clients/macos/NarrasonMenuBar/Sources/NarrasonMenuBar/NarrationLibraryWindow.swift (before task)
++++ clients/macos/NarrasonMenuBar/Sources/NarrasonMenuBar/NarrationLibraryWindow.swift
+@@ -27,21 +27,6 @@
+ 
+     var body: some View {
+         VStack(spacing: 0) {
+-            HStack(spacing: 16) {
+-                Text("播客库").font(.title2.bold())
+-                Spacer()
+-                HStack {
+-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+-                    TextField("搜索标题或口播内容", text: $search).textFieldStyle(.plain)
+-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain) }
+-                }
+-                .padding(8).frame(width: 240)
+-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+-                Button { model.refreshHistory() } label: { Image(systemName: "arrow.clockwise") }
+-                    .help("刷新播客库")
+-            }
+-            .padding(20)
+-            Divider()
+             HSplitView {
+                 library.frame(minWidth: 390)
+                 if let detail {
+@@ -68,13 +53,14 @@
+     private var library: some View {
+         ScrollView {
+             LazyVStack(alignment: .leading, spacing: 0) {
++                libraryAccess
++                    .padding(.bottom, 16)
+                 if model.historyEntries.isEmpty {
+                     empty("还没有讲述", symbol: "waveform", description: "完成的讲述会自动保存在这里，随时可以继续收听或查看文字。")
+                 } else if entries.isEmpty {
+                     empty("没有找到相关讲述", symbol: "magnifyingglass", description: "试试其他标题或内容关键词")
+                 } else {
+                     if search.isEmpty, let entry = continuation {
+-                        Text("继续收听").font(.title3.bold()).padding(.bottom, 16)
+                         HStack(spacing: 18) {
+                             TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: model.configuration), size: 104)
+                             VStack(alignment: .leading, spacing: 8) {
+@@ -116,6 +102,28 @@
+                     }
+                 }
+             }.padding(24).padding(.bottom, 150)
++        }
++    }
++
++    private var libraryAccess: some View {
++        HStack(spacing: 12) {
++            if search.isEmpty, continuation != nil {
++                Text("继续收听").font(.title3.bold()).fixedSize()
++            }
++            Spacer(minLength: 0)
++            HStack(spacing: 8) {
++                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
++                TextField("搜索标题或口播内容", text: $search)
++                    .textFieldStyle(.plain).accessibilityLabel("搜索标题或口播内容")
++                if !search.isEmpty {
++                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
++                        .buttonStyle(.plain).accessibilityLabel("清除搜索")
++                }
++            }
++            .padding(8).frame(minWidth: 140, maxWidth: 240)
++            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
++            Button { model.refreshHistory() } label: { Image(systemName: "arrow.clockwise") }
++                .help("刷新播客库").accessibilityLabel("刷新播客库")
+         }
+     }
+ 
+--- AGENTS.md (before task)
++++ AGENTS.md
+@@ -262,3 +262,11 @@
+ - Apple native settings expose podcast-library retention by record count or age, alongside current complete-record count, total audio duration and storage usage. Keep the retention model, cleanup rules, statistics and settings component in NarrasonTerminalCore for Mac/iOS consistency.
+ - Default to retaining everything. Count limits keep the newest records; age uses creation time in rolling 24-hour days. Save and explicitly confirm a limit before any automatic cleanup; protect the loaded playback recording temporarily. Library refresh and completed narrations enforce the saved policy. Never clean the user's existing library during development verification.
+ - Store the policy with the selected history folder so Apple clients sharing that library share its policy. Show completed-package logical file size separately from this device's allocated disk space, since iCloud-only audio may not occupy local space. State that iCloud folder deletions propagate to other devices.
++
++
++## Apple navigation and library simplification (2026-10-03)
++- The shared top navigation pairs 播客库 / 朗读者 / 设置项 with matching SF Symbols (square.stack / person.2 / gearshape). Increase iOS navigation text from 14pt to 15pt; keep all three labels readable in one row at phone widths.
++- iOS root pages have no duplicate destination title or empty navigation-title bar below the shared shell. Keep native back navigation for recording details and individual reader editing.
++- iOS library search, Continue Listening heading and 最近讲述 / sorting row scroll with the list content; none of those rows pins or follows scrolling. Preserve library search, sorting, record selection and swipe deletion.
++- The native iOS reader directory has no 朗读者 title or 搜索朗读者或标签 search area. Retain the reader list, default-order note, reorder/save/add/reload controls and directory-to-editor navigation. Mac directory search remains available.
++- macOS library has no separate 播客库 title row. Integrate search and refresh beside 继续收听 in the library's scrolling top region, with a flexible search width that also fits the side-detail layout. Keep search available for empty libraries and zero-result searches.

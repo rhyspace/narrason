@@ -11,6 +11,7 @@ struct NarrationLibraryWindow: View {
     @ObservedObject private var player: AudioPlayerController
     @State private var search = ""
     @State private var newestFirst = true
+    @State private var favoritesOnly = false
     @State private var detailID: UUID?
     @State private var original = false
     @State private var deletion: TerminalHistoryEntry?
@@ -18,7 +19,7 @@ struct NarrationLibraryWindow: View {
     init(model: MenuBarModel) { self.model = model; self.player = model.player }
 
     private var entries: [TerminalHistoryEntry] {
-        TerminalLibraryBrowsing.entries(model.historyEntries, search: search, newestFirst: newestFirst)
+        TerminalLibraryBrowsing.entries(model.historyEntries, search: search, newestFirst: newestFirst, favoritesOnly: favoritesOnly)
     }
     private var detail: TerminalHistoryEntry? { model.historyEntries.first { $0.id == detailID } }
     private var continuation: TerminalHistoryEntry? {
@@ -55,39 +56,42 @@ struct NarrationLibraryWindow: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 libraryAccess
                     .padding(.bottom, 16)
-                if model.historyEntries.isEmpty {
+                if search.isEmpty, let entry = continuation {
+                    HStack(spacing: 18) {
+                        TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: model.configuration), size: 104)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button { detailID = entry.id } label: { Text(entry.readableTitle).font(.headline).lineLimit(2).multilineTextAlignment(.leading) }
+                                .buttonStyle(.plain)
+                            Text(entry.script).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                            Text(metadata(entry)).font(.caption).foregroundStyle(.secondary)
+                            Text(entry.sourceTerminalLabel).font(.caption2).foregroundStyle(.secondary)
+                            playButton(entry)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(.bottom, 30)
+                }
+                HStack(spacing: 8) {
+                    TerminalLibraryScopePicker(favoritesOnly: $favoritesOnly)
+                        .frame(maxWidth: 210)
+                    Text("\(entries.count)").font(.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("\(entries.count) 条讲述")
+                    Spacer(minLength: 0)
+                    Picker("排序", selection: $newestFirst) {
+                        Text("最新在前").tag(true)
+                        Text("最早在前").tag(false)
+                    }.labelsHidden().frame(width: 110)
+                }.padding(.bottom, 12)
+                if model.historyEntries.isEmpty && !favoritesOnly {
                     empty("还没有讲述", symbol: "waveform", description: "完成的讲述会自动保存在这里，随时可以继续收听或查看文字。")
                 } else if entries.isEmpty {
-                    empty("没有找到相关讲述", symbol: "magnifyingglass", description: "试试其他标题或内容关键词")
+                    empty(favoritesOnly && search.isEmpty ? "还没有收藏" : "没有找到相关讲述", symbol: favoritesOnly ? "star" : "magnifyingglass", description: favoritesOnly && search.isEmpty ? "点击列表或播放器中的星标。收藏不会被自动清理。" : "试试其他标题或内容关键词")
                 } else {
-                    if search.isEmpty, let entry = continuation {
-                        HStack(spacing: 18) {
-                            TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: model.configuration), size: 104)
-                            VStack(alignment: .leading, spacing: 8) {
-                                Button { detailID = entry.id } label: { Text(entry.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading) }
-                                    .buttonStyle(.plain)
-                                Text(entry.script).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                                Text(metadata(entry)).font(.caption).foregroundStyle(.secondary)
-                                Text(entry.sourceTerminalLabel).font(.caption2).foregroundStyle(.secondary)
-                                playButton(entry)
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                        }.padding(.bottom, 30)
-                    }
-                    HStack {
-                        Text(search.isEmpty ? "最近讲述" : "搜索结果").font(.title3.bold())
-                        Text("\(entries.count)").foregroundStyle(.secondary)
-                        Spacer()
-                        Picker("排序", selection: $newestFirst) {
-                            Text("最新在前").tag(true)
-                            Text("最早在前").tag(false)
-                        }.labelsHidden().frame(width: 110)
-                    }.padding(.bottom, 12)
                     ForEach(entries) { entry in
                         TerminalHistoryRow(
                             entry: entry, configuration: model.configuration,
                             isPlaying: model.selectedHistoryID == entry.id && player.isPlaying,
                             canPlay: model.clientEnabled && !model.isGenerating, compact: true,
-                            openDetail: { detailID = entry.id }, play: { model.replayHistory(entry) }
+                            openDetail: { detailID = entry.id }, play: { model.replayHistory(entry) },
+                            toggleFavorite: { model.toggleFavorite(entry) }
                         ) { size in
                             LucideArtworkView(name: entry.iconName, id: entry.id, size: size)
                         }
@@ -149,27 +153,39 @@ struct NarrationLibraryWindow: View {
             }
         }.buttonStyle(.plain)
             .disabled(!model.clientEnabled || model.isGenerating)
-            .accessibilityLabel("\(playing ? "暂停" : "播放") \(entry.title)")
+            .accessibilityLabel("\(playing ? "暂停" : "播放") \(entry.readableTitle)")
     }
 
     private func detailView(_ entry: TerminalHistoryEntry) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("文字详情").font(.headline)
-                Spacer()
-                Button { detailID = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("关闭详情")
+            HStack(spacing: 12) {
+                Button { detailID = nil } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).help("返回播客库").accessibilityLabel("返回播客库")
+                Picker("文字", selection: $original) {
+                    Text("原文").tag(true)
+                    Text("口播稿").tag(false)
+                }.pickerStyle(.segmented).labelsHidden()
+                Button { model.replayHistory(entry) } label: {
+                    Image(systemName: model.selectedHistoryID == entry.id && player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .disabled(!model.clientEnabled || model.isGenerating)
+                    .help(model.selectedHistoryID == entry.id && player.isPlaying ? "暂停" : "播放")
+                    .accessibilityLabel("\(model.selectedHistoryID == entry.id && player.isPlaying ? "暂停" : "播放") \(entry.readableTitle)")
             }.padding(20)
-            Picker("文字", selection: $original) {
-                Text("原文").tag(true)
-                Text("口播稿").tag(false)
-            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.bottom, 16)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(entry.title).font(.title2.bold())
+                    Text(entry.readableTitle).font(.title2.bold())
                     Text(metadata(entry)).font(.caption).foregroundStyle(.secondary)
                     if original {
-                        if let text = entry.originalText { MarkdownDocumentView(markdown: text) }
+                        if let text = entry.readableOriginalText { MarkdownDocumentView(markdown: text) }
                         else { Text("这条较早的录音未保存原文。").foregroundStyle(.secondary) }
                     } else {
                         Text(entry.script).font(.body).lineSpacing(7).textSelection(.enabled)

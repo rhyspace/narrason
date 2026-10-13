@@ -4,11 +4,13 @@ Narrason for iOS 是 Mac Narrason Service 的系统能力终端，主路径是�
 
 `Get Clipboard -> Narrate with Narrason -> NarrasonTerminalCore -> Now Playing -> PCM 即时播放`
 
-App Intent 不读取剪贴板，也不会把 App 拉到前台。触发仍由 Shortcut/Action Button 负责。2.0 的主 App 与 Mac 保持同样的顶部「播客库 / 朗读者 / 设置项」框架，没有底部主导航。
+原有文本 App Intent 不读取剪贴板，也不会把 App 拉到前台，继续由 Shortcut/Action Button 传入文字。新增的控制中心「朗读剪贴板」是独立入口：点击后打开 App，读取剪贴板并启动同一朗读流程。2.0 的主 App 与 Mac 保持同样的顶部「播客库 / 朗读者 / 设置项」框架，没有底部主导航。
 
 `NarrasonTerminalCore` 的 `TerminalApplicationShell` 共用顶部切换、页面保留和浮动播放器位置；`TerminalReaderManagementView` 与 `TerminalReaderEditorModel` 共用人物信息、标签、排序、表达参数、模板、Flash/Plus 复刻、试听及保存逻辑。iPhone 使用原生列表进入编辑器，Mac 使用分栏；`IOSReaderManagementView` 只适配文件选择权限与头像解码。库搜索、排序和继续收听使用 `TerminalLibraryBrowsing`，列表/播放器沿用 `TerminalHistoryRow` / `TerminalNarrationPlayer`。页面切换保留草稿与播放，不创建第二个讲述播放器。
 
 设置项只保留服务地址、连接测试、前往服务网页、历史文件夹与版本。人物编辑在原生「朗读者」页完成。Mac 专属服务安装与快捷键继续留在 Mac 适配层。
+
+iPhone 和 iPad 每次首次打开或从后台回到前台时，自动执行一次健康检查并刷新服务配置，更新顶部连接状态。自动测试失败只更新状态，不弹窗；手动「测试连接」保留错误反馈。自动与手动测试共用进行中状态，避免重复请求。
 
 ## Project
 
@@ -38,6 +40,14 @@ App 使用自动签名并选择本地 Apple Developer Team。
 
 把 Shortcut 绑定到 iPhone Action Button。`NarrateTextIntent` 使用 `AudioPlaybackIntent`，并保持 `openAppWhenRun` 关闭。
 
+## Control Center（iPhone / iPad，iOS / iPadOS 18+）
+
+更新 App 并打开一次后，在控制中心的「添加控制」中搜索 Narrason，添加「朗读剪贴板」。复制文字后点击该按钮，App 会打开并立即朗读；系统首次请求粘贴权限时需要允许。设备锁定时需要先解锁。
+
+`NarrasonControls` 是随 App 嵌入的 WidgetKit 控制扩展，使用 `ControlWidgetButton` 调用 `NarrateClipboardIntent`。该动作在主 App 中运行，只在显式点击时读取一次剪贴板，不监听、不另建剪贴板缓存。它复用 `NarrationManager.start(text:)`，保留自动人格、PCM 即时播放、新请求替换旧请求以及完成后存入播客库。没有文字或粘贴未获授权时给出错误，不影响当前播放。
+
+原有「获取剪贴板 → Narrate with Narrason」流程继续支持不打开 App 的后台朗读。控制中心发现、冷启动、跨 App 粘贴权限及锁屏行为仍需 iPhone/iPad 真机验证。
+
 ## Shared terminal protocol
 
 iOS 与 macOS、Obsidian 共用 `/v1/audio/speech/ws`：发送完整 Narrason speech request，`response_format` 固定为 `pcm`；收到 `accepted` 后按服务返回采样率初始化播放器，首个二进制帧到达就开始播放。`progress`、`script` 与 `completed` 使用同一事件模型。
@@ -48,4 +58,4 @@ Latest Request Wins 属于 iOS 生命周期适配层：新请求取消上一条�
 
 共享 Package 测试和 Xcode Simulator build 可验证编译、协议模型与资源打包。App Shortcuts discovery、后台播放、锁屏控制、Action Button 和 Tailnet 真机访问仍需实体 iPhone 最终验收。
 
-正式名称保留 Narrason，应用别名保留「娓娓」。使用现有「获取剪贴板 → Narrate with Narrason」快捷指令；App 不直接读取剪贴板。朗读动作在开始播放后返回，后续生成由 App 继续管理。
+正式名称保留 Narrason，应用别名保留「娓娓」。原有「获取剪贴板 → Narrate with Narrason」快捷指令保持不变；控制中心使用独立的前台剪贴板动作。两个朗读动作均在开始播放后返回，后续生成由 App 继续管理。

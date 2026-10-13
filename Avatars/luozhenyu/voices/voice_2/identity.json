@@ -1,0 +1,11 @@
+{
+  "id": "voice_2",
+  "name": "文明之旅",
+  "flashVoiceId": "qwen-audio-3.0-tts-flash-luozhenyuv-ebe465a0a58b4e38889d1a697bc8e95e",
+  "plusVoiceId": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccc21840f7e47a79f3f4e815e79c25b",
+  "masterFile": "Avatars/luozhenyu/voices/voice_2/masters/425c55ce50b376c384a7162cdae4b5a0717e4766691caeab3bd8055788b2eacc.wav",
+  "masterName": "master-20s.wav",
+  "masterMimeType": "audio/wav",
+  "enableVolumeNormalization": true,
+  "previewPrompt": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。"
+}

@@ -1,0 +1,21 @@
+{
+  "status": 200,
+  "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/verification/luozhenyu-narrason-auto-pipeline.mp3",
+  "headers": {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-type": "audio/mpeg",
+    "content-length": "424891",
+    "content-disposition": "inline; filename=\"narrason.mp3\"",
+    "x-narrason-persona": "luozhenyu",
+    "x-narrason-provider-model": "qwen-audio-3.0-tts-flash",
+    "x-narrason-segments": "3",
+    "x-narrason-title": "%E4%B8%BA%E4%BB%80%E4%B9%88%E9%9C%80%E8%A6%81%20Narrason",
+    "x-narrason-timings": "%7B%22queueWaitMs%22%3A674%2C%22prepareMs%22%3A4%2C%22oralizeMs%22%3A886%2C%22ttsMs%22%3A3127%2C%22downloadMs%22%3A2589%2C%22mergeMs%22%3A0%2C%22totalMs%22%3A4373%2C%22segments%22%3A1%7D",
+    "Date": "Thu, 01 Oct 2026 19:14:38 GMT",
+    "Connection": "close"
+  },
+  "bytes": 424891,
+  "sha256": "cb99815464623e531a38cb8fcd65013666c13881e32e83949b858a6ea0c8ecbd"
+}

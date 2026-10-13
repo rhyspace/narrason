@@ -1,0 +1,77 @@
+[
+  {
+    "relative_path": "voice-sources/formal-podcast/original.m4a",
+    "bytes": 53486167,
+    "sha256": "6e9ed0c01718806d6f05c2197d493b10251cb7d4eb9d9ee2e64690766f5d457a"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/selected-original.wav",
+    "bytes": 998710,
+    "sha256": "a3bdfbe68b2804921c4d13634cdeea2f211a9877ecfedf1875dc74b80391ad2d"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/master-clean.wav",
+    "bytes": 1000398,
+    "sha256": "bddf6cc4b149259bd9d45488ba0ef520ec7ee974451492fd92ffc98c27ea9420"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/master-quality.json",
+    "bytes": 1278,
+    "sha256": "bbcd73d988be149511112bce7e111b44c2806961e2c40e8576e682a92dd97621"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/master-asr.json",
+    "bytes": 4908,
+    "sha256": "f7084368052697b98824f3d78208d274109db18f0ce1ca572186f498b1e438b3"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/source-data.json",
+    "bytes": 36980,
+    "sha256": "9e059772981cb86868545170ce8b8380457f55321a2418a2032393a757391d83"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/source-page.html",
+    "bytes": 99052,
+    "sha256": "1026b11a5c8ec5e9726172ab0b2a1c121696a471c57ce7d83da626a24f07319f"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/new-sound.json",
+    "bytes": 608,
+    "sha256": "c56c158af40c176829f7aed5176c7b6d60312c8318617c41b851a4992c3b0c3d"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/flash-preview.mp3",
+    "bytes": 82651,
+    "sha256": "8a4a5355d426cc9b5fed23bb577621e8e7849de244760214800d5c9f58cd2f4e"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/plus-preview.mp3",
+    "bytes": 95611,
+    "sha256": "ef72b91fed50faf0c3848f065a6c487d1bd9d5a19af2d3b59809b0392f395d8e"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/verification.json",
+    "bytes": 823,
+    "sha256": "5a264d45a6a3d703de19dd3b3e5eae7b0a4f9c622c9c277fbfd4e3c9d9e535f3"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/avatar-comparison.json",
+    "bytes": 1116,
+    "sha256": "3297a8e6ed3e5645740cdbc3b47c91db9ef73174e13e1abe4111b081c7205a43"
+  },
+  {
+    "relative_path": "voice-sources/formal-podcast/README.md",
+    "bytes": 2560,
+    "sha256": "9b7f0f63365debaed664707d1752770e332cf29a0f7410dfccaca160b6463f4a"
+  },
+  {
+    "relative_path": "voices/voice_0D8D98AD0DE0/identity.json",
+    "bytes": 608,
+    "sha256": "c56c158af40c176829f7aed5176c7b6d60312c8318617c41b851a4992c3b0c3d"
+  },
+  {
+    "relative_path": "voices/voice_0D8D98AD0DE0/masters/bddf6cc4b149259bd9d45488ba0ef520ec7ee974451492fd92ffc98c27ea9420.wav",
+    "bytes": 1000398,
+    "sha256": "bddf6cc4b149259bd9d45488ba0ef520ec7ee974451492fd92ffc98c27ea9420"
+  }
+]

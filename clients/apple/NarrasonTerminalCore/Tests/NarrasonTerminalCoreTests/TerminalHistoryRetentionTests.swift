@@ -120,4 +120,5 @@ final class TerminalHistoryRetentionTests: XCTestCase {
             }
         }
     }
+
 }

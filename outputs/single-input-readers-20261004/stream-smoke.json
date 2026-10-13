@@ -1,0 +1,70 @@
+[
+  {
+    "voice": "wolfi-test",
+    "firstAudioMs": 1323,
+    "completedMs": 3162,
+    "frames": 22,
+    "completed": {
+      "type": "completed",
+      "format": "pcm",
+      "sample_rate": 24000,
+      "persona": "wolfi-test",
+      "effective_speed": 1,
+      "effective_compression": 0.7,
+      "provider_model": "qwen-audio-3.0-tts-flash",
+      "segments": 1,
+      "timings": {
+        "queueWaitMs": 13,
+        "prepareMs": 2,
+        "oralizeMs": 529,
+        "ttsMs": 1989,
+        "downloadMs": 1229,
+        "mergeMs": 0,
+        "totalMs": 2535,
+        "segments": 1
+      },
+      "text_stats": {
+        "inputChars": 66,
+        "oralizedChars": 64,
+        "targetRatio": 0.7
+      },
+      "display_title": "清晨从容开启",
+      "icon_name": "sunrise"
+    },
+    "bytes": 587520
+  },
+  {
+    "voice": "zhuoke-test",
+    "firstAudioMs": 1457,
+    "completedMs": 5746,
+    "frames": 30,
+    "completed": {
+      "type": "completed",
+      "format": "pcm",
+      "sample_rate": 24000,
+      "persona": "zhuoke-test",
+      "effective_speed": 1,
+      "effective_compression": 0.6000000000000001,
+      "provider_model": "qwen-audio-3.0-tts-flash",
+      "segments": 1,
+      "timings": {
+        "queueWaitMs": 18,
+        "prepareMs": 0,
+        "oralizeMs": 780,
+        "ttsMs": 4364,
+        "downloadMs": 3718,
+        "mergeMs": 0,
+        "totalMs": 5163,
+        "segments": 1
+      },
+      "text_stats": {
+        "inputChars": 66,
+        "oralizedChars": 80,
+        "targetRatio": 0.6000000000000001
+      },
+      "display_title": "从容开启新一天",
+      "icon_name": "sunrise"
+    },
+    "bytes": 787200
+  }
+]

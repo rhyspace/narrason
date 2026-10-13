@@ -1,0 +1,11 @@
+{
+  "id": "voice_1",
+  "name": "引体分享",
+  "flashVoiceId": "qwen-audio-3.0-tts-flash-wolfivoice-ed30c8b94ffe4f9ba86e0b72824ed77d",
+  "plusVoiceId": "qwen-audio-3.0-tts-plus-wolfivoice-a94493381e5c448991cf5dfd97a1c736",
+  "masterFile": "Avatars/wolfi/voices/voice_1/masters/03558562cce8eb40a9370b5ec4cceb82cc71dc23b6d914517781fbf07c697ec9.mp3",
+  "masterName": "Wolfi-Pullup.mp3",
+  "masterMimeType": "audio/mpeg",
+  "enableVolumeNormalization": true,
+  "previewPrompt": "慢一点听，你会发现每个细节都在悄悄改变故事的方向。"
+}

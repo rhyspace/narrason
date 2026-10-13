@@ -1,0 +1,63 @@
+{
+  "recommended_for_cloning": "master-10s.wav",
+  "samples": [
+    {
+      "file": "master-10s.wav",
+      "crop_start_seconds": 16.98,
+      "crop_end_seconds": 26.98,
+      "duration_seconds": 10.0,
+      "sample_rate": 44100,
+      "channels": 1,
+      "format": "16-bit PCM WAV",
+      "bytes": 882078,
+      "sha256": "25dce5e159330d30e6d81ff1f5536ae5fb64872e8733f8f3e3b9c0a95c1b5b0a",
+      "whole_sample": {
+        "rms_dbfs": -19.16,
+        "peak_dbfs": -2.12,
+        "clipped_samples_abs_ge_0_999": 0,
+        "quiet_100ms_frames_below_minus40db_percent": 17.0,
+        "max_quiet_gap_below_minus40db_seconds": 0.7,
+        "quietest_100ms_dbfs": -51.73
+      },
+      "first_10_seconds": {
+        "rms_dbfs": -19.16,
+        "peak_dbfs": -2.12,
+        "clipped_samples_abs_ge_0_999": 0,
+        "quiet_100ms_frames_below_minus40db_percent": 17.0,
+        "max_quiet_gap_below_minus40db_seconds": 0.7,
+        "quietest_100ms_dbfs": -51.73
+      }
+    },
+    {
+      "file": "master-16.98-31.00.wav",
+      "crop_start_seconds": 16.98,
+      "crop_end_seconds": 31.0,
+      "duration_seconds": 14.02,
+      "sample_rate": 44100,
+      "channels": 1,
+      "format": "16-bit PCM WAV",
+      "bytes": 1236642,
+      "sha256": "0023b745205ccb1c169424e803c27cc2d9f6245f221d4678af8be860c50822da",
+      "whole_sample": {
+        "rms_dbfs": -18.84,
+        "peak_dbfs": -1.02,
+        "clipped_samples_abs_ge_0_999": 0,
+        "quiet_100ms_frames_below_minus40db_percent": 17.86,
+        "max_quiet_gap_below_minus40db_seconds": 0.7,
+        "quietest_100ms_dbfs": -51.73
+      },
+      "first_10_seconds": {
+        "rms_dbfs": -19.16,
+        "peak_dbfs": -2.12,
+        "clipped_samples_abs_ge_0_999": 0,
+        "quiet_100ms_frames_below_minus40db_percent": 17.0,
+        "max_quiet_gap_below_minus40db_seconds": 0.7,
+        "quietest_100ms_dbfs": -51.73
+      }
+    }
+  ],
+  "processing": "Straight atrim crop, stereo-to-mono downmix and 16-bit PCM decoding only; no voice conversion, denoising, normalization or artificial audio.",
+  "local_asr": "Cached OpenAI Whisper base model on CPU, no cloud ASR upload.",
+  "local_asr_excerpt_approximate": "最近有连续几个听众都留言，让我说说酸奶骗局这件事。我自己也在朋友圈看到有人转发这篇文章了，而且转发的人还都特别地感慨，以为自己真的好像被骗了很多年。",
+  "quality_limit": "Tool environment does not support auditory input. Publisher provenance and local ASR support single-host speech; levels and pauses checked. Human listening and absolute absence of faint background music remain unverified."
+}

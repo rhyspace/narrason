@@ -5,7 +5,7 @@ function readArgument(name: string): string | undefined {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
-const { runtime } = await createNarrasonRuntime(process.cwd());
+const { runtime } = await createNarrasonRuntime(process.cwd(), process.env.NARRASON_HOME);
 const config = runtime.store.config;
 const host = readArgument("--host") ?? process.env.NARRASON_HOST ?? config.server.host;
 const port = Number(readArgument("--port") ?? process.env.NARRASON_PORT ?? config.server.port);

@@ -1,0 +1,40 @@
+{
+  "speaker": "卓克",
+  "program": "卓老板聊科技",
+  "title": "酸奶成了百年骗局了？",
+  "source_page": "https://www.ximalaya.com/sound/47566499",
+  "source_rss": "https://www.ximalaya.com/album/335347.xml",
+  "apple_podcast": "https://podcasts.apple.com/cn/podcast/id964708973",
+  "audio_url": "https://jt.ximalaya.com//wKgJJlmUKZiTXgCGAEP6tODZm1E116-aacv2-48K.m4a?channel=rss&album_id=335347&track_id=47566499&uid=20445422&jt=https://aod.cos.tx.xmcdn.com/group19/M07/D0/12/wKgJJlmUKZiTXgCGAEP6tODZm1E116-aacv2-48K.m4a",
+  "audio_final_url": "https://aod.cos.tx.xmcdn.com/group19/M07/D0/12/wKgJJlmUKZiTXgCGAEP6tODZm1E116-aacv2-48K.m4a",
+  "published_at": "Wed, 16 Aug 2017 11:16:42 GMT",
+  "acquired_at": "2026-10-02T03:02:51.528345+08:00",
+  "original_file": "original-47566499.m4a",
+  "bytes": 3350135,
+  "sha256": "fccc225baf39e40810758e655f65f404d4ea86435d03a76fbec759d7b90a9d9f",
+  "access": "Public unauthenticated RSS enclosure; no purchase, login or paywall bypass used.",
+  "identity_verification": [
+    {
+      "url": "https://www.pcpop.com/editor/893_3",
+      "basis": "Author archive bylined 卓克 describes his own 卓老板聊科技 episodes and explicitly lists 主播：卓克 / 微博：卓老板聊科技."
+    },
+    {
+      "url": "https://podcasts.apple.com/cn/podcast/id964708973",
+      "basis": "Public podcast directory identifies 卓老板聊科技 and links its official Ximalaya program album 335347; explicit 卓克 named on the same feed’s 2019 public lecture entry."
+    },
+    {
+      "url": "https://www.igetget.com/course/%E5%8D%93%E5%85%8B%C2%B7%E7%A7%91%E5%AD%A6%E6%80%9D%E7%BB%B4%E8%AF%BE?token=wQG0xjrRlNamKYYSkKg5k293pyOqMn",
+      "basis": "Official 得到 course page names 卓克 as course author. First seconds of selected podcast locally transcribe a coming season on 得到 App."
+    }
+  ],
+  "original_format": {
+    "codec": "AAC",
+    "sample_rate": 44100,
+    "channels": 2,
+    "bit_rate": 48003,
+    "duration_seconds": 550.111995
+  },
+  "sample_file": "master-10s.wav",
+  "sample_quality_file": "sample-quality.json",
+  "extended_sample_file": "master-16.98-31.00.wav"
+}

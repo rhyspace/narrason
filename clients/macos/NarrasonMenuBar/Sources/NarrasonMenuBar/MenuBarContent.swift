@@ -83,8 +83,10 @@ struct MacNarrationPlayer: View {
     @ObservedObject var model: MenuBarModel
     @ObservedObject var player: AudioPlayerController
     private let openApplication: (() -> Void)?
-    init(model: MenuBarModel, openApplication: (() -> Void)? = nil) {
+    private let showsPlaybackDetails: Bool
+    init(model: MenuBarModel, openApplication: (() -> Void)? = nil, showsPlaybackDetails: Bool = true) {
         self.model = model; self.player = model.player; self.openApplication = openApplication
+        self.showsPlaybackDetails = showsPlaybackDetails
     }
     var body: some View {
         TerminalNarrationPlayer(
@@ -92,49 +94,41 @@ struct MacNarrationPlayer: View {
             characterCounts: model.characterCountsText,
             currentTime: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
             duration: player.duration, isPlaying: player.isPlaying,
-            canPlay: player.isLoaded, canStop: player.isLoaded || model.isGenerating,
+            canPlay: model.clientEnabled && (player.isLoaded || (!model.isGenerating && model.selectedClipboardEntry != nil)), canStop: player.isLoaded || model.isGenerating,
             canSeek: player.isLoaded, density: .compact,
-            togglePlayback: model.togglePlayback,
+            togglePlayback: {
+                if player.isLoaded { model.togglePlayback() }
+                else { model.narrateSelectedClipboard() }
+            },
             stop: model.stopPlayback, skip: { player.skip(by: $0) },
-            artwork: model.hasActiveNarration ? model.playerIdentity.avatar(in: model.configuration) : .appIcon,
-            artworkAction: model.performPrimaryAction,
-            artworkActionLabel: model.isGenerating ? "取消当前讲述" : "朗读最近复制的文字",
-            canActivateArtwork: model.clientEnabled,
-            identityLine: model.hasActiveNarration ? nil : model.clientEnabled ? (model.message ?? "点击封面朗读剪贴板") : "客户端已关闭",
-            artworkAccessory: {
-                if let openApplication {
-                    Button(action: openApplication) {
-                        Image(systemName: "macwindow")
-                            .font(.system(size: 15, weight: .medium))
-                            .frame(width: 25, height: 30)
-                            .overlay(alignment: .bottomTrailing) {
-                                Circle().fill(connectionColor).frame(width: 6, height: 6)
-                                    .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1))
-                                    .offset(x: 1, y: -3)
-                            }
-                    }
-                    .help("打开 Narrason 主 App · " + connectionDescription)
-                    .accessibilityLabel("打开 Narrason 主 App")
-                    .accessibilityValue(connectionDescription)
-                }
-            }
+            artwork: model.playerIdentity.avatar(in: model.configuration, isNarrating: model.hasActiveNarration),
+            artworkAction: openApplication,
+            artworkActionLabel: "打开 Narrason 主 App · " + model.connectionDescription,
+            identityLine: model.hasActiveNarration ? nil : model.clientEnabled ? (model.message ?? "播放按钮朗读剪贴板") : "客户端已关闭",
+            artworkConnectionStatus: model.connectionStatus,
+            playbackActionLabel: player.isLoaded ? (player.isPlaying ? "暂停播放" : "继续播放") : model.isGenerating ? "正在生成讲述" : "朗读最近复制的文字",
+            showsPlaybackDetails: showsPlaybackDetails,
+            isFavorite: model.playerIsFavorite, canFavorite: player.isLoaded, toggleFavorite: model.togglePlayerFavorite,
+            artworkAccessory: { EmptyView() }
         )
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
 
-    private var connectionColor: Color {
-        guard model.clientEnabled else { return .secondary }
-        return switch model.serviceState {
-        case .online(true): .green
-        case .online(false), .restarting: .orange
-        case .offline, .restartFailed: .red
-        case .checking: .secondary
+}
+
+extension MenuBarModel {
+    var connectionStatus: TerminalConnectionStatus {
+        guard clientEnabled else { return .disconnected }
+        return switch serviceState {
+        case .online(true): .connected
+        case .online(false), .restarting, .checking: .checking
+        case .offline, .restartFailed: .disconnected
         }
     }
-    private var connectionDescription: String {
-        guard model.clientEnabled else { return "客户端已关闭" }
-        return switch model.serviceState {
+    var connectionDescription: String {
+        guard clientEnabled else { return "客户端已关闭" }
+        return switch serviceState {
         case .online(true): "服务已连接"
         case .online(false): "服务已连接，配置未完成"
         case .checking: "正在检查连接"
@@ -160,13 +154,21 @@ struct NarrasonGlassSurface: ViewModifier {
     }
 }
 
-/// The status-item popover contains only the compact player and its app entry.
+/// Retain app/start/resume/cancel actions when the mini-player is hidden.
 struct MenuBarContent: View {
     @ObservedObject var model: MenuBarModel
+    @ObservedObject private var player: AudioPlayerController
     let openApplication: () -> Void
+    init(model: MenuBarModel, openApplication: @escaping () -> Void) {
+        self.model = model; self.player = model.player; self.openApplication = openApplication
+    }
     var body: some View {
-        MacNarrationPlayer(model: model, openApplication: openApplication)
-            .padding(8).frame(width: 340)
+        TerminalMiniPlayerHost(isPlaying: player.isPlaying) {
+            MacNarrationPlayer(model: model, openApplication: openApplication)
+        } idle: {
+            MacNarrationPlayer(model: model, openApplication: openApplication, showsPlaybackDetails: false)
+        }
+        .padding(8).frame(width: 320)
         .tint(LibraryTheme.accent)
     }
 }

@@ -1,0 +1,35 @@
+HTTP/2 302 
+date: Thu, 01 Oct 2026 19:01:56 GMT
+content-length: 0
+location: https://media.xyzcdn.net/673c81c8937dac13cc53bd8c/lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a
+server: openresty
+x-jike-cluster: tencent-xiaoyuzhou
+x-envoy-upstream-service-time: 1
+x-server: Potato-Server
+x-request-id: 74ac190da200200e9525840948956fc7
+
+HTTP/2 200 
+server: Tengine
+content-type: audio/mp4
+content-length: 55898534
+date: Tue, 29 Sep 2026 07:26:20 GMT
+x-oss-request-id: 6ABB681C0F0E22303672C1E6
+vary: Origin
+x-oss-cdn-auth: success
+accept-ranges: bytes
+last-modified: Tue, 29 Sep 2026 07:26:20 GMT
+x-oss-object-type: Normal
+content-disposition: inline; filename="lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a"; filename*=utf-8''lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a
+cache-control: public, max-age=31536000
+x-oss-expiration: expiry-date="Sun, 29 Nov 2026 00:00:00 GMT", rule-id="1604044f-f667-4874-93bc-27e868d97131"
+x-oss-storage-class: Standard
+x-oss-server-time: 171
+via: cache21.l2cn2655[0,0,200-0,H], cache19.l2cn2655[1,0], ens-cache3.cn9731[0,0,200-0,H], ens-cache5.cn9731[3,0]
+age: 214536
+ali-swift-global-savetime: 1790666780
+x-cache: HIT TCP_HIT dirn:12:716434697
+x-swift-savetime: Thu, 01 Oct 2026 00:25:40 GMT
+x-swift-cachetime: 93164440
+timing-allow-origin: *
+eagleid: ddb3dd1217908813161774965e
+

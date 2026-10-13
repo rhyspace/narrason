@@ -1,0 +1,11 @@
+{
+  "id": "voice_1",
+  "name": "春节采访",
+  "flashVoiceId": "qwen-audio-3.0-tts-flash-maoxtvoice-65f913f1fa4d44e195b5b27a09d9b512",
+  "plusVoiceId": "qwen-audio-3.0-tts-plus-maoxiaoton-9b79fd52c72e4ca48f351f90f965f3dc",
+  "masterFile": "Avatars/maoxt/voices/voice_1/masters/4a3f341ef98dc133895569f3df68e378959d9f80f56b8616ebfe4925463fcab4.wav",
+  "masterName": "Mao-Festival.wav",
+  "masterMimeType": "audio/wav",
+  "enableVolumeNormalization": true,
+  "previewPrompt": "清晨的光落在窗边，今天也适合认真讲一个好故事。"
+}

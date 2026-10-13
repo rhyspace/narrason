@@ -1,0 +1,43 @@
+{
+  "status": "copied-and-verified",
+  "voiceArchive": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/VoiceSources/xiaolinshuo/2026-10-02",
+  "avatarArchive": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/Avatars/xiaolinshuo/2026-10-02",
+  "files": [
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/VoiceSources/xiaolinshuo/2026-10-02/original.m4a",
+      "bytes": 10332906,
+      "sha256": "cb0f710a97d63e72b4d2edb43cab2298203145946863f3eeea55e586c0604a2a"
+    },
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/VoiceSources/xiaolinshuo/2026-10-02/master-candidate-22s.wav",
+      "bytes": 1057998,
+      "sha256": "b7ef5975d7eb0720e93e42388674cdbec8ac52cc1fffb211648aeec32eda9a99"
+    },
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/VoiceSources/xiaolinshuo/2026-10-02/source.json",
+      "bytes": 581,
+      "sha256": "c902cdaf6b9670c768cffe42391a7d6b73fe7e8ff93caf5d3e0757f2d79a9c31"
+    },
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/Avatars/xiaolinshuo/2026-10-02/avatar.png",
+      "bytes": 1332697,
+      "sha256": "61aca0d881f129f6a2268538601345cc8aed01c2e5cb78bebe8028451932b913"
+    },
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/Avatars/xiaolinshuo/2026-10-02/avatar-256.jpg",
+      "bytes": 15698,
+      "sha256": "4a29a9517f933ae02a9145a011ad28ec2413eef51db8bfd4b7a29b81adcf5eaa"
+    },
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/Avatars/xiaolinshuo/2026-10-02/prompt.md",
+      "bytes": 3510,
+      "sha256": "82319cda9545afc87701ac34a911567ee67d8eccef424e3217dfa5d736f0f964"
+    },
+    {
+      "path": "/Users/caoyunyu/Library/Mobile Documents/com~apple~CloudDocs/Narrason/Avatars/xiaolinshuo/2026-10-02/source.json",
+      "bytes": 581,
+      "sha256": "c902cdaf6b9670c768cffe42391a7d6b73fe7e8ff93caf5d3e0757f2d79a9c31"
+    }
+  ],
+  "cloudSyncAcceptance": "Copied to designated iCloud Drive folder and verified bytes; remote-device synchronization not observed."
+}

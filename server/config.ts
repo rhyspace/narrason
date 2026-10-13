@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { removedVoiceIds, VoiceDeletionConflict, VoiceDeletionStore } from "./voice-deletions.js";
 import { PersonaAssetStore } from "./persona-assets.js";
+import { PERSONA_AVATAR_CONTRACT } from "./terminal-avatar-contract.generated.js";
 
-const modelIds = ["qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"] as const;
+export const modelIds = ["qwen-audio-3.1-tts-flash", "qwen-audio-3.0-tts-flash", "qwen-audio-3.0-tts-plus"] as const;
 
 const LEGACY_DEFAULT_ORALIZATION_PROMPT = `你是一个把一篇书面文章改写成 TTS 口播稿的助手。请在尽可能还原原意和信息量的前提下，把下面文本改写成适合朗读的中文口语表达。不要说“下面是口语版”，只输出最终口播稿。
 
@@ -89,8 +90,12 @@ const oralizationRuleSchema = z.object({
 const voiceIdentitySchema = z.object({
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
   name: z.string().trim().min(1).max(80),
+  flash31VoiceId: z.string().max(256).default(""),
   flashVoiceId: z.string().max(256).default(""),
   plusVoiceId: z.string().max(256).default(""),
+  flash31Voices: z.array(z.object({ voiceId: z.string().trim().min(1).max(256), createdAt: z.string().optional() })).optional(),
+  flashVoices: z.array(z.object({ voiceId: z.string().trim().min(1).max(256), createdAt: z.string().optional() })).optional(),
+  plusVoices: z.array(z.object({ voiceId: z.string().trim().min(1).max(256), createdAt: z.string().optional() })).optional(),
   masterFile: z.string().max(512).optional(),
   masterName: z.string().max(256).optional(),
   masterMimeType: z.string().max(128).optional(),
@@ -99,24 +104,31 @@ const voiceIdentitySchema = z.object({
 });
 
 export const personaSchema = z.object({
-  avatar: z.string().max(100000).regex(/^$|^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/).default(""),
+  avatar: z.string().max(PERSONA_AVATAR_CONTRACT.maxCharacters).regex(/^$|^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/).default(""),
   avatarFile: z.string().max(512).regex(/^Avatars\/[A-Za-z][A-Za-z0-9_-]{0,63}\/avatar\/[a-f0-9]{64}\.(png|jpg|webp)$/).optional(),
   id: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(80).regex(/^[^【】]+$/u),
   description: z.string().max(240).default(""),
+  aliases: z.array(z.string().trim().min(1).max(40).regex(/^[^【】]+$/u)).max(24).default([]),
   tags: z.array(z.string().trim().min(1).max(40)).max(24).default([]),
   language: z.object({
+    rewriteEnabled: z.boolean().default(true),
     prompt: z.string().max(4000).default("表达自然，保持知识型讲述者的清晰感；遇到复杂概念时优先解释再展开。"),
     richLanguageTags: z.string().max(1600).default(""),
+    emotionTagsEnabled: z.boolean().optional(),
+    vocalizationTagsEnabled: z.boolean().optional(),
+    richLanguageTagsEnabled: z.boolean().optional(),
     targetRatio: z.number().min(0.3).max(1.2).default(0.7),
     temperature: z.number().min(0).max(1).default(0.3),
   }),
   performance: z.object({
+    instructionsEnabled: z.boolean().default(false),
     instructions: z.string().max(1600).default(""),
+    synthesisMode: z.enum(["duplex", "single-input"]).optional(),
   }),
   voice: z.object({
     activeIdentityId: z.string().default("voice_1"),
-    identities: z.array(voiceIdentitySchema).min(1).default([{ id: "voice_1", name: "主声音", flashVoiceId: "", plusVoiceId: "", enableVolumeNormalization: true, previewPrompt: "清晨的光落在窗边，今天也适合认真讲一个好故事。" }]),
+    identities: z.array(voiceIdentitySchema).min(1).default([{ id: "voice_1", name: "主声音", flash31VoiceId: "", flashVoiceId: "", plusVoiceId: "", enableVolumeNormalization: true, previewPrompt: "清晨的光落在窗边，今天也适合认真讲一个好故事。" }]),
     speed: z.number().min(0.5).max(2).default(1),
     pitch: z.number().min(0.5).max(2).default(1),
     volume: z.number().int().min(0).max(100).default(50),
@@ -129,13 +141,14 @@ export const configSchema = z.object({
   version: z.literal(3),
   activePersonaId: z.string(),
   engine: z.object({
-    defaultModel: z.enum(modelIds).default("qwen-audio-3.0-tts-flash"),
+    defaultModel: z.enum(["narrason-auto", ...modelIds]).default("qwen-audio-3.0-tts-flash"),
   }),
   server: z.object({
     host: z.string().default("127.0.0.1"),
     port: z.number().int().min(1).max(65535).default(17831),
     maxQueue: z.number().int().min(0).max(32).default(4),
     maxConcurrent: z.number().int().min(1).max(16).default(4),
+    synthesisMode: z.enum(["duplex", "single-input"]).default("duplex"),
   }),
   provider: z.object({
     billingMode: z.enum(["auto", "payg", "token-plan"]).default("auto"),
@@ -165,12 +178,20 @@ export const configSchema = z.object({
 }).superRefine((config, context) => {
   const ids = new Set<string>();
   const tags = new Set<string>();
+  const aliases = new Set<string>();
   config.personas.forEach((persona, index) => {
     if (ids.has(persona.id)) {
       context.addIssue({ code: "custom", path: ["personas", index, "id"], message: "人物 ID 必须唯一。" });
     }
     ids.add(persona.id);
     if (persona.id === "auto") context.addIssue({ code: "custom", path: ["personas", index, "id"], message: "auto 保留给自动选人模式。" });
+    [persona.name, ...persona.aliases].forEach((alias, aliasIndex) => {
+      const key = alias.toLocaleLowerCase("en-US");
+      if (aliases.has(key)) {
+        context.addIssue({ code: "custom", path: aliasIndex === 0 ? ["personas", index, "name"] : ["personas", index, "aliases", aliasIndex - 1], message: "名称须在所有人物中唯一。" });
+      }
+      aliases.add(key);
+    });
     persona.tags.forEach((tag, tagIndex) => {
       const key = tag.toLocaleLowerCase();
       if (key === "auto" || key === "自动" || tags.has(key)) {
@@ -191,12 +212,91 @@ export type NarrasonConfig = z.infer<typeof configSchema>;
 export type Persona = z.infer<typeof personaSchema>;
 export type SecretState = { dashscopeApiKey: string; tokenPlanApiKey: string };
 
+type PersonaAssetRename = {
+  from: string;
+  to: string;
+  createdAt: string;
+  lineageNames: string[];
+  lineageSignatures: string[];
+};
+
+function personaLineageSignatures(persona: Persona): string[] {
+  const signatures = new Set<string>();
+  if (persona.avatarFile) signatures.add(`avatar:${basename(persona.avatarFile)}`);
+  for (const identity of persona.voice.identities) {
+    if (identity.masterFile) signatures.add(`master:${basename(identity.masterFile)}`);
+    for (const voiceId of [identity.flash31VoiceId, identity.flashVoiceId, identity.plusVoiceId]) {
+      if (voiceId) signatures.add(`provider:${voiceId}`);
+    }
+    for (const voice of [...(identity.flash31Voices ?? []), ...(identity.flashVoices ?? []), ...(identity.plusVoices ?? [])]) {
+      signatures.add(`provider:${voice.voiceId}`);
+    }
+  }
+  return [...signatures];
+}
+
+function personaAssetRenames(previous: NarrasonConfig, next: NarrasonConfig, requested?: Record<string, string>): PersonaAssetRename[] {
+  let mapping = requested && Object.keys(requested).length > 0 ? requested : undefined;
+  if (!mapping) {
+    const removed = previous.personas.filter((persona) => !next.personas.some((candidate) => candidate.id === persona.id));
+    const added = next.personas.filter((persona) => !previous.personas.some((candidate) => candidate.id === persona.id));
+    mapping = {};
+    for (const persona of added) {
+      const matches = removed.filter((candidate) => candidate.createdAt === persona.createdAt);
+      if (matches.length === 1 && !Object.values(mapping).includes(persona.id)) mapping[matches[0].id] = persona.id;
+    }
+  }
+
+  if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)) throw new Error("人物 ID 重命名信息无效。 ");
+  const renames: PersonaAssetRename[] = [];
+  const destinations = new Set<string>();
+  for (const [from, to] of Object.entries(mapping)) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/u.test(from) || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/u.test(to) || from === to) {
+      throw new Error("人物 ID 重命名信息无效。 ");
+    }
+    const oldPersona = previous.personas.find((persona) => persona.id === from);
+    const newPersona = next.personas.find((persona) => persona.id === to);
+    if (!oldPersona || !newPersona || next.personas.some((persona) => persona.id === from)
+      || previous.personas.some((persona) => persona.id === to) || oldPersona.createdAt !== newPersona.createdAt
+      || destinations.has(to)) {
+      throw new Error("人物 ID 重命名与当前配置不匹配，请重新载入后再保存。 ");
+    }
+    destinations.add(to);
+    renames.push({
+      from,
+      to,
+      createdAt: oldPersona.createdAt,
+      lineageNames: [...new Set([oldPersona.name, newPersona.name])],
+      lineageSignatures: [...new Set([...personaLineageSignatures(oldPersona), ...personaLineageSignatures(newPersona)])],
+    });
+    const oldPrefix = `Avatars/${from}/`;
+    const newPrefix = `Avatars/${to}/`;
+    if (newPersona.avatarFile?.startsWith(oldPrefix)) newPersona.avatarFile = newPrefix + newPersona.avatarFile.slice(oldPrefix.length);
+    for (const identity of newPersona.voice.identities) {
+      if (identity.masterFile?.startsWith(oldPrefix)) identity.masterFile = newPrefix + identity.masterFile.slice(oldPrefix.length);
+    }
+  }
+  return renames;
+}
+
 const now = () => new Date().toISOString();
 
 function stableJson(value: unknown): string {
   return JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
     ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => left.localeCompare(right)))
     : item);
+}
+
+function normalizeVoiceGenerations(config: NarrasonConfig): void {
+  for (const persona of config.personas) for (const sound of persona.voice.identities) {
+    for (const [idKey, listKey] of [["flash31VoiceId", "flash31Voices"], ["flashVoiceId", "flashVoices"], ["plusVoiceId", "plusVoices"]] as const) {
+      const voices = sound[listKey] ?? [];
+      const selected = sound[idKey].trim();
+      if (selected && !voices.some((item) => item.voiceId === selected)) voices.push({ voiceId: selected });
+      sound[listKey] = voices.filter((item, index) => voices.findIndex((other) => other.voiceId === item.voiceId) === index);
+      sound[idKey] = selected || sound[listKey].at(-1)?.voiceId || "";
+    }
+  }
 }
 
 export function createDefaultConfig(): NarrasonConfig {
@@ -250,18 +350,21 @@ export class ConfigStore {
   private currentSecrets!: SecretState;
   readonly voiceDeletions: VoiceDeletionStore;
   private assets!: PersonaAssetStore;
+  readerCatalogUpdatedAt = "";
+  personaAssetSyncWarning: string | null = null;
   private mutations: Promise<unknown> = Promise.resolve();
 
-  constructor(root = process.cwd()) {
+  constructor(root = process.cwd(), stateRoot?: string) {
     this.root = resolve(root);
-    this.stateDir = join(this.root, ".narrason");
+    this.stateDir = stateRoot ? resolve(stateRoot) : join(this.root, ".narrason");
     this.configPath = join(this.stateDir, "config.json");
-    this.envPath = join(this.root, ".env");
+    this.envPath = join(stateRoot ? this.stateDir : this.root, ".env");
     this.voiceDeletions = new VoiceDeletionStore(this.stateDir);
   }
 
   get config(): NarrasonConfig { return structuredClone(this.currentConfig); }
   get secrets(): SecretState { return { ...this.currentSecrets }; }
+  get previewRevision(): string { return PersonaAssetStore.previewRevision(this.currentConfig); }
   get revision(): string { return createHash("sha256").update(stableJson(this.currentConfig)).digest("hex"); }
   private mutate<T>(action: () => Promise<T>): Promise<T> {
     const result = this.mutations.then(action);
@@ -279,7 +382,7 @@ export class ConfigStore {
     try { envValues = parseEnv(await readFile(this.envPath, "utf8")); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     const assetDirectory = process.env.NARRASON_PERSONA_ASSETS_DIR ?? envValues.NARRASON_PERSONA_ASSETS_DIR;
-    this.assets = new PersonaAssetStore(this.stateDir, assetDirectory ? resolve(this.root, assetDirectory) : undefined);
+    this.assets = new PersonaAssetStore(this.stateDir, assetDirectory ? resolve(dirname(this.envPath), assetDirectory) : undefined);
     let original: string | undefined;
     try {
       original = await readFile(this.configPath, "utf8");
@@ -289,6 +392,7 @@ export class ConfigStore {
     const config = original === undefined ? createDefaultConfig() : migrateConfig(JSON.parse(original));
     // Only a missing config creates defaults; missing iCloud assets must surface as an error.
     await this.assets.hydrate(config);
+    normalizeVoiceGenerations(config);
     await this.assets.prepare(config);
     const disk = { ...config, personas: config.personas.map((persona) => this.assets.diskPersona(persona)) };
     if (original === undefined || stableJson(JSON.parse(original)) !== stableJson(disk)) {
@@ -303,6 +407,7 @@ export class ConfigStore {
       await this.assets.writeManifests(config);
     }
 
+    this.readerCatalogUpdatedAt = await this.assets.writeCatalog(config);
     this.currentConfig = config;
     this.currentSecrets = {
       dashscopeApiKey: envValues.DASHSCOPE_API_KEY ?? "",
@@ -310,38 +415,42 @@ export class ConfigStore {
     };
   }
 
-  async saveConfig(input: unknown, expectedRevision?: string): Promise<NarrasonConfig> {
+  async saveConfig(input: unknown, expectedRevision?: string, requestedRenames?: Record<string, string>): Promise<NarrasonConfig> {
     return this.mutate(async () => {
       if (expectedRevision !== undefined && expectedRevision !== this.revision) {
         throw new VoiceDeletionConflict("配置已发生变化，请重新载入后再保存。");
       }
-      const saved = await this.saveConfigUnlocked(input);
+      const saved = await this.saveConfigUnlocked(input, requestedRenames);
       await this.voiceDeletions.flush(saved, this.secrets);
       return saved;
     });
   }
 
-  private async saveConfigUnlocked(input: unknown): Promise<NarrasonConfig> {
+  private async saveConfigUnlocked(input: unknown, requestedRenames?: Record<string, string>): Promise<NarrasonConfig> {
     const parsed = migrateConfig(input);
+    const assetRenames = personaAssetRenames(this.currentConfig, parsed, requestedRenames);
     parsed.provider.workspaceId = "";
     parsed.provider.llmEndpoint = configuredTextEndpoint(parsed.provider.billingMode);
-    if (parsed.provider.billingMode === "token-plan") {
-      parsed.engine.defaultModel = "qwen-audio-3.0-tts-plus";
-      parsed.provider.enabledModels = ["qwen-audio-3.0-tts-plus"];
-    } else if (parsed.provider.billingMode === "auto") {
-      parsed.engine.defaultModel = "qwen-audio-3.0-tts-plus";
-      parsed.provider.enabledModels = [...modelIds];
-    }
+    // Model selection is independent from billing. Retain all clone targets.
     if (!parsed.personas.some((persona) => persona.id === parsed.activePersonaId)) {
       throw new Error("当前人物不存在。请选择一个有效人物。 ");
     }
-    if (!parsed.provider.enabledModels.includes(parsed.engine.defaultModel)) {
+    if (parsed.engine.defaultModel !== "narrason-auto" && !parsed.provider.enabledModels.includes(parsed.engine.defaultModel)) {
       throw new Error("全局默认档位尚未启用。");
     }
     this.voiceDeletions.assertNoResurrection(this.config, parsed);
     await this.voiceDeletions.stage(removedVoiceIds(this.config, parsed));
-    await this.writeConfig(parsed);
+    const finalizeAssetRename = await this.writeConfig(parsed, assetRenames);
     this.currentConfig = parsed;
+    this.readerCatalogUpdatedAt = await this.assets.writeCatalog(parsed);
+    if (finalizeAssetRename) {
+      try {
+        await finalizeAssetRename();
+        this.personaAssetSyncWarning = null;
+      } catch (error) {
+        this.personaAssetSyncWarning = `配置已保存，但旧人物资源目录尚未清理：${(error as Error).message}`;
+      }
+    }
     return this.config;
   }
 
@@ -384,8 +493,7 @@ export class ConfigStore {
     identity.masterFile = reference;
     identity.masterName = body.fileName;
     identity.masterMimeType = match[1] === "audio/x-wav" ? "audio/wav" : match[1];
-    identity.flashVoiceId = "";
-    identity.plusVoiceId = "";
+    // A replacement master affects future generations; existing clones remain selectable.
     nextPersona.updatedAt = now();
     return this.saveConfigUnlocked(next);
   }
@@ -429,19 +537,34 @@ export class ConfigStore {
     if (!persona) throw new Error("人物不存在。 ");
     const identity = persona.voice.identities.find((entry) => entry.id === identityId);
     if (!identity) throw new Error("声音身份不存在。 ");
-    if (model.endsWith("plus")) identity.plusVoiceId = voiceId.trim();
-    else identity.flashVoiceId = voiceId.trim();
+    const idKey = model === "qwen-audio-3.1-tts-flash" ? "flash31VoiceId" : model.endsWith("plus") ? "plusVoiceId" : "flashVoiceId";
+    const listKey = model === "qwen-audio-3.1-tts-flash" ? "flash31Voices" : model.endsWith("plus") ? "plusVoices" : "flashVoices";
+    const voices = identity[listKey] ?? [];
+    if (identity[idKey] && !voices.some((item) => item.voiceId === identity[idKey])) voices.push({ voiceId: identity[idKey] });
+    if (!voices.some((item) => item.voiceId === voiceId.trim())) voices.push({ voiceId: voiceId.trim(), createdAt: now() });
+    identity[listKey] = voices;
+    identity[idKey] = voiceId.trim();
     persona.updatedAt = now();
     return this.saveConfigUnlocked(next);
   }
 
-  private async writeConfig(config: NarrasonConfig): Promise<void> {
-    await this.assets.prepare(config);
-    await this.assets.writeManifests(config);
-    const disk = { ...config, personas: config.personas.map((persona) => this.assets.diskPersona(persona)) };
+  private async writeConfig(config: NarrasonConfig, renames: PersonaAssetRename[] = []): Promise<(() => Promise<void>) | null> {
+    const assetRename = await this.assets.beginPersonaRenames(renames);
+    let committed = false;
     const temp = `${this.configPath}.${randomUUID()}.tmp`;
-    await writeFile(temp, `${JSON.stringify(disk, null, 2)}\n`, { mode: 0o600 });
-    await rename(temp, this.configPath);
+    try {
+      await this.assets.prepare(config);
+      await this.assets.writeManifests(config);
+      const disk = { ...config, personas: config.personas.map((persona) => this.assets.diskPersona(persona)) };
+      await writeFile(temp, `${JSON.stringify(disk, null, 2)}\n`, { mode: 0o600 });
+      await rename(temp, this.configPath);
+      committed = true;
+    } catch (error) {
+      await rm(temp, { force: true });
+      await assetRename.rollback();
+      throw error;
+    }
+    return committed && renames.length > 0 ? assetRename.commit : null;
   }
 
   private async writeEnv(values: Record<string, string>): Promise<void> {
@@ -494,6 +617,12 @@ export function migrateConfig(input: unknown): NarrasonConfig {
   for (const persona of next.personas ?? []) {
     delete persona.defaultModel;
     if (persona.language) {
+      const legacyTagSetting = persona.language.richLanguageTagsEnabled;
+      const legacyTendencyEnabled = legacyTagSetting === true || (legacyTagSetting === undefined && Boolean(persona.language.richLanguageTags?.trim()));
+      if (persona.language.emotionTagsEnabled === undefined && persona.language.vocalizationTagsEnabled === undefined && legacyTendencyEnabled) {
+        persona.language.emotionTagsEnabled = true;
+        persona.language.vocalizationTagsEnabled = true;
+      }
       persona.language.targetRatio = persona.language.targetRatio ?? next.oralization?.targetRatio ?? persona.language.oralization ?? 0.7;
       persona.language.temperature = persona.language.temperature ?? next.oralization?.temperature ?? persona.language.creativity ?? 0.3;
       delete persona.language.creativity;
@@ -542,6 +671,9 @@ export function migrateConfig(input: unknown): NarrasonConfig {
     delete next.oralization.targetRatio;
   }
   const config = configSchema.parse(next);
+  normalizeVoiceGenerations(config);
+  // Existing installations gain the new clone/synthesis target without changing their default.
+  if (!config.provider.enabledModels.includes("qwen-audio-3.1-tts-flash")) config.provider.enabledModels.unshift("qwen-audio-3.1-tts-flash");
   config.oralization.prompt = buildUnifiedOralizationDocument(config.oralization.rules);
   config.provider.llmEndpoint = configuredTextEndpoint(config.provider.billingMode);
   return config;

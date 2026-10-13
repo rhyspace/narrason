@@ -9,6 +9,34 @@ final class TerminalReaderConfigurationTests: XCTestCase {
         """
         return try TerminalReaderConfiguration(responseData: Data(json.utf8))
     }
+    func testVoiceGenerationsSelectAndRemoveWithoutLosingOtherModels() throws {
+        var sound = try fixture().readers[0].sounds[0]
+        XCTAssertEqual(sound.clones(.flash).map(\.id), ["flash-original"])
+        sound.value["flashVoices"] = .array([
+            .object(["voiceId": .string("flash-original")]),
+            .object(["voiceId": .string("flash-new"), "futureField": .bool(true)])
+        ])
+        sound.selectClone("flash-new", model: .flash)
+        XCTAssertEqual(sound.voiceID(.flash), "flash-new")
+        XCTAssertEqual(sound.clones(.flash).count, 2)
+        sound.removeClone("flash-new", model: .flash)
+        XCTAssertEqual(sound.voiceID(.flash), "flash-original")
+        XCTAssertEqual(sound.voiceID(.plus), "plus-original")
+        sound.removeClone("flash-original", model: .flash)
+        XCTAssertEqual(sound.voiceID(.flash), "")
+        XCTAssertTrue(sound.clones(.flash).isEmpty)
+    }
+    func testRichLanguageSwitchPreservesLegacyTendency() throws {
+        var reader = try fixture().readers[0]
+        XCTAssertFalse(reader.richLanguageTagsEnabled)
+        reader.setText(.richLanguageTags, "适当增加合适标签")
+        XCTAssertTrue(reader.richLanguageTagsEnabled)
+        reader.richLanguageTagsEnabled = false
+        XCTAssertFalse(reader.richLanguageTagsEnabled)
+        XCTAssertEqual(reader.text(.richLanguageTags), "适当增加合适标签")
+        reader.richLanguageTagsEnabled = true
+        XCTAssertTrue(reader.richLanguageTagsEnabled)
+    }
     func testNativeEditPreservesUnknownFieldsAndSeparateVoiceIDs() throws {
         var configuration = try fixture()
         var readers = configuration.readers
@@ -18,6 +46,12 @@ final class TerminalReaderConfigurationTests: XCTestCase {
         try configuration.validate()
         XCTAssertEqual(configuration.value["provider", "futureOption"].string, "preserve")
         XCTAssertEqual(configuration.readers[0].value["futureReaderOption", "keep"].bool, true)
+        XCTAssertEqual(readers[0].sounds[0].voiceID(.flash31), "")
+        var sound = readers[0].sounds[0]
+        sound.value["flash31VoiceId"] = .string("flash31-new")
+        XCTAssertEqual(sound.voiceID(.flash31), "flash31-new")
+        XCTAssertEqual(sound.voiceID(.flash), "flash-original")
+        XCTAssertEqual(sound.voiceID(.plus), "plus-original")
         XCTAssertEqual(readers[0].sounds[0].voiceID(.flash), "flash-original")
         XCTAssertEqual(readers[0].sounds[0].voiceID(.plus), "plus-original")
         XCTAssertTrue(readers[0].sounds[0].normalizeVolume)
@@ -49,7 +83,8 @@ final class TerminalReaderConfigurationTests: XCTestCase {
         var configuration = try fixture()
         let original = configuration.readers[0]
         let second = original.copyAsNewReader()
-        let third = original.copyAsNewReader()
+        var third = original.copyAsNewReader()
+        third.setText(.name, "第三位朗读者")
         configuration.readers = [original, second, third]
         configuration.moveReader(from: 2, to: 0)
         XCTAssertEqual(configuration.readers.map(\.id), [third.id, original.id, second.id])
@@ -68,6 +103,25 @@ final class TerminalReaderConfigurationTests: XCTestCase {
         configuration.moveReader(from: 0, to: 0)
         XCTAssertEqual(configuration, unchanged)
         try configuration.validate()
+    }
+    func testOrderedNamesPromoteDisplayNameWithoutChangingIDOrVoices() throws {
+        var configuration = try fixture()
+        var reader = configuration.readers[0]
+        let id = reader.id, voices = reader.sounds
+        reader.value["aliases"] = .array([.string("Lumi"), .string("小彤")])
+        XCTAssertEqual(reader.orderedNames, ["朗读者", "Lumi", "小彤"])
+        reader.orderedNames = ["Lumi", "朗读者", "小彤"]
+        XCTAssertEqual(reader.name, "Lumi")
+        XCTAssertEqual(reader.value["aliases"].array.map(\.string), ["朗读者", "小彤"])
+        reader.orderedNames.removeFirst()
+        XCTAssertEqual(reader.name, "朗读者")
+        XCTAssertEqual(reader.id, id)
+        XCTAssertEqual(reader.sounds, voices)
+        XCTAssertEqual(reader.copyAsNewReader().orderedNames, ["新朗读者"])
+        configuration.readers = [reader]
+        try configuration.validate()
+        let restored = try JSONDecoder().decode(TerminalConfigurationValue.self, from: JSONEncoder().encode(configuration.value))
+        XCTAssertEqual(TerminalReaderConfiguration(value: restored).readers[0].orderedNames, reader.orderedNames)
     }
     func testNativeDragInsertionGapsAndMultipleRows() throws {
         var configuration = try fixture()
@@ -156,7 +210,9 @@ final class TerminalReaderConfigurationTests: XCTestCase {
     private func mockService() -> TerminalReaderService {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ReaderMockProtocol.self]
-        return TerminalReaderService(serviceURL: URL(string: "http://127.0.0.1:17831/prefix")!, session: URLSession(configuration: configuration))
+        let cacheRoot = FileManager.default.temporaryDirectory.appendingPathComponent("reader-service-tests-" + UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: cacheRoot) }
+        return TerminalReaderService(serviceURL: URL(string: "http://127.0.0.1:17831/prefix")!, session: URLSession(configuration: configuration), cacheRoot: cacheRoot)
     }
 }
 private final class ReaderMockState: @unchecked Sendable {

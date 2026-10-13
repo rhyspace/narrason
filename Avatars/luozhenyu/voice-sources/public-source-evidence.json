@@ -1,0 +1,57 @@
+{
+  "episode": {
+    "eid": "6abb67ca195d838e2aeb800c",
+    "pid": "673c81c8937dac13cc53bd8c",
+    "title": "《文明之旅》公元1126年完整版正片：皇帝为什么不负责？",
+    "duration": 3453,
+    "pubDate": "2026-09-30T02:00:00.000Z",
+    "status": "NORMAL",
+    "payType": "FREE",
+    "isPrivateMedia": false,
+    "enclosure": {
+      "url": "https://media.xyzcdn.net/673c81c8937dac13cc53bd8c/lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a"
+    },
+    "media": {
+      "id": "673c81c8937dac13cc53bd8c/lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a",
+      "size": 55898534,
+      "mimeType": "audio/mp4",
+      "source": {
+        "mode": "PUBLIC",
+        "url": "https://media.xyzcdn.net/673c81c8937dac13cc53bd8c/lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a"
+      }
+    }
+  },
+  "podcast_identity": {
+    "title": "文明之旅",
+    "author": "罗振宇文明之旅",
+    "description": "一档人文历史类长视频节目，计划从公元1000年开始，一直持续20年",
+    "payType": "FREE",
+    "podcasters": [
+      {
+        "uid": "673aea61edce67104a00780d",
+        "avatar": {
+          "picture": {
+            "picUrl": "https://image.xyzcdn.net/FnDYN3Pm4Ywd41dJBowID8bI1B2H.jpg",
+            "width": 1533,
+            "height": 1533,
+            "format": "jpeg",
+            "thumbnailUrl": "https://image.xyzcdn.net/FnDYN3Pm4Ywd41dJBowID8bI1B2H.jpg@thumbnail",
+            "smallPicUrl": "https://image.xyzcdn.net/FnDYN3Pm4Ywd41dJBowID8bI1B2H.jpg@small",
+            "middlePicUrl": "https://image.xyzcdn.net/FnDYN3Pm4Ywd41dJBowID8bI1B2H.jpg@middle",
+            "largePicUrl": "https://image.xyzcdn.net/FnDYN3Pm4Ywd41dJBowID8bI1B2H.jpg@large"
+          }
+        },
+        "nickname": "罗胖罗振宇",
+        "bio": "我是得到的罗振宇，一个死磕时间的胖子。",
+        "type": "USER",
+        "isNicknameSet": true,
+        "gender": "THIRD",
+        "isCancelled": false,
+        "ipLoc": "四川",
+        "readTrackInfo": {}
+      }
+    ]
+  },
+  "apple_podcast_page": "https://podcasts.apple.com/cn/podcast/id1820356085",
+  "rss": "https://feed.xyzfm.space/c46m9vpyxnup"
+}

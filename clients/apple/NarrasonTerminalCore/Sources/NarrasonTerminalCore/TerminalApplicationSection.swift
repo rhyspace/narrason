@@ -9,9 +9,9 @@ public enum TerminalApplicationSection: String, CaseIterable, Identifiable, Send
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .library: "播客库"
-        case .readers: "朗读者"
-        case .settings: "设置项"
+        case .library: "播客"
+        case .readers: "朗读"
+        case .settings: "设置"
         }
     }
 

@@ -1,0 +1,25 @@
+[aist#0:0/pcm_s16le @ 0xc53014180] Guessed Channel Layout: mono
+Input #0, wav, from 'voices/2026-10-02/luozhenyu/sample.wav':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Duration: 00:00:10.90, bitrate: 384 kb/s
+  Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 24000 Hz, mono, s16, 384 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (pcm_s16le (native) -> pcm_s16le (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Audio: pcm_s16le, 24000 Hz, mono, s16, 384 kb/s
+    Metadata:
+      encoder         : Lavc63.1.101 pcm_s16le
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_start: 0
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_end: 0.27125 | silence_duration: 0.27125
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_start: 4.415708
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_end: 5.429833 | silence_duration: 1.014125
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_start: 7.907458
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_end: 8.225 | silence_duration: 0.317542
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_start: 10.640125
+[Parsed_silencedetect_0 @ 0xc52c10f00] silence_end: 10.9 | silence_duration: 0.259875
+[out#0/null @ 0xc52c106c0] video:0KiB audio:511KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+size=N/A time=00:00:10.90 bitrate=N/A speed=3.58e+03x elapsed=0:00:00.00    

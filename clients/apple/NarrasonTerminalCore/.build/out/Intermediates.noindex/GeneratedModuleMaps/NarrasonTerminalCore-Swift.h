@@ -346,6 +346,8 @@ extern "C" {
 #if __has_warning("-Watimport-in-framework-header")
 #pragma clang diagnostic ignored "-Watimport-in-framework-header"
 #endif
+@import AVFAudio;
+@import ObjectiveC;
 #endif
 
 #endif // defined(__OBJC__)
@@ -368,6 +370,14 @@ extern "C" {
 #endif
 
 #if defined(__OBJC__)
+
+@class AVAudioPlayer;
+/// Auditions are independent from narration history and system Now Playing metadata.
+SWIFT_CLASS("_TtC20NarrasonTerminalCore27TerminalReaderPreviewPlayer")
+@interface TerminalReaderPreviewPlayer : NSObject <AVAudioPlayerDelegate>
+- (void)audioPlayerDidFinishPlaying:(AVAudioPlayer * _Nonnull)player successfully:(BOOL)flag;
+- (nonnull instancetype)init OBJC_DESIGNATED_INITIALIZER;
+@end
 
 #endif // defined(__OBJC__)
 #if __has_attribute(external_source_symbol)

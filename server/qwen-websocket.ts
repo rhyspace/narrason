@@ -16,12 +16,16 @@ export type QwenWebSocketOptions = {
   rate: number;
   pitch: number;
   instruction: string;
+  singleInput?: boolean;
   factory?: QwenWebSocketFactory;
   onAudioStart?: () => void;
   onAudioChunk?: (bytes: Buffer) => void;
 };
 
+export type TtsTokenUsage = { inputTokens: number; outputTokens: number; totalTokens: number };
+
 export type QwenWebSocketResult = {
+  tokenUsage?: TtsTokenUsage;
   bytes: Buffer;
   totalMs: number;
   audioTransferMs: number;
@@ -29,6 +33,7 @@ export type QwenWebSocketResult = {
 };
 
 type ServerEvent = {
+  payload?: { usage?: { input_tokens?: unknown; output_tokens?: unknown } };
   header?: {
     event?: string;
     task_id?: string;
@@ -50,7 +55,9 @@ export class QwenWebSocketSynthesis {
   private firstAudioAt = 0;
   private lastAudioAt = 0;
   private settled = false;
+  private tokenUsage?: TtsTokenUsage;
   private taskStarted = false;
+  private textSubmissions = 0;
   private cancelRequested = false;
   private connectTimeout: ReturnType<typeof setTimeout> | null = null;
   private inactivityTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -114,7 +121,9 @@ export class QwenWebSocketSynthesis {
             rate: this.options.rate,
             pitch: this.options.pitch,
             instruction: this.options.instruction,
-            enable_ssml: false,
+            // Matches DashScope SpeechSynthesizer.call for single-input plain
+            // text (including rich-language tags); we do not generate SSML.
+            enable_ssml: this.options.singleInput === true,
           },
           input: {},
         },
@@ -132,6 +141,10 @@ export class QwenWebSocketSynthesis {
 
   sendText(text: string): void {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) throw new RequestError("千问 WebSocket 尚未就绪。", 502, "provider_error");
+    if (this.options.singleInput && (this.textSubmissions > 0 || Array.from(text).length > 20_000)) {
+      throw new RequestError("单向流式仅允许一次提交，完整口播稿不能超过 20,000 字符。", 400, "invalid_request_error");
+    }
+    this.textSubmissions += 1;
     this.socket.send(JSON.stringify({
       header: { action: "continue-task", task_id: this.taskId, streaming: "duplex" },
       payload: { input: { text } },
@@ -150,6 +163,7 @@ export class QwenWebSocketSynthesis {
     if (!this.chunks.length) throw new RequestError("千问 WebSocket 没有返回音频。", 502, "provider_error");
     return {
       bytes: Buffer.concat(this.chunks),
+      ...(this.tokenUsage ? { tokenUsage: this.tokenUsage } : {}),
       totalMs: elapsedMs(this.startedAt),
       audioTransferMs: this.firstAudioAt ? Math.max(0, Math.round(this.lastAudioAt - this.firstAudioAt)) : 0,
       firstAudioMs: this.firstAudioAt ? Math.max(0, Math.round(this.firstAudioAt - this.startedAt)) : 0,
@@ -202,6 +216,16 @@ export class QwenWebSocketSynthesis {
     try { payload = JSON.parse(event.data) as ServerEvent; }
     catch { return; }
     if (payload.header?.task_id && payload.header.task_id !== this.taskId) return;
+    // Usage is a request-to-date snapshot; do not sum sentence and final events.
+    // Usage is a request-to-date snapshot; do not sum sentence and final events.
+    if (["result-generated", "task-finished"].includes(payload.header?.event ?? "")) {
+      const usage = payload.payload?.usage;
+      if (usage && [usage.input_tokens, usage.output_tokens].every((value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0)) {
+        const inputTokens = usage.input_tokens as number;
+        const outputTokens = usage.output_tokens as number;
+        this.tokenUsage = { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+      }
+    }
     if (payload.header?.event === "task-started") {
       this.taskStarted = true;
       this.clearConnectTimeout();

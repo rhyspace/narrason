@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "S79N36J3FG"
     CODE_SIGN_STYLE: Automatic
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 packages:
@@ -26,6 +26,7 @@ targets:
       - path: Narrason/Resources/Lucide/LICENSE
     dependencies:
       - package: NarrasonTerminalCore
+      - target: NarrasonControls
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios
@@ -36,5 +37,21 @@ targets:
         # until a paid Apple Developer Team is available.
         NARRASON_ICLOUD_ENTITLEMENTS_FILE: Narrason/Narrason.Local.entitlements
         CODE_SIGN_ENTITLEMENTS: "$(NARRASON_ICLOUD_ENTITLEMENTS_FILE)"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: false
+  NarrasonControls:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NarrasonControls
+      - path: Narrason/Intents/NarrateClipboardIntent.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.controls
+        PRODUCT_NAME: NarrasonControls
+        INFOPLIST_FILE: NarrasonControls/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: false
+        APPLICATION_EXTENSION_API_ONLY: true
+        SKIP_INSTALL: true
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_CONTROLS_EXTENSION"

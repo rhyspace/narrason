@@ -32,8 +32,8 @@ public struct TerminalPlayerIdentity: Sendable {
         TerminalPlayerInformation.requestSettings(compression: compression, speed: speed)
     }
 
-    public func avatar(in configuration: TerminalConfiguration?) -> TerminalAvatar {
-        guard let personaID else { return .appIcon }
+    public func avatar(in configuration: TerminalConfiguration?, isNarrating: Bool = true) -> TerminalAvatar {
+        guard isNarrating, let personaID else { return .appIcon }
         return TerminalAvatar(persona: persona(in: configuration), fallbackName: personaID)
     }
 }
@@ -49,7 +49,7 @@ public struct TerminalAvatar: Equatable, Sendable {
     public init(persona: TerminalPersona?, fallbackName: String, usesAppIcon: Bool = false) {
         self.usesAppIcon = usesAppIcon
         name = persona?.name ?? fallbackName
-        if let value = persona?.avatar, value.count <= 100000,
+        if let value = persona?.avatar, value.count <= NarrasonTerminalContract.avatarMaxCharacters,
            value.hasPrefix("data:image/"), let comma = value.firstIndex(of: ",") {
             imageData = Data(base64Encoded: String(value[value.index(after: comma)...]))
         } else {

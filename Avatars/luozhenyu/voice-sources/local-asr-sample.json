@@ -1,0 +1,28 @@
+{
+  "engine": "faster-whisper base int8",
+  "execution": "local-only with preexisting cached model",
+  "source_file": "sample.wav",
+  "segments": [
+    {
+      "start_seconds": 0.0,
+      "end_seconds": 4.86,
+      "text": "當時皇河岸邊 南岸連一個首軍都沒有",
+      "no_speech_prob": 0.0011061164550483227,
+      "avg_logprob": -0.45241663853327435
+    },
+    {
+      "start_seconds": 4.86,
+      "end_seconds": 8.06,
+      "text": "這時候金兵來了皇河北岸",
+      "no_speech_prob": 0.0011061164550483227,
+      "avg_logprob": -0.45241663853327435
+    },
+    {
+      "start_seconds": 8.06,
+      "end_seconds": 10.96,
+      "text": "他們也未來也發酬 怎麼過河呢",
+      "no_speech_prob": 0.0011061164550483227,
+      "avg_logprob": -0.45241663853327435
+    }
+  ]
+}

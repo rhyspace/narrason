@@ -132,9 +132,11 @@ var TERMINAL_CONTRACT = {
       "png",
       "webp"
     ],
-    "maxCharacters": 1e5,
+    "maxCharacters": 2e6,
     "fallback": "persona-initial",
-    "historyResolution": "record.voice -> configuration.personas.id"
+    "historyResolution": "record.voice -> configuration.personas.id",
+    "maxDimension": 1024,
+    "jpegQuality": 0.95
   },
   "playbackIdentity": {
     "event": "metadata",

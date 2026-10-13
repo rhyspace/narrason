@@ -1,0 +1,25 @@
+{
+  "source": "https://www.xiaoyuzhoufm.com/episode/66a8bd6a33ddcbb53c213652",
+  "title": "【硬核】一口气了解外汇",
+  "excerpt_start_seconds": 1086.0,
+  "excerpt_end_seconds": 1106.84,
+  "processing": "Local Demucs htdemucs two-stem vocals; mono PCM16 24000 Hz; 8 ms edge fades; no tempo or pitch change",
+  "original": {
+    "duration": 20.80441666666667,
+    "peak_dBFS": -2.0018515586853027,
+    "clip_samples": 0,
+    "frame_rms_5th_dBFS": -37.147216796875,
+    "frame_rms_median_dBFS": -22.781227111816406,
+    "sha256": "a3bdfbe68b2804921c4d13634cdeea2f211a9877ecfedf1875dc74b80391ad2d"
+  },
+  "master": {
+    "duration": 20.84,
+    "peak_dBFS": -2.1302995681762695,
+    "clip_samples": 0,
+    "frame_rms_5th_dBFS": -82.19216918945312,
+    "frame_rms_median_dBFS": -23.33203887939453,
+    "sha256": "bddf6cc4b149259bd9d45488ba0ef520ec7ee974451492fd92ffc98c27ea9420"
+  },
+  "asr_text": "这样一来 当下的货币标词在结合率率曲线它就可以衡量这个国家当中任意一个时刻的价格任意一个时刻的商品这个一围的标词就会被延展成一个二围的坐标平面多的这个维度就是时间而每一个拥有独立货币体系的国家都有自己的这么一套坐标平面",
+  "characters_per_second": 5.182341650671805
+}

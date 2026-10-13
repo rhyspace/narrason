@@ -1,0 +1,37 @@
+{
+  "source" : "\/Users\/caoyunyu\/Library\/Mobile Documents\/iCloud~md~obsidian\/Documents\/Racio\/Code\/Narrason\/clients\/ios\/Narrason\/Intents\/NarrasonShortcuts.swift",
+  "tables" : {
+    "AppShortcuts" : [
+      {
+        "appShortcutMetadata" : [
+          {
+            "actionIdentifier" : "NarrateTextIntent",
+            "index" : 0,
+            "parameterDisplayRepresentations" : {
+
+            },
+            "parameterTypes" : {
+
+            },
+            "title" : "Narrate with Narrason"
+          }
+        ],
+        "key" : "Narrate with ${applicationName}",
+        "location" : {
+          "startingColumn" : 0,
+          "startingLine" : 4
+        },
+        "values" : [
+          "Narrate with ${applicationName}",
+          "Read this with ${applicationName}"
+        ]
+      }
+    ],
+    "Localizable" : [
+      {
+        "key" : "Narrate ${text} with Narrason"
+      }
+    ]
+  },
+  "version" : 2
+}

@@ -1,0 +1,11 @@
+{
+  "id": "voice_0D8D98AD0DE0",
+  "name": "外汇正式播客 · 干净讲解版",
+  "flashVoiceId": "qwen-audio-3.0-tts-flash-xiaolinshu-72e18e5cc24b4b368eb16b08a7ef4e91",
+  "plusVoiceId": "qwen-audio-3.0-tts-plus-xiaolinshu-d1ca171c495b4c44b354d10c5e319581",
+  "masterFile": "Avatars/xiaolinshuo/voices/voice_0D8D98AD0DE0/masters/bddf6cc4b149259bd9d45488ba0ef520ec7ee974451492fd92ffc98c27ea9420.wav",
+  "masterName": "master-clean.wav",
+  "masterMimeType": "audio/wav",
+  "enableVolumeNormalization": true,
+  "previewPrompt": "真正让人记住的，往往不是答案，而是抵达答案的过程。"
+}

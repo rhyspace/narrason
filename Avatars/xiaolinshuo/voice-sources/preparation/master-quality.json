@@ -1,0 +1,14 @@
+{
+  "source_range_seconds": [
+    12.3,
+    34.34
+  ],
+  "duration_seconds": 22.04,
+  "format": "WAV PCM s16le mono 24000 Hz",
+  "sha256": "b7ef5975d7eb0720e93e42388674cdbec8ac52cc1fffb211648aeec32eda9a99",
+  "peak_dbfs": -1.6009776592254639,
+  "rms_dbfs": -19.46451194184286,
+  "clipped_samples": 0,
+  "local_whisper_transcript": "你看我们也换了个新背景轻松一点不那么严肃这次我就不想用那种一个问题回答一个问题回答这种一文一达的形式我可能更想像咱们日常视频那样整理出来一个框架慢慢这么深入的聊符合咱们一贯的风格比较有逻辑性我是详细整理了大家感兴趣的各种问题包括私信的评论的还有很多我在可能网上刷到的关于我的一些讨论",
+  "limits": "Local ASR and signal metrics only; speaker resemblance, background music and perceptual quality have not been accepted by human listening. Candidate is not uploaded or cloned."
+}

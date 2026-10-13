@@ -1,0 +1,111 @@
+{
+  "id": "f2f8df3d-2a61-4b31-8d99-92fc325b4dc4",
+  "requestedAt": "2026-10-02T14:36:54.316Z",
+  "status": "succeeded",
+  "endpoint": "/api/preview",
+  "transport": "http",
+  "protocol": "settings-preview",
+  "source": "Web 设置预览",
+  "terminalId": "web-settings-preview",
+  "request": {
+    "model": "narrason-auto",
+    "personaId": "xiaolinshuo",
+    "personaName": "小Lin说",
+    "voiceIdentityId": "voice_C517023F1E76",
+    "voiceIdentityName": "本人公开节目 · 22 秒模板",
+    "format": "mp3",
+    "sampleRate": 24000,
+    "speed": 1,
+    "speedSource": "persona",
+    "oralizationRatio": 0.7,
+    "instructionsChars": 0,
+    "inputChars": 76,
+    "inputSha256": "7332ed8f300c8d42f36b9acf2b90fa930cb23aba87c0fc6222fcdb6541538282"
+  },
+  "service": {
+    "billingMode": "auto",
+    "languageModel": "qwen3.6-flash",
+    "thinkingEnabled": false
+  },
+  "stages": [
+    {
+      "stage": "queued",
+      "at": "2026-10-02T14:36:54.316Z",
+      "elapsedMs": 0
+    },
+    {
+      "stage": "preparing",
+      "at": "2026-10-02T14:36:54.328Z",
+      "elapsedMs": 0,
+      "current": 0,
+      "total": 0
+    },
+    {
+      "stage": "oralizing",
+      "at": "2026-10-02T14:36:54.336Z",
+      "elapsedMs": 8,
+      "current": 1,
+      "total": 1
+    },
+    {
+      "stage": "synthesizing",
+      "at": "2026-10-02T14:36:54.995Z",
+      "elapsedMs": 667,
+      "current": 1,
+      "total": 1
+    },
+    {
+      "stage": "downloading",
+      "at": "2026-10-02T14:36:56.166Z",
+      "elapsedMs": 1838,
+      "current": 3,
+      "total": 1
+    }
+  ],
+  "startedAt": "2026-10-02T14:36:54.327Z",
+  "completedAt": "2026-10-02T14:36:58.851Z",
+  "result": {
+    "providerModel": "qwen-audio-3.0-tts-flash",
+    "providerRoute": "payg",
+    "upstream": {
+      "accessPoint": "按量付费",
+      "textEndpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1/responses",
+      "speechEndpoint": "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+      "speechTransport": "websocket"
+    },
+    "fallbackReason": "token-plan-unpurchased",
+    "audioBytes": 413851,
+    "segments": 3,
+    "timings": {
+      "queueWaitMs": 12,
+      "prepareMs": 7,
+      "oralizeMs": 921,
+      "ttsMs": 3946,
+      "downloadMs": 2679,
+      "mergeMs": 0,
+      "totalMs": 4535,
+      "segments": 1
+    },
+    "textStats": {
+      "inputChars": 76,
+      "oralizedChars": 121,
+      "targetRatio": 0.7
+    },
+    "tokenUsage": {
+      "promptTokens": 650,
+      "completionTokens": 76,
+      "totalTokens": 726,
+      "cachedInputTokens": 0
+    },
+    "metrics": {
+      "actualCompressionRatio": 1.5921052631578947,
+      "textFirstTokenMs": 418,
+      "textTotalMs": 921,
+      "textCharsPerSecond": 131.3789359391965,
+      "voiceFirstAudioMs": 1850,
+      "voiceTotalMs": 3946,
+      "audioDurationMs": 0,
+      "rtf": null
+    }
+  }
+}

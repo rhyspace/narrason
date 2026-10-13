@@ -26,6 +26,12 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
     private let canActivateArtwork: Bool
     private let artworkAccessory: ArtworkAccessory
     private let identityLine: String?
+    private let artworkConnectionStatus: TerminalConnectionStatus?
+    private let playbackActionLabel: String?
+    private let isFavorite: Bool
+    private let canFavorite: Bool
+    private let toggleFavorite: (() -> Void)?
+    private let showsPlaybackDetails: Bool
 
     public init(
         title: String, identity: TerminalPlayerIdentity, configuration: TerminalConfiguration?,
@@ -35,7 +41,10 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
         stop: @escaping () -> Void, skip: @escaping (TimeInterval) -> Void,
         artwork: TerminalAvatar? = nil, artworkAction: (() -> Void)? = nil,
         artworkActionLabel: String = "开始朗读", canActivateArtwork: Bool = true,
-        identityLine: String? = nil, @ViewBuilder artworkAccessory: () -> ArtworkAccessory
+        identityLine: String? = nil, artworkConnectionStatus: TerminalConnectionStatus? = nil,
+        playbackActionLabel: String? = nil, showsPlaybackDetails: Bool = true,
+        isFavorite: Bool = false, canFavorite: Bool = true, toggleFavorite: (() -> Void)? = nil,
+        @ViewBuilder artworkAccessory: () -> ArtworkAccessory
     ) {
         self.title = title
         self.identity = identity
@@ -57,6 +66,12 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
         self.canActivateArtwork = canActivateArtwork
         self.artworkAccessory = artworkAccessory()
         self.identityLine = identityLine
+        self.artworkConnectionStatus = artworkConnectionStatus
+        self.playbackActionLabel = playbackActionLabel
+        self.isFavorite = isFavorite
+        self.canFavorite = canFavorite
+        self.toggleFavorite = toggleFavorite
+        self.showsPlaybackDetails = showsPlaybackDetails
     }
 
     private var compact: Bool { density == .compact }
@@ -67,13 +82,13 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
             HStack(spacing: compact ? 9 : 12) {
                 if let artworkAction {
                     Button(action: artworkAction) {
-                        TerminalPersonaAvatar(avatar: artwork ?? identity.avatar(in: configuration), size: compact ? 32 : 42)
+                        playerArtwork
                     }
                     .disabled(!canActivateArtwork)
                     .accessibilityLabel(artworkActionLabel)
                     .help(artworkActionLabel)
                 } else {
-                    TerminalPersonaAvatar(avatar: artwork ?? identity.avatar(in: configuration), size: compact ? 32 : 42)
+                    playerArtwork
                 }
                 artworkAccessory
                 VStack(alignment: .leading, spacing: compact ? 3 : 4) {
@@ -87,60 +102,76 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if let toggleFavorite, showsPlaybackDetails {
+                    TerminalFavoriteButton(isFavorite: isFavorite, action: toggleFavorite)
+                        .disabled(!canFavorite)
+                }
                 Button(action: togglePlayback) {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(compact ? .system(size: 12, weight: .semibold) : .body.weight(.semibold))
+                        .font(compact ? .system(size: 14, weight: .semibold) : .body.weight(.semibold))
                         .foregroundStyle(.white)
-                        .frame(width: compact ? 30 : 44, height: compact ? 30 : 44)
+                        .frame(width: compact ? 34 : 44, height: compact ? 34 : 44)
                         .background(accent.opacity(canPlay ? 1 : 0.4), in: Circle())
                 }
                 .disabled(!canPlay)
 #if os(macOS)
                 .keyboardShortcut(.space, modifiers: [])
 #endif
-                .accessibilityLabel(isPlaying ? "暂停播放" : "继续播放")
+                .accessibilityLabel(playbackActionLabel ?? (isPlaying ? "暂停播放" : "继续播放"))
+                .help(playbackActionLabel ?? (isPlaying ? "暂停播放" : "继续播放"))
                 Button(action: stop) {
                     Image(systemName: "stop.fill")
-                        .font(compact ? .system(size: 10) : .caption)
-                        .frame(width: compact ? 22 : 32, height: compact ? 30 : 44)
+                        .font(compact ? .system(size: 12) : .caption)
+                        .frame(width: compact ? 28 : 32, height: compact ? 34 : 44)
                 }
                 .disabled(!canStop)
                 .accessibilityLabel("停止播放")
             }
-            HStack(spacing: 6) {
-                Text(characterCounts).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(identity.settingsLine).lineLimit(1).fixedSize()
-                    .accessibilityLabel("压缩率与语速")
-                    .accessibilityValue(identity.settingsLine)
-                Text(TerminalPlayerInformation.timeline(current: currentTime, duration: duration))
-                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
-            HStack(spacing: compact ? 7 : 10) {
-                Button { skip(-15) } label: {
-                    Image(systemName: "gobackward.15")
-                        .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
+            if showsPlaybackDetails {
+                HStack(spacing: 6) {
+                    Text(characterCounts).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(identity.settingsLine).lineLimit(1).fixedSize()
+                        .accessibilityLabel("压缩率与语速")
+                        .accessibilityValue(identity.settingsLine)
+                    Text(TerminalPlayerInformation.timeline(current: currentTime, duration: duration))
+                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .disabled(!canSeek)
-                .accessibilityLabel("后退 15 秒")
-                Slider(value: $currentTime, in: 0...max(duration, 1))
-#if os(macOS)
-                    .controlSize(.mini)
-#endif
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                HStack(spacing: compact ? 7 : 10) {
+                    Button { skip(-15) } label: {
+                        Image(systemName: "gobackward.15")
+                            .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
+                    }
                     .disabled(!canSeek)
-                    .accessibilityLabel("播放进度")
-                Button { skip(15) } label: {
-                    Image(systemName: "goforward.15")
-                        .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
+                    .accessibilityLabel("后退 15 秒")
+                    Slider(value: $currentTime, in: 0...max(duration, 1))
+    #if os(macOS)
+                        .controlSize(.mini)
+    #endif
+                        .disabled(!canSeek)
+                        .accessibilityLabel("播放进度")
+                    Button { skip(15) } label: {
+                        Image(systemName: "goforward.15")
+                            .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
+                    }
+                    .disabled(!canSeek)
+                    .accessibilityLabel("前进 15 秒")
                 }
-                .disabled(!canSeek)
-                .accessibilityLabel("前进 15 秒")
+                .font(compact ? .system(size: 12, weight: .semibold) : .subheadline)
             }
-            .font(compact ? .system(size: 12, weight: .semibold) : .subheadline)
         }
         .buttonStyle(.plain)
+    }
+
+    private var playerArtwork: some View {
+        TerminalPersonaAvatar(avatar: artwork ?? identity.avatar(in: configuration), size: compact ? 38 : 42)
+            .overlay(alignment: .bottomTrailing) {
+                if let artworkConnectionStatus {
+                    TerminalConnectionBadge(status: artworkConnectionStatus).offset(x: 2, y: 2)
+                }
+            }
     }
 }
 
@@ -151,12 +182,14 @@ extension TerminalNarrationPlayer where ArtworkAccessory == EmptyView {
         characterCounts: String, currentTime: Binding<TimeInterval>, duration: TimeInterval,
         isPlaying: Bool, canPlay: Bool, canStop: Bool, canSeek: Bool,
         density: Density = .regular, togglePlayback: @escaping () -> Void,
-        stop: @escaping () -> Void, skip: @escaping (TimeInterval) -> Void
+        stop: @escaping () -> Void, skip: @escaping (TimeInterval) -> Void,
+        isFavorite: Bool = false, canFavorite: Bool = true, toggleFavorite: (() -> Void)? = nil
     ) {
         self.init(title: title, identity: identity, configuration: configuration,
                   characterCounts: characterCounts, currentTime: currentTime, duration: duration,
                   isPlaying: isPlaying, canPlay: canPlay, canStop: canStop, canSeek: canSeek,
                   density: density, togglePlayback: togglePlayback, stop: stop, skip: skip,
+                  isFavorite: isFavorite, canFavorite: canFavorite, toggleFavorite: toggleFavorite,
                   artworkAccessory: { EmptyView() })
     }
 }

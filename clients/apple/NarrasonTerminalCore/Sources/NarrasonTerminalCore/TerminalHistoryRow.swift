@@ -27,6 +27,7 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
     private let canPlay: Bool
     private let compact: Bool
     private let openDetail: () -> Void
+    private let toggleFavorite: (() -> Void)?
     private let play: () -> Void
     private let articleArtwork: ArticleArtwork
 
@@ -34,6 +35,7 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
         entry: TerminalHistoryEntry, configuration: TerminalConfiguration?,
         isPlaying: Bool, canPlay: Bool = true, compact: Bool = false,
         openDetail: @escaping () -> Void, play: @escaping () -> Void,
+        toggleFavorite: (() -> Void)? = nil,
         @ViewBuilder articleArtwork: (CGFloat) -> ArticleArtwork
     ) {
         self.entry = entry
@@ -42,6 +44,7 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
         self.canPlay = canPlay
         self.compact = compact
         self.openDetail = openDetail
+        self.toggleFavorite = toggleFavorite
         self.play = play
         self.articleArtwork = articleArtwork(compact ? 54 : 66)
     }
@@ -54,7 +57,7 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
                 HStack(spacing: 12) {
                     TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: configuration), size: artworkSize)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.title)
+                        Text(entry.readableTitle)
                             .font(.body.weight(.semibold))
                             .lineLimit(2)
                             .foregroundStyle(.primary)
@@ -75,14 +78,17 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
                 }
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel("打开 \(entry.title) 的文字详情")
+            .accessibilityLabel("打开 \(entry.readableTitle) 的文字详情")
+            if let toggleFavorite {
+                TerminalFavoriteButton(isFavorite: entry.isFavorite, action: toggleFavorite)
+            }
             Button(action: play) {
                 TerminalHistoryPlaybackArtwork(size: artworkSize, isPlaying: isPlaying) {
                     articleArtwork
                 }
             }
             .disabled(!canPlay)
-            .accessibilityLabel(isPlaying ? "暂停 \(entry.title)" : "播放 \(entry.title)")
+            .accessibilityLabel(isPlaying ? "暂停 \(entry.readableTitle)" : "播放 \(entry.readableTitle)")
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())

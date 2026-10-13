@@ -142,12 +142,15 @@ struct NativeSettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("选择默认文件夹：Narrason") { chooseHistoryFolder() }
+                    Button("Narrason（默认）") { chooseDefaultHistoryFolder() }
+                        .buttonStyle(.borderedProminent)
+                    Button("其他…") { chooseHistoryFolder() }
+                        .buttonStyle(.bordered)
                 }
                 if let historyFolderError {
                     Text(historyFolderError).font(.caption).foregroundStyle(.red)
                 }
-                Text("默认使用 iCloud Drive/Narrason。iPhone 与 Mac 共用其 History 历史库；切换时会合并旧位置及本机记录。")
+                Text("Narrason 使用 App 的共享 iCloud 文件夹；选择“其他”后，iPhone、iPad 与 Mac 需分别授权同一文件夹。切换时会合并旧位置及本机记录。")
                     .font(.caption).foregroundStyle(.secondary)
                 Divider()
                 TerminalHistorySettingsView(
@@ -187,6 +190,17 @@ struct NativeSettingsView: View {
             try TerminalHistoryStore.selectFolder(folder)
             historyFolderName = TerminalHistoryStore.selectedFolderName
             try TerminalHistoryStore().importLocalHistory()
+            model.refreshHistory()
+            historyFolderError = nil
+        } catch {
+            historyFolderError = error.localizedDescription
+        }
+    }
+
+    private func chooseDefaultHistoryFolder() {
+        do {
+            try TerminalHistoryStore.selectDefaultICloudFolder()
+            historyFolderName = TerminalHistoryStore.selectedFolderName
             model.refreshHistory()
             historyFolderError = nil
         } catch {

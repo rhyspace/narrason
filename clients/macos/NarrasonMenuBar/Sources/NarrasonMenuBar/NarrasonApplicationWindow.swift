@@ -18,16 +18,15 @@ struct NarrasonApplicationWindow: View {
     @ObservedObject var navigation: NarrasonApplicationNavigation
 
     @ObservedObject private var readers: ReaderManagementModel
+    @ObservedObject private var player: AudioPlayerController
     init(model: MenuBarModel, navigation: NarrasonApplicationNavigation) {
         self.model = model; self.navigation = navigation; self.readers = navigation.readers
+        self.player = model.player
     }
 
     var body: some View {
-        TerminalApplicationShell(section: $navigation.section) {
-            HStack(spacing: 9) {
-                NarrasonMark().frame(width: 30, height: 30)
-                Text("Narrason").font(.title3.bold())
-            }
+        TerminalApplicationShell(section: $navigation.section, isPlaying: player.isPlaying) {
+            TerminalApplicationBrand(status: model.connectionStatus, description: model.connectionDescription)
         } actions: {
             HStack(spacing: 16) {
                 Button(action: model.performPrimaryAction) {
@@ -49,8 +48,8 @@ struct NarrasonApplicationWindow: View {
         } settings: {
             NativeSettingsView(model: model)
         } player: {
-            MacNarrationPlayer(model: model)
-                .frame(width: 360)
+            MacNarrationPlayer(model: model, openApplication: { navigation.section = .library })
+                .frame(width: 320)
                 .modifier(NarrasonGlassSurface())
                 .shadow(color: .black.opacity(0.12), radius: 16, y: 5)
                 .padding(.bottom, 18)

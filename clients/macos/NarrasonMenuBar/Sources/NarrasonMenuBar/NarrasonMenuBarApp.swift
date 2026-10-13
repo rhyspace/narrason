@@ -54,7 +54,7 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         popover.behavior = .transient
         popover.animates = true
-        popover.contentSize = NSSize(width: 340, height: 130)
+        popover.contentSize = NSSize(width: 320, height: 136)
         let playerHost = NSHostingController(rootView: MenuBarContent(model: model, openApplication: { [weak self] in self?.showApplication(.library) }))
         playerHost.sizingOptions = [.preferredContentSize]
         popover.contentViewController = playerHost

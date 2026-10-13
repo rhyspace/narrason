@@ -1,0 +1,41 @@
+[aist#0:0/pcm_s16le @ 0xc39014180] Guessed Channel Layout: mono
+Input #0, wav, from 'voices/2026-10-02/luozhenyu/master-20s.wav':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Duration: 00:00:22.50, bitrate: 384 kb/s
+  Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 24000 Hz, mono, s16, 384 kb/s
+Stream mapping:
+  Stream #0:0 -> #0:0 (pcm_s16le (native) -> pcm_s16le (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    encoder         : Lavf63.1.101
+  Stream #0:0: Audio: pcm_s16le, 24000 Hz, mono, s16, 384 kb/s
+    Metadata:
+      encoder         : Lavc63.1.101 pcm_s16le
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 0
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 0.273208 | silence_duration: 0.273208
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 3.501
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 3.813667 | silence_duration: 0.312667
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 4.859542
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 5.101375 | silence_duration: 0.241833
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 6.621333
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 6.948667 | silence_duration: 0.327333
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 8.612917
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 8.914917 | silence_duration: 0.302
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 12.32375
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 12.542375 | silence_duration: 0.218625
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 12.542625
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 13.171417 | silence_duration: 0.628792
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 14.23725
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 14.807 | silence_duration: 0.56975
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 17.85925
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 19.055708 | silence_duration: 1.196458
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 19.751042
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 19.948542 | silence_duration: 0.1975
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 20.965542
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 21.178458 | silence_duration: 0.212917
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_start: 22.328542
+[Parsed_silencedetect_0 @ 0xc38c10f00] silence_end: 22.5 | silence_duration: 0.171458
+[out#0/null @ 0xc38c106c0] video:0KiB audio:1055KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+size=N/A time=00:00:22.50 bitrate=N/A speed=1.11e+04x elapsed=0:00:00.00    

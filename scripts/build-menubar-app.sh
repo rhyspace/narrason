@@ -7,7 +7,8 @@ destination_app="$repo_root/dist/Narrason.app"
 staging_root="$(mktemp -d /private/tmp/narrason-app-build.XXXXXX)"
 trap 'rm -rf "$staging_root"' EXIT
 app_root="$staging_root/Narrason.app"
-module_cache_root="$package_root/.build/module-cache"
+build_root="${NARRASON_SWIFT_BUILD_DIR:-$package_root/.build}"
+module_cache_root="$build_root/module-cache"
 swift_sdk="$(xcrun --sdk macosx --show-sdk-path)"
 
 # Some Command Line Tools releases briefly ship a compiler that is newer than
@@ -24,8 +25,8 @@ mkdir -p "$module_cache_root"
 export SDKROOT="$swift_sdk"
 export SWIFTPM_MODULECACHE_OVERRIDE="$module_cache_root"
 export CLANG_MODULE_CACHE_PATH="$module_cache_root"
-swift build --disable-sandbox -c release --sdk "$swift_sdk"
-binary_path="$(swift build --disable-sandbox -c release --sdk "$swift_sdk" --show-bin-path)/NarrasonMenuBar"
+swift build --disable-sandbox --scratch-path "$build_root" -c release --sdk "$swift_sdk"
+binary_path="$(swift build --disable-sandbox --scratch-path "$build_root" -c release --sdk "$swift_sdk" --show-bin-path)/NarrasonMenuBar"
 
 rm -rf "$app_root"
 mkdir -p "$app_root/Contents/MacOS" "$app_root/Contents/Resources"
@@ -37,8 +38,8 @@ cp "$package_root/Resources/NarrasonMenuBarTemplate.png" "$app_root/Contents/Res
 
 cp "$repo_root/clients/ios/Narrason/Resources/Lucide/"{lucide.ttf,codepoints.json} "$app_root/Contents/Resources/"
 
-plutil -replace NarrasonServiceRoot -string "$repo_root" "$app_root/Contents/Info.plist"
-plutil -replace NarrasonServerPayload -string "$repo_root/dist/NarrasonServer" "$app_root/Contents/Info.plist"
+# The installer media is a sibling of the App, never a developer checkout path.
+plutil -replace NarrasonServerPayloadName -string "NarrasonServer" "$app_root/Contents/Info.plist"
 # iCloud-backed checkouts can carry Finder/resource-fork metadata into the
 # bundle. Strip it before codesign so the packaged app remains signable.
 if command -v xattr >/dev/null 2>&1; then

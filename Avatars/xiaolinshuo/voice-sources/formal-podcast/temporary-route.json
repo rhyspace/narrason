@@ -1,0 +1,26 @@
+{
+  "original": {
+    "billingMode": "auto",
+    "workspaceId": "",
+    "region": "cn-beijing",
+    "llmEndpoint": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/responses",
+    "llmModel": "qwen3.6-flash",
+    "llmThinking": false,
+    "enabledModels": [
+      "qwen-audio-3.0-tts-flash",
+      "qwen-audio-3.0-tts-plus"
+    ]
+  },
+  "routed": {
+    "billingMode": "payg",
+    "workspaceId": "",
+    "region": "cn-beijing",
+    "llmEndpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1/responses",
+    "llmModel": "qwen3.6-flash",
+    "llmThinking": false,
+    "enabledModels": [
+      "qwen-audio-3.0-tts-flash",
+      "qwen-audio-3.0-tts-plus"
+    ]
+  }
+}

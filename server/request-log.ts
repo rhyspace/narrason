@@ -1,3 +1,4 @@
+import type { TtsTokenUsage } from "./qwen-websocket.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -7,6 +8,7 @@ export const REQUEST_LOG_MAX_ENTRIES = 5_000;
 export const REQUEST_LOG_RETENTION_DAYS = 180;
 
 export type RequestLogStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+export type RequestLogModelFilter = "3.1-flash" | "3.0-flash" | "3.0-plus";
 export type RequestCancellationReason = "user_cancelled" | "pause_timeout" | "superseded" | "client_disconnected";
 
 export type RequestLogStage = {
@@ -65,6 +67,7 @@ export type RequestLogEntry = {
     textStats: TextStatistics;
     /** Present only when the upstream text model returned exact token usage. */
     tokenUsage?: TokenUsage;
+    ttsTokenUsage?: TtsTokenUsage;
     metrics: {
       actualCompressionRatio: number;
       textFirstTokenMs: number | null;
@@ -92,6 +95,9 @@ export type RequestLogSummary = {
   oralizedChars: number;
   audioBytes: number;
   averageTotalMs: number;
+  ttsTokenUsageRuns: number;
+  ttsInputTokens: number;
+  ttsOutputTokens: number;
   tokenUsageRuns: number;
   promptTokens: number;
   completionTokens: number;
@@ -165,9 +171,14 @@ export class RequestLogStore {
     await this.persist();
   }
 
-  list(limit = 80, status?: RequestLogStatus): RequestLogEntry[] {
+  list(limit = 80, status?: RequestLogStatus | "active", model?: RequestLogModelFilter): RequestLogEntry[] {
     const validLimit = Math.max(1, Math.min(limit, 200));
-    const matching = status ? this.entries.filter((entry) => entry.status === status) : this.entries;
+    const matching = this.entries.filter((entry) => {
+      if (status === "active" && entry.status !== "queued" && entry.status !== "running") return false;
+      if (status && status !== "active" && entry.status !== status) return false;
+      if (model && requestLogModel(entry) !== model) return false;
+      return true;
+    });
     return structuredClone(matching.slice(0, validLimit));
   }
 
@@ -216,6 +227,9 @@ export class RequestLogStore {
       oralizedChars: succeeded.reduce((sum, entry) => sum + (entry.result?.textStats.oralizedChars ?? 0), 0),
       audioBytes: succeeded.reduce((sum, entry) => sum + (entry.result?.audioBytes ?? 0), 0),
       averageTotalMs: succeeded.length ? Math.round(totalDuration / succeeded.length) : 0,
+      ttsTokenUsageRuns: succeeded.filter((entry) => entry.result?.ttsTokenUsage).length,
+      ttsInputTokens: succeeded.reduce((sum, entry) => sum + (entry.result?.ttsTokenUsage?.inputTokens ?? 0), 0),
+      ttsOutputTokens: succeeded.reduce((sum, entry) => sum + (entry.result?.ttsTokenUsage?.outputTokens ?? 0), 0),
       tokenUsageRuns: tokenUsage.runs,
       promptTokens: tokenUsage.promptTokens,
       completionTokens: tokenUsage.completionTokens,
@@ -249,6 +263,21 @@ export class RequestLogStore {
   }
 }
 
+function requestLogModel(entry: RequestLogEntry): RequestLogModelFilter | undefined {
+  const actual = entry.result?.providerModel.toLowerCase();
+  if (actual?.includes("qwen-audio-3.1-tts-flash")) return "3.1-flash";
+  if (actual?.includes("qwen-audio-3.0-tts-flash")) return "3.0-flash";
+  if (actual?.includes("qwen-audio-3.0-tts-plus")) return "3.0-plus";
+
+  // For queued/running or older incomplete records, the requested route is the
+  // only model information available. A completed actual model always wins,
+  // which correctly attributes Token Plan fallback to the model that ran.
+  if (entry.request.model === "narrason-flash-3.1") return "3.1-flash";
+  if (entry.request.model === "narrason-flash") return "3.0-flash";
+  if (entry.request.model === "narrason-plus") return "3.0-plus";
+  return undefined;
+}
+
 function isLogEntry(value: unknown): value is RequestLogEntry {
   return Boolean(value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string" && typeof (value as { requestedAt?: unknown }).requestedAt === "string");
 }
@@ -268,6 +297,10 @@ function normalizeLogEntry(entry: RequestLogEntry): RequestLogEntry {
   const inputChars = result.textStats?.inputChars ?? entry.request.inputChars;
   const oralizedChars = result.textStats?.oralizedChars ?? 0;
   const oldMetrics = result.metrics ?? {};
+  if (!oldMetrics.audioDurationMs && entry.request.format === "pcm" && entry.request.sampleRate > 0) {
+    oldMetrics.audioDurationMs = Math.round(result.audioBytes / (entry.request.sampleRate * 2) * 1_000);
+    oldMetrics.rtf = oldMetrics.audioDurationMs > 0 ? result.timings.ttsMs / oldMetrics.audioDurationMs : null;
+  }
   if (oldMetrics.textFirstTokenMs !== undefined && oldMetrics.voiceFirstAudioMs !== undefined) return entry;
   result.metrics = {
     actualCompressionRatio: inputChars > 0 ? oralizedChars / inputChars : 0,

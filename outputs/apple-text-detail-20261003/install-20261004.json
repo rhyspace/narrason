@@ -1,0 +1,14 @@
+{
+  "installed_app": "/Applications/Narrason.app",
+  "running_pid": 61690,
+  "build": "release; Build complete (12.79s)",
+  "signature_verified": true,
+  "signed_binary_sha256": "c390e3ede80f3302e275b675b17883c2f8f60a9c3eecee47554711b808620beb",
+  "installed_and_dist_match_staged": true,
+  "restart": "old app exited through native quit; installed app launched; one process observed",
+  "connection": "UI reports 服务已连接",
+  "backup_installed": "/private/tmp/narrason-install-20261004/Narrason-installed-before.app",
+  "backup_dist": "/private/tmp/narrason-install-20261004/Narrason-dist-before.app",
+  "managed_service_restarted": false,
+  "verified_at": "2026-10-04T09:20:33.473674+08:00"
+}

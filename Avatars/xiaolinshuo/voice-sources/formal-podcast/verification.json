@@ -1,0 +1,20 @@
+{
+  "global_settings_restored": true,
+  "other_reader_configuration_unchanged_except_avatar_representation": true,
+  "reader_identity_and_expression_unchanged": true,
+  "old_identity_preserved": true,
+  "voice_parameters_unchanged": true,
+  "new_active_and_cloned": true,
+  "avatar_note": "Between initial snapshot and final save, avatars are the same artwork in different file representations; several are 1024px instead of 256px. No avatar was generated or selected in this task. See avatar-comparison.json.",
+  "flash-preview.mp3": {
+    "codec": "mp3",
+    "duration": 4.128,
+    "sample_rate": "24000"
+  },
+  "plus-preview.mp3": {
+    "codec": "mp3",
+    "duration": 4.776,
+    "sample_rate": "24000"
+  },
+  "native_complete_preview": "App displayed 小Lin · 完整预览 0:19 / 0:19 after generation and playback"
+}

@@ -1,0 +1,41 @@
+{
+  "avatarFile": "Avatars/wolfi/avatar/6e06eda84a9bb1b8751b6a11e46661c5d5c61b9084f540c93023711e3ddadeb4.jpg",
+  "id": "wolfi",
+  "name": "风中狼",
+  "description": "",
+  "tags": [
+    "健康",
+    "健身",
+    "疾病"
+  ],
+  "language": {
+    "prompt": "请将内容改写为适合口播的自然表达，保持事实准确、结构清楚，并解释复杂格式。",
+    "richLanguageTags": "",
+    "targetRatio": 0.7,
+    "temperature": 0.2
+  },
+  "performance": {
+    "instructions": ""
+  },
+  "voice": {
+    "activeIdentityId": "voice_1",
+    "identities": [
+      {
+        "id": "voice_1",
+        "name": "引体分享",
+        "flashVoiceId": "qwen-audio-3.0-tts-flash-wolfivoice-ed30c8b94ffe4f9ba86e0b72824ed77d",
+        "plusVoiceId": "qwen-audio-3.0-tts-plus-wolfivoice-a94493381e5c448991cf5dfd97a1c736",
+        "masterFile": "Avatars/wolfi/voices/voice_1/masters/03558562cce8eb40a9370b5ec4cceb82cc71dc23b6d914517781fbf07c697ec9.mp3",
+        "masterName": "Wolfi-Pullup.mp3",
+        "masterMimeType": "audio/mpeg",
+        "enableVolumeNormalization": true,
+        "previewPrompt": "慢一点听，你会发现每个细节都在悄悄改变故事的方向。"
+      }
+    ],
+    "speed": 1,
+    "pitch": 1,
+    "volume": 50
+  },
+  "createdAt": "2026-08-04T13:33:18.097Z",
+  "updatedAt": "2026-10-02T05:27:59Z"
+}

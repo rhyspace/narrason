@@ -24,7 +24,7 @@ extension TerminalReaderEditorModel {
             let source = try Data(contentsOf: url)
             guard let bitmap = NSBitmapImageRep(data: source), bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
                   let cgImage = bitmap.cgImage else { throw TerminalReaderError("无法读取这张图片。") }
-            let size = 256
+            let size = min(NarrasonTerminalContract.avatarMaxDimension, min(cgImage.width, cgImage.height))
             guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
                                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw TerminalReaderError("无法处理头像。") }
             context.setFillColor(NSColor.white.cgColor)
@@ -32,8 +32,8 @@ extension TerminalReaderEditorModel {
             context.interpolationQuality = .high
             let scale = max(Double(size) / Double(cgImage.width), Double(size) / Double(cgImage.height))
             let width = Double(cgImage.width) * scale, height = Double(cgImage.height) * scale
-            context.draw(cgImage, in: CGRect(x: (256 - width) / 2, y: (256 - height) / 2, width: width, height: height))
-            guard let image = context.makeImage(), let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { throw TerminalReaderError("无法编码头像。") }
+            context.draw(cgImage, in: CGRect(x: (Double(size) - width) / 2, y: (Double(size) - height) / 2, width: width, height: height))
+            guard let image = context.makeImage(), let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: NarrasonTerminalContract.avatarJPEGQuality]) else { throw TerminalReaderError("无法编码头像。") }
             try setAvatarJPEG(jpeg)
         } catch { self.error = error.localizedDescription }
     }

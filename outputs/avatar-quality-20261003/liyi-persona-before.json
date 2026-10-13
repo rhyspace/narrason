@@ -1,0 +1,40 @@
+{
+  "avatarFile": "Avatars/liyi/avatar/f1ef57a7ab60c2fe45ac11dd3e4d3c705c539bbafb4a76813047f91f540aee63.jpg",
+  "id": "liyi",
+  "name": "李易",
+  "description": "",
+  "tags": [
+    "投资",
+    "规律",
+    "公司"
+  ],
+  "language": {
+    "prompt": "",
+    "richLanguageTags": "",
+    "targetRatio": 0.8,
+    "temperature": 0.1
+  },
+  "performance": {
+    "instructions": ""
+  },
+  "voice": {
+    "activeIdentityId": "voice_1",
+    "identities": [
+      {
+        "id": "voice_1",
+        "name": "生命旁白",
+        "flashVoiceId": "qwen-audio-3.0-tts-flash-liyivoice1-f62e9391c90242bba59e19faf35ee0fd",
+        "plusVoiceId": "qwen-audio-3.0-tts-plus-liyi-59ef6191154c41acb80c8e56aa9f8af5",
+        "masterFile": "Avatars/liyi/voices/voice_1/masters/de95fb48a6027a1561f10d993ad7df347a8461d46202f973d33304353f56c2af.wav",
+        "masterName": "LiYi-Life.wav",
+        "enableVolumeNormalization": true,
+        "previewPrompt": "我们从一个简单的问题开始，再一起看见它背后的完整世界。"
+      }
+    ],
+    "speed": 1.1,
+    "pitch": 1,
+    "volume": 66
+  },
+  "createdAt": "2026-08-04T08:37:35.558Z",
+  "updatedAt": "2026-10-02T05:26:56.723Z"
+}

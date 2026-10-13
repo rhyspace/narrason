@@ -1,0 +1,75 @@
+{
+  "method": "Local Whisper small and full decoding; no cloud ASR",
+  "limits": "Not a human listening or perceptual speaker-similarity acceptance.",
+  "results": [
+    {
+      "name": "flash-preview",
+      "format": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "4.536000"
+        }
+      },
+      "full_decode_ok": true,
+      "transcript": "我們從一個簡單的問題開始在一起看見它背後的完整世界",
+      "peak_dbfs": -2.8734545707702637,
+      "rms_dbfs": -21.1714766627472,
+      "samples_ge_0_999": 0,
+      "file": "voices/2026-10-02/xiaolinshuo/verification/flash-preview.mp3"
+    },
+    {
+      "name": "plus-preview",
+      "format": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "4.776000"
+        }
+      },
+      "full_decode_ok": true,
+      "transcript": "我们从一个简单的问题开始在一起看见它背后的完整事件",
+      "peak_dbfs": -7.2689208984375,
+      "rms_dbfs": -24.12635675726247,
+      "samples_ge_0_999": 0,
+      "file": "voices/2026-10-02/xiaolinshuo/verification/plus-preview.mp3"
+    },
+    {
+      "name": "pipeline-preview",
+      "format": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "20.688000"
+        }
+      },
+      "full_decode_ok": true,
+      "transcript": "為什麼我們需要Narrison?核心原因在於面對複雜內容時機械的逐字朗讀往往效果不佳Narrison的獨特價值在於它能先深入理解標題、列表結構以及重點信息隨後將這些碎片化的元素重新組織轉化為一段自然、清晰且富有個人風格的講述",
+      "peak_dbfs": -3.431894540786743,
+      "rms_dbfs": -20.219078665757117,
+      "samples_ge_0_999": 0,
+      "file": "voices/2026-10-02/xiaolinshuo/verification/pipeline-preview.mp3"
+    }
+  ]
+}

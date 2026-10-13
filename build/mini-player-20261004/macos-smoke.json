@@ -1,0 +1,58 @@
+[
+  {
+    "floatingHeight" : 0,
+    "isLoaded" : false,
+    "isPlaying" : false,
+    "popoverHeight" : 62,
+    "position" : 0,
+    "state" : "idle"
+  },
+  {
+    "floatingHeight" : 116,
+    "isLoaded" : true,
+    "isPlaying" : true,
+    "popoverHeight" : 116,
+    "position" : 0.22754166666666667,
+    "state" : "playing"
+  },
+  {
+    "floatingHeight" : 0,
+    "isLoaded" : true,
+    "isPlaying" : false,
+    "popoverHeight" : 62,
+    "position" : 1,
+    "state" : "paused"
+  },
+  {
+    "floatingHeight" : 116,
+    "isLoaded" : true,
+    "isPlaying" : true,
+    "popoverHeight" : 116,
+    "position" : 1.2225416666666666,
+    "state" : "resumed"
+  },
+  {
+    "floatingHeight" : 0,
+    "isLoaded" : true,
+    "isPlaying" : false,
+    "popoverHeight" : 62,
+    "position" : 4,
+    "state" : "finished-loaded"
+  },
+  {
+    "floatingHeight" : 116,
+    "isLoaded" : true,
+    "isPlaying" : true,
+    "popoverHeight" : 116,
+    "position" : 0.22291666666666668,
+    "state" : "replaying"
+  },
+  {
+    "floatingHeight" : 0,
+    "isLoaded" : false,
+    "isPlaying" : false,
+    "popoverHeight" : 62,
+    "position" : 0,
+    "state" : "stopped"
+  }
+]

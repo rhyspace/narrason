@@ -75,6 +75,12 @@ private final class EditorURLProtocol: URLProtocol, @unchecked Sendable {
 }
 
 final class TerminalReaderEditorTests: XCTestCase {
+    private func temporaryCache() -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("reader-tests-" + UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return root
+    }
+
     @MainActor func testCloudFailureAcceptsSavedConfigWithoutSuccessAndRetryPreservesNewDraft() async throws {
         let editor = store(fixture())
         await editor.reload()
@@ -112,7 +118,7 @@ final class TerminalReaderEditorTests: XCTestCase {
         EditorURLProtocol.backend.configure(["one.test": fixture, "two.test": fixture])
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EditorURLProtocol.self]
-        return TerminalReaderEditorModel(serviceURL: URL(string: "http://one.test")!, session: URLSession(configuration: configuration), onSaved: {})
+        return TerminalReaderEditorModel(serviceURL: URL(string: "http://one.test")!, session: URLSession(configuration: configuration), cacheRoot: temporaryCache(), onSaved: {})
     }
     @MainActor func testDraftAndSelectionSurviveNavigationAndServiceSwitches() async throws {
         let editor = store(fixture())

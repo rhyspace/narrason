@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/verification/zhuoke-qwen-audio-3.0-tts-plus-preview.mp3",
+  "headers": {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-type": "audio/wav",
+    "content-length": "220411",
+    "content-disposition": "inline; filename=\"narrason.wav\"",
+    "x-narrason-persona": "zhuoke",
+    "x-narrason-provider-model": "qwen-audio-3.0-tts-plus",
+    "x-narrason-segments": "1",
+    "Date": "Thu, 01 Oct 2026 19:12:25 GMT",
+    "Connection": "close"
+  },
+  "bytes": 220411,
+  "sha256": "a503a2d0bd9a942b9576b3fb2acf5b701b9a54703805a185ccd999f004dd88cb",
+  "route": "payg-through-narrason"
+}

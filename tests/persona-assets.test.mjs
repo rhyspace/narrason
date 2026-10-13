@@ -31,6 +31,14 @@ test("legacy assets migrate by persona ID, keep bytes and hydrate every client a
     const manifest = JSON.parse(await readFile(join(assets, "default", "persona.json"), "utf8"));
     assert.equal(manifest.voice.identities[0].flashVoiceId, "flash-original");
     assert.equal(manifest.voice.identities[0].plusVoiceId, "plus-original");
+    const catalog = JSON.parse(await readFile(join(assets, "catalog.json"), "utf8"));
+    assert.equal(catalog.schemaVersion, 1);
+    assert.equal(catalog.activePersonaId, store.config.activePersonaId);
+    assert.deepEqual(catalog.personas.map((item) => item.id), store.config.personas.map((item) => item.id));
+    assert.equal(catalog.personas[0].avatar, undefined);
+    assert.equal(catalog.personas[0].avatarFile, person.avatarFile);
+    assert.equal(catalog.provider, undefined);
+    assert.equal(catalog.secrets, undefined);
     const backups = await readdir(join(store.stateDir, "migration-backups", "persona-assets"));
     assert.equal(await readFile(join(store.stateDir, "migration-backups", "persona-assets", backups[0]), "utf8"), original);
     const restarted = new ConfigStore(root); await restarted.init();
@@ -41,6 +49,9 @@ test("legacy assets migrate by persona ID, keep bytes and hydrate every client a
     renamed.personas[0].id = "renamed"; renamed.activePersonaId = "renamed";
     await restarted.saveConfig(renamed);
     assert.match(restarted.config.personas[0].avatarFile, /^Avatars\/renamed\//);
+    const updatedCatalog = JSON.parse(await readFile(join(assets, "catalog.json"), "utf8"));
+    assert.deepEqual(updatedCatalog.personas.map((item) => item.id), ["renamed"]);
+    assert.equal(updatedCatalog.activePersonaId, "renamed");
     assert.match(restarted.config.personas[0].voice.identities[0].masterFile, /^Avatars\/renamed\/voices\/voice_1\//);
     assert.equal((await restarted.masterAudio("renamed", "voice_1")).bytes.toString(), "unchanged-audio");
     const clear = restarted.config; clear.personas[0].avatar = "";
@@ -62,5 +73,25 @@ test("missing canonical artwork never replaces the saved configuration with defa
     assert.deepEqual(await readFile(store.configPath), original);
     config.personas[0].voice.identities[0].masterFile = ".narrason/../../.env";
     await assert.rejects(() => store.saveConfig(config), /非法/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+
+test("high-resolution avatars survive save and restart without recompression", async () => {
+  const root = await mkdtemp(join(tmpdir(), "narrason-avatar-quality-"));
+  try {
+    const store = new ConfigStore(root); await store.init();
+    const config = store.config;
+    const bytes = Buffer.alloc(240000, 0x61);
+    config.personas[0].avatar = "data:image/jpeg;base64," + bytes.toString("base64");
+    await store.saveConfig(config, store.revision);
+    const reference = store.config.personas[0].avatarFile;
+    assert.deepEqual(await readFile(join(root, ".narrason", reference)), bytes);
+    const restarted = new ConfigStore(root); await restarted.init();
+    assert.equal(restarted.config.personas[0].avatar, config.personas[0].avatar);
+    const oversized = restarted.config;
+    oversized.personas[0].avatar = "data:image/jpeg;base64," + Buffer.alloc(1500000).toString("base64");
+    await assert.rejects(() => restarted.saveConfig(oversized));
+    assert.equal(restarted.config.personas[0].avatar, config.personas[0].avatar);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

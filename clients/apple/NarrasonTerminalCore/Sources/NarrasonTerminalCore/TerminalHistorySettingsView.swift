@@ -10,7 +10,7 @@ public struct TerminalHistorySettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var snapshot: TerminalHistoryLibrarySnapshot?
     @State private var mode: TerminalHistoryRetentionPolicy.Mode = .all
-    @State private var value = 100
+    @State private var limitText = "100"
     @State private var busy = false
     @State private var error: String?
     @State private var notice: String?
@@ -32,7 +32,9 @@ public struct TerminalHistorySettingsView: View {
     }
 
     private var proposed: TerminalHistoryRetentionPolicy {
-        .init(mode: mode, value: mode == .all ? 0 : value)
+        let input = limitText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .init(mode: mode, value: mode == .all || mode == .size ? 0 : (Int(input) ?? 0),
+                     gigabytes: mode == .size ? Double(input.replacingOccurrences(of: ",", with: ".")) : nil)
     }
     private var protection: Set<UUID> { Set([protectedEntryID].compactMap { $0 }) }
 
@@ -60,41 +62,74 @@ public struct TerminalHistorySettingsView: View {
             } else if busy {
                 ProgressView("正在读取播客库…")
             }
+            Text("标星收藏不受条数、时间和容量限制；取消收藏后会重新参与自动清理。")
+                .font(.caption).foregroundStyle(.secondary)
             Divider()
-            Picker("保留方式", selection: Binding(get: { mode }, set: {
-                mode = $0
-                value = $0 == .days ? 30 : 100
-                notice = nil
-            })) {
-                ForEach(TerminalHistoryRetentionPolicy.Mode.allCases, id: \.self) { choice in
-                    Text(choice.title).tag(choice)
+            HStack {
+                Text("保留方式")
+                Spacer()
+                // Keep menu hit testing confined to its own label. An automatic
+                // Picker can turn the enclosing Form row into a picker target,
+                // swallowing the separate Save button's mouse/touch clicks.
+                Menu {
+                    ForEach(TerminalHistoryRetentionPolicy.Mode.allCases, id: \.self) { choice in
+                        Button {
+                            mode = choice
+                            switch choice {
+                            case .all, .count: limitText = "100"
+                            case .days: limitText = "30"
+                            case .size: limitText = "10"
+                            }
+                            notice = nil
+                        } label: {
+                            if mode == choice { Label(choice.title, systemImage: "checkmark") }
+                            else { Text(choice.title) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(mode.title)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 8)
+                    .contentShape(Rectangle())
                 }
+                #if os(macOS)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                #endif
+                .fixedSize(horizontal: true, vertical: true)
+                .accessibilityLabel("保留方式：\(mode.title)")
             }
             if mode != .all {
                 HStack {
-                    Text(mode == .count ? "保留最新" : "保留最近")
+                    Text(mode == .size ? "保留容量" : mode == .count ? "保留最新" : "保留最近")
                     Spacer()
-                    TextField("正整数", value: $value, format: .number.grouping(.never))
+                    TextField(mode == .size ? "例如 0.5" : "正整数", text: $limitText)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 96)
                         .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel(mode == .count ? "保留条数" : "保留天数")
+                        .accessibilityLabel(mode == .size ? "保留容量（GB）" : mode == .count ? "保留条数" : "保留天数")
                         #if os(iOS)
-                        .keyboardType(.numberPad)
+                        .keyboardType(mode == .size ? .decimalPad : .numberPad)
                         #endif
-                    Text(mode == .count ? "条" : "天")
+                    Text(mode == .size ? "GB" : mode == .count ? "条" : "天")
                 }
             }
-            Text("条数按创建时间保留最新记录；时间从创建时刻计算，每天为 24 小时。启用后，在打开或刷新播客库、完成新讲述时清理超限记录。当前播放的记录暂时保留。")
+            Text("所有限制均保留最近记录，从最旧的开始清理。时间按创建时刻计算，每天为 24 小时；容量按库文件大小计算，1 GB = 10 亿字节，支持小数。最新一条超过容量上限时仍保留该条。当前播放的记录暂时保留。启用后，刷新播客库或完成新讲述时清理。")
                 .font(.caption).foregroundStyle(.secondary)
             Text("统计包含完整记录的音频、原文、口播稿和元数据；本机占用会随 iCloud 下载或释放空间变化。保留策略随当前历史文件夹共享。")
                 .font(.caption).foregroundStyle(.secondary)
             Button("保存保留策略") { Task { await prepareSave() } }
+                .buttonStyle(.bordered)
+                .fixedSize()
                 .disabled(busy || snapshot == nil || proposed == snapshot?.policy || (try? proposed.validate()) == nil)
             if busy, snapshot != nil { ProgressView().controlSize(.small) }
             if let notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
             if let error { Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
         }
+        .buttonStyle(.borderless)
         .disabled(busy || confirming)
         .task(id: refreshKey) { await reload(resetDraft: snapshot == nil) }
         .onChange(of: scenePhase) { _, phase in
@@ -122,7 +157,8 @@ public struct TerminalHistorySettingsView: View {
             error = nil
             if resetDraft {
                 mode = current.policy.mode
-                value = current.policy.mode == .all ? 100 : current.policy.value
+                limitText = current.policy.mode == .size ? String(current.policy.gigabytes ?? 10)
+                    : current.policy.mode == .all ? "100" : String(current.policy.value)
             }
         case .failure(let failure): error = failure.localizedDescription
         }
@@ -144,7 +180,8 @@ public struct TerminalHistorySettingsView: View {
                 return
             }
             let change = PendingChange(store: store, policy: policy, previous: current.policy,
-                                       removalIDs: Set(policy.removals(from: current.entries, protecting: ids).map(\.id)))
+                                       removalIDs: Set(policy.removals(from: current.entries, protecting: ids,
+                                                                      packageBytes: current.packageBytes).map(\.id)))
             if policy.mode == .all { await apply(change) }
             else { pending = change; confirming = true }
         case .failure(let failure): error = failure.localizedDescription

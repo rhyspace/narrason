@@ -10,7 +10,7 @@
     "start": "node dist/node/index.js",
     "build": "npm run generate:terminal-core && vite build && tsc -p tsconfig.server.json && node scripts/prepare-sites-build.mjs",
     "check": "npm run generate:terminal-core && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "test": "npm run generate:terminal-core && tsc -p tsconfig.server.json && node --test tests/narrason.test.mjs tests/voice-deletion.test.mjs tests/persona-assets.test.mjs",
+    "test": "npm run generate:terminal-core && tsc -p tsconfig.server.json && node --test tests/narrason.test.mjs tests/input-text.test.mjs tests/single-input.test.mjs tests/voice-deletion.test.mjs tests/persona-assets.test.mjs tests/server-installation.test.mjs",
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "build:menubar": "npm run generate:terminal-core && ./scripts/build-menubar-app.sh"

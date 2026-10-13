@@ -1,0 +1,130 @@
+{
+  "actualServiceMatchesDisk": true,
+  "tailnetMatchesLoopback": true,
+  "defaultUnchanged": true,
+  "globalConfigUnchanged": true,
+  "otherPersonasUnchanged": true,
+  "oldLuoIdentityPreserved": true,
+  "activeIdentity": "voice_2",
+  "newIdentity": {
+    "id": "voice_2",
+    "name": "文明之旅清晰原音 · 约20秒",
+    "flashVoiceId": "qwen-audio-3.0-tts-flash-luozhenyuv-7612166f1d1d4a62b080fac77a77b313",
+    "plusVoiceId": "qwen-audio-3.0-tts-plus-luozhenyuv-5ccc21840f7e47a79f3f4e815e79c25b",
+    "masterFile": ".narrason/voice-masters/luozhenyu-voice_2-ec198ab4-5fed-473e-8daf-15963e50991b.wav",
+    "masterName": "master-20s.wav",
+    "masterMimeType": "audio/wav",
+    "previewPrompt": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。"
+  },
+  "latestLuoRun": {
+    "id": "1a2bbf85-0238-4c68-9d96-6610086b292c",
+    "requestedAt": "2026-10-01T21:29:14.945Z",
+    "status": "succeeded",
+    "endpoint": "/v1/audio/speech",
+    "transport": "http",
+    "protocol": "openai-compatible",
+    "source": "OpenAI 兼容 API",
+    "terminalId": "anonymous-terminal",
+    "request": {
+      "model": "narrason-auto",
+      "personaId": "luozhenyu",
+      "personaName": "罗振宇",
+      "voiceIdentityId": "voice_2",
+      "voiceIdentityName": "文明之旅清晰原音 · 约20秒",
+      "format": "mp3",
+      "sampleRate": 24000,
+      "speed": 1,
+      "speedSource": "persona",
+      "oralizationRatio": 0.7,
+      "instructionsChars": 0,
+      "inputChars": 39,
+      "inputSha256": "4c87de23cfc8aeb914e027d2a327a82cea426935c5bda2e10215707d2e9bc159"
+    },
+    "service": {
+      "billingMode": "auto",
+      "languageModel": "qwen3.6-flash",
+      "thinkingEnabled": false
+    },
+    "stages": [
+      {
+        "stage": "queued",
+        "at": "2026-10-01T21:29:14.945Z",
+        "elapsedMs": 0
+      },
+      {
+        "stage": "preparing",
+        "at": "2026-10-01T21:29:14.960Z",
+        "elapsedMs": 0,
+        "current": 0,
+        "total": 0
+      },
+      {
+        "stage": "oralizing",
+        "at": "2026-10-01T21:29:14.962Z",
+        "elapsedMs": 3,
+        "current": 1,
+        "total": 1
+      },
+      {
+        "stage": "synthesizing",
+        "at": "2026-10-01T21:29:15.759Z",
+        "elapsedMs": 799,
+        "current": 1,
+        "total": 1
+      },
+      {
+        "stage": "downloading",
+        "at": "2026-10-01T21:29:17.001Z",
+        "elapsedMs": 2041,
+        "current": 2,
+        "total": 1
+      }
+    ],
+    "startedAt": "2026-10-01T21:29:14.959Z",
+    "completedAt": "2026-10-01T21:29:18.323Z",
+    "result": {
+      "providerModel": "qwen-audio-3.0-tts-flash",
+      "providerRoute": "payg",
+      "upstream": {
+        "accessPoint": "按量付费",
+        "textEndpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1/responses",
+        "speechEndpoint": "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+        "speechTransport": "websocket"
+      },
+      "fallbackReason": "token-plan-unpurchased",
+      "audioBytes": 259291,
+      "segments": 2,
+      "timings": {
+        "queueWaitMs": 16,
+        "prepareMs": 1,
+        "oralizeMs": 827,
+        "ttsMs": 2673,
+        "downloadMs": 1319,
+        "mergeMs": 0,
+        "totalMs": 3378,
+        "segments": 1
+      },
+      "textStats": {
+        "inputChars": 39,
+        "oralizedChars": 68,
+        "targetRatio": 0.7
+      },
+      "tokenUsage": {
+        "promptTokens": 632,
+        "completionTokens": 50,
+        "totalTokens": 682,
+        "cachedInputTokens": 0
+      },
+      "metrics": {
+        "actualCompressionRatio": 1.7435897435897436,
+        "textFirstTokenMs": 431,
+        "textTotalMs": 827,
+        "textCharsPerSecond": 82.22490931076179,
+        "voiceFirstAudioMs": 2057,
+        "voiceTotalMs": 2673,
+        "audioDurationMs": 0,
+        "rtf": null
+      }
+    }
+  }
+}

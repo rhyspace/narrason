@@ -4,9 +4,9 @@ import Foundation
 /// Shared editor state: drafts, ordering, service operations and audition survive page switches.
 @MainActor
 public final class TerminalReaderEditorModel: ObservableObject {
-    @Published public private(set) var draft: TerminalReaderConfiguration?
-    @Published public private(set) var baseline: TerminalReaderConfiguration?
-    @Published public var selection: Int? = 0
+    @Published public private(set) var draft: TerminalReaderConfiguration? { didSet { rememberDraft() } }
+    @Published public private(set) var baseline: TerminalReaderConfiguration? { didSet { rememberDraft() } }
+    @Published public var selection: Int? = 0 { didSet { rememberDraft() } }
     @Published public private(set) var operation: String?
     @Published public private(set) var cloudVoiceDeletion = TerminalCloudVoiceDeletion()
     @Published public var error: String?
@@ -20,12 +20,37 @@ public final class TerminalReaderEditorModel: ObservableObject {
     private var savedDrafts: [URL: (TerminalReaderConfiguration, TerminalReaderConfiguration, Int?)] = [:]
     private let onSaved: () -> Void
     private let session: URLSession
+    private let cacheRoot: URL?
+    private var applyingSnapshot = false
+    private var isRefreshingFiles = false
+    private var resources: TerminalReaderResourceStore
+    private var resourceLibraryPath: String
+    private func rememberDraft() {
+        guard !applyingSnapshot else { return }
+        resources.rememberDraft(draft, baseline: baseline, selection: selection)
+    }
+    private func restoreLocal() {
+        applyingSnapshot = true
+        defer { applyingSnapshot = false }
+        if let saved = resources.cachedDraft() {
+            baseline = TerminalReaderConfiguration(value: saved.baseline)
+            draft = TerminalReaderConfiguration(value: saved.value)
+            selection = saved.selection
+        } else if let cached = resources.cachedConfiguration() {
+            draft = cached; baseline = cached
+            selection = cached.readers.isEmpty ? nil : 0
+        }
+    }
 
-    public init(serviceURL: URL, session: URLSession = .shared, onSaved: @escaping () -> Void) {
+    public init(serviceURL: URL, session: URLSession = .shared, cacheRoot: URL? = nil, onSaved: @escaping () -> Void) {
         self.serviceURL = serviceURL
         self.session = session
-        service = TerminalReaderService(serviceURL: serviceURL, session: session)
+        self.cacheRoot = cacheRoot
+        resources = TerminalReaderResourceStore(serviceURL: serviceURL, cacheRoot: cacheRoot)
+        resourceLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
+        service = TerminalReaderService(serviceURL: serviceURL, session: session, cacheRoot: cacheRoot)
         self.onSaved = onSaved
+        restoreLocal()
     }
     public var readers: [TerminalEditableReader] { draft?.readers ?? [] }
     public var reader: TerminalEditableReader? {
@@ -44,17 +69,50 @@ public final class TerminalReaderEditorModel: ObservableObject {
             if let draft, let baseline, isDirty { savedDrafts[serviceURL] = (draft, baseline, selection) }
             previewPlayer.stop()
             previewKey = nil
+            applyingSnapshot = true
             serviceURL = url
-            service = TerminalReaderService(serviceURL: url, session: session)
+            resources = TerminalReaderResourceStore(serviceURL: url, cacheRoot: cacheRoot)
+            resourceLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
+            service = TerminalReaderService(serviceURL: url, session: session, cacheRoot: cacheRoot)
             if let saved = savedDrafts.removeValue(forKey: url) {
                 draft = saved.0; baseline = saved.1; selection = saved.2
                 cloudVoiceDeletion = saved.0.cloudVoiceDeletion
+                applyingSnapshot = false
                 return
             }
             draft = nil; baseline = nil
             cloudVoiceDeletion = TerminalCloudVoiceDeletion()
+            applyingSnapshot = false
+            restoreLocal()
         }
-        if draft == nil { await reload() }
+        if !isDirty { await refreshFromFiles() }
+    }
+    public func refreshFromFiles() async {
+        guard !isBusy, !isDirty, !isRefreshingFiles else { return }
+        let currentPath = TerminalHistoryStore().directory.standardizedFileURL.path
+        if resourceLibraryPath != currentPath {
+            applyingSnapshot = true
+            draft = nil; baseline = nil
+            resources = TerminalReaderResourceStore(serviceURL: serviceURL, cacheRoot: cacheRoot)
+            resourceLibraryPath = currentPath
+            service = TerminalReaderService(serviceURL: serviceURL, session: session, cacheRoot: cacheRoot)
+            applyingSnapshot = false
+            restoreLocal()
+            if isDirty { return }
+        }
+        isRefreshingFiles = true
+        defer { isRefreshingFiles = false }
+        let requestedURL = serviceURL
+        do {
+            let configuration = try await service.availableConfiguration()
+            guard requestedURL == serviceURL, currentPath == TerminalHistoryStore().directory.standardizedFileURL.path,
+                  !isBusy, !isDirty else { return }
+            if let latest = baseline?.catalogUpdatedAt, (configuration.catalogUpdatedAt ?? "") < latest { return }
+            if baseline?.readers != configuration.readers || baseline?.value["previewRevision"] != configuration.value["previewRevision"] {
+                stopPreview()
+            }
+            if baseline?.value != configuration.value { accept(configuration, remember: false) }
+        } catch { if draft == nil { self.error = error.localizedDescription } }
     }
     public func reload() async {
         guard !isBusy else { return }
@@ -65,7 +123,10 @@ public final class TerminalReaderEditorModel: ObservableObject {
             message = nil
         } catch { self.error = error.localizedDescription }
     }
-    private func accept(_ configuration: TerminalReaderConfiguration) {
+    private func accept(_ configuration: TerminalReaderConfiguration, remember: Bool = true) {
+        applyingSnapshot = true
+        defer { applyingSnapshot = false; rememberDraft() }
+        if remember { resources.remember(configuration) }
         let selectedID = reader?.id
         draft = configuration
         draft?.placeDefaultReaderFirst()
@@ -105,7 +166,11 @@ public final class TerminalReaderEditorModel: ObservableObject {
     public func addReader() {
         guard !isBusy, let reader, var draft else { return }
         var readers = draft.readers
-        readers.append(reader.copyAsNewReader())
+        var copy = reader.copyAsNewReader()
+        var name = "新朗读者", suffix = 2
+        while readers.contains(where: { $0.orderedNames.contains(name) }) { name = "新朗读者 \(suffix)"; suffix += 1 }
+        copy.setText(.name, name)
+        readers.append(copy)
         draft.readers = readers
         self.draft = draft
         selection = readers.count - 1
@@ -119,6 +184,17 @@ public final class TerminalReaderEditorModel: ObservableObject {
         self.draft = draft
         self.selection = min(selection, readers.count - 1)
         previewPlayer.stop(); previewKey = nil
+    }
+    public func addName(_ text: String) -> Bool {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return false }
+        guard name.utf16.count <= 40, !name.contains("【"), !name.contains("】"), (reader?.orderedNames.count ?? 0) < 25,
+              !readers.contains(where: { $0.orderedNames.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) }) else {
+            error = "名称最多 40 字，不能包含【】，须全局唯一；每位朗读者最多 25 个。"
+            return false
+        }
+        update { $0.orderedNames.append(name) }
+        return true
     }
     public func addTag(_ text: String) -> Bool {
         let tag = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -188,7 +264,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
 
     public func setAvatarJPEG(_ data: Data) throws {
         let avatar = "data:image/jpeg;base64," + data.base64EncodedString()
-        guard avatar.count <= 100000 else { throw TerminalReaderError("图片过于复杂，请使用较小的图片。") }
+        guard avatar.count <= NarrasonTerminalContract.avatarMaxCharacters else { throw TerminalReaderError("图片过于复杂，请使用较小的图片。") }
         update { $0.setText(.avatar, avatar) }
     }
     public func uploadMaster(_ url: URL, soundID: String) async {
@@ -219,11 +295,19 @@ public final class TerminalReaderEditorModel: ObservableObject {
         let key = "master:\(reader?.id ?? ""):\(soundID)"
         if previewKey == key, previewPlayer.isLoaded { previewPlayer.togglePlayback(); return }
         await perform("正在读取模板录音") {
-            try await persist()
-            guard let reader else { return }
-            let data = try await service.master(readerID: reader.id, soundID: soundID)
+            guard let reader, let sound = reader.sounds.first(where: { $0.id == soundID }) else { return }
+            let resources = resources
+            let reference = sound.value["masterFile"].string
+            let local = await Task.detached(priority: .utility) { try? resources.asset(reference) }.value
+            let data: Data
+            if let local { data = local }
+            else {
+                try await persist()
+                data = try await service.master(readerID: reader.id, soundID: soundID)
+                if reference.hasPrefix("Avatars/") { resources.rememberAsset(data, reference: reference) }
+            }
             guard revision == auditionRevision else { return }
-            try play(data, key: key, title: "模板 · " + (reader.sounds.first { $0.id == soundID }?.name ?? ""))
+            try play(data, key: key, title: "模板 · " + sound.name)
         }
     }
     public func previewSound(_ soundID: String, model: TerminalReaderVoiceModel) async {
@@ -231,9 +315,17 @@ public final class TerminalReaderEditorModel: ObservableObject {
         let key = "\(reader?.id ?? ""):\(soundID):\(model.rawValue)"
         if previewKey == key, previewPlayer.isLoaded { previewPlayer.togglePlayback(); return }
         await perform("正在生成 \(model.title) 试听") {
-            try await persist()
             guard let reader, let sound = reader.sounds.first(where: { $0.id == soundID }) else { return }
-            let data = try await service.preview(readerID: reader.id, soundID: soundID, model: model, text: sound.previewPrompt)
+            let cacheKey = try resources.auditionKey(reader: reader, sound: sound, model: model.rawValue, executionRevision: baseline?.value["previewRevision"].string ?? "")
+            let data: Data
+            let resources = resources
+            let cached = await Task.detached(priority: .utility) { resources.audition(cacheKey, readerID: reader.id) }.value
+            if let cached { data = cached }
+            else {
+                try await persist()
+                data = try await service.preview(readerID: reader.id, soundID: soundID, model: model, text: sound.previewPrompt)
+                await Task.detached(priority: .utility) { resources.rememberAudition(data, key: cacheKey, readerID: reader.id) }.value
+            }
             guard revision == auditionRevision else { return }
             try play(data, key: key, title: "\(sound.name) · \(model.title)")
         }
@@ -241,9 +333,17 @@ public final class TerminalReaderEditorModel: ObservableObject {
     public func previewReader() async {
         let revision = auditionRevision
         await perform("正在生成完整人物预览") {
-            try await persist()
             guard let reader else { return }
-            let data = try await service.previewReader(reader.id)
+            let cacheKey = try resources.auditionKey(reader: reader, sound: nil, model: "narrason-auto", executionRevision: baseline?.value["previewRevision"].string ?? "")
+            let data: Data
+            let resources = resources
+            let cached = await Task.detached(priority: .utility) { resources.audition(cacheKey, readerID: reader.id) }.value
+            if let cached { data = cached }
+            else {
+                try await persist()
+                data = try await service.previewReader(reader.id)
+                await Task.detached(priority: .utility) { resources.rememberAudition(data, key: cacheKey, readerID: reader.id) }.value
+            }
             guard revision == auditionRevision else { return }
             try play(data, key: "reader:" + reader.id, title: reader.name + " · 完整预览")
         }

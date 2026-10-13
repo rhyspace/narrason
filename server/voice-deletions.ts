@@ -14,18 +14,16 @@ type Entry = z.infer<typeof entrySchema>;
 
 export function referencedVoiceIds(config: NarrasonConfig): Set<string> {
   return new Set(config.personas.flatMap((person) => person.voice.identities.flatMap((sound) =>
-    [sound.flashVoiceId.trim(), sound.plusVoiceId.trim()].filter(Boolean))));
+    [sound.flash31VoiceId?.trim() ?? "", sound.flashVoiceId.trim(), sound.plusVoiceId.trim(),
+      ...(sound.flash31Voices ?? []).map((voice) => voice.voiceId),
+      ...(sound.flashVoices ?? []).map((voice) => voice.voiceId),
+      ...(sound.plusVoices ?? []).map((voice) => voice.voiceId)].filter(Boolean))));
 }
 
-/** Only removal of a person/sound schedules deletion; recloning retains the old clone. */
+/** A selected voice and every retained generation protect their cloud resources. */
 export function removedVoiceIds(previous: NarrasonConfig, next: NarrasonConfig): string[] {
   const retained = referencedVoiceIds(next);
-  const removed = previous.personas.flatMap((person) => {
-    const survivor = next.personas.find((entry) => entry.id === person.id);
-    return person.voice.identities.filter((sound) => !survivor?.voice.identities.some((entry) => entry.id === sound.id))
-      .flatMap((sound) => [sound.flashVoiceId.trim(), sound.plusVoiceId.trim()]);
-  });
-  return [...new Set(removed.filter((id) => id && !retained.has(id)))];
+  return [...referencedVoiceIds(previous)].filter((id) => !retained.has(id));
 }
 
 export class VoiceDeletionConflict extends Error {}

@@ -11,6 +11,7 @@ private enum ListeningTheme {
 
 struct ContentView: View {
     @ObservedObject var manager: NarrationManager
+    @ObservedObject private var player: AudioPlaybackManager
     @State private var section = TerminalApplicationSection.library
     @StateObject private var readers: TerminalReaderEditorModel
     @ObservedObject private var settings = NarrasonSettings.shared
@@ -19,20 +20,17 @@ struct ContentView: View {
 
     init(manager: NarrationManager) {
         self.manager = manager
+        self.player = manager.player
         _readers = StateObject(wrappedValue: TerminalReaderEditorModel(
             serviceURL: manager.settings.serverURL ?? URL(string: "http://127.0.0.1:17831")!
         ) { [weak manager] in Task { await manager?.refreshPersonas() } })
     }
 
     var body: some View {
-        TerminalApplicationShell(section: $section) {
-            HStack(spacing: 9) {
-                Image("NarrasonMark").resizable().scaledToFit().frame(width: 30, height: 30)
-                Text("Narrason").font(.title3.bold())
-            }
+        TerminalApplicationShell(section: $section, isPlaying: player.isPlaying) {
+            TerminalApplicationBrand(status: connectionStatus, description: connectionDescription)
         } actions: {
-            Label(manager.connectionState.label, systemImage: manager.connectionState.symbol)
-                .font(.caption).foregroundStyle(manager.connectionState.color)
+            EmptyView()
         } library: {
             NarrationLibrary(manager: manager)
         } readers: {
@@ -61,74 +59,168 @@ struct ContentView: View {
         )) {
             Button("好", role: .cancel) { manager.historyError = nil }
         } message: { Text(manager.historyError ?? "") }
+        .alert("无法朗读剪贴板", isPresented: Binding(
+            get: { manager.clipboardNarrationError != nil },
+            set: { if !$0 { manager.clipboardNarrationError = nil } }
+        )) {
+            Button("好", role: .cancel) { manager.clipboardNarrationError = nil }
+        } message: { Text(manager.clipboardNarrationError ?? "") }
         .onAppear { manager.refreshHistory() }
-        .task(id: settings.serverURL) { await manager.refreshPersonas() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { manager.refreshHistory() }
+        .task(id: settings.serverURL) {
+            while !Task.isCancelled {
+                await manager.refreshPersonas()
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active {
+                manager.refreshHistory()
+                Task { await manager.testConnection(showError: false) }
+            }
         }
     }
+
+    private var connectionStatus: TerminalConnectionStatus {
+        switch manager.connectionState {
+        case .disconnected: .disconnected
+        case .connecting: .checking
+        case .connected: manager.serviceConfigured ? .connected : .checking
+        }
+    }
+
+    private var connectionDescription: String {
+        if manager.connectionState == .connected, !manager.serviceConfigured {
+            return "服务已连接，配置未完成"
+        }
+        return manager.connectionState.label
+    }
+
 }
 
 private struct NarrationLibrary: View {
     @ObservedObject var manager: NarrationManager
+    @ObservedObject private var player: AudioPlaybackManager
     @State private var search = ""
     @State private var newestFirst = true
+    @State private var favoritesOnly = false
+    @State private var detailID: UUID?
+    @State private var path: [UUID] = []
+    @State private var selectedText = HistoryTextTab.original
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    init(manager: NarrationManager) {
+        self.manager = manager
+        self.player = manager.player
+    }
 
     private var entries: [TerminalHistoryEntry] {
-        TerminalLibraryBrowsing.entries(manager.historyEntries, search: search, newestFirst: newestFirst)
+        TerminalLibraryBrowsing.entries(manager.historyEntries, search: search, newestFirst: newestFirst, favoritesOnly: favoritesOnly)
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                librarySearch
-                    .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                if manager.historyEntries.isEmpty {
-                    Section { emptyLibrary }
-                } else if entries.isEmpty {
-                    Section { emptySearch }
-                } else {
-                    if search.isEmpty, let latest = TerminalLibraryBrowsing.continuation(in: manager.historyEntries, selectedID: manager.selectedHistoryID) {
-                        Section {
-                            sectionHeader("继续收听")
-                                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
-                            recentEpisode(latest)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 22, trailing: 20))
-                                .listRowSeparator(.hidden)
-                                .listRowBackground(Color.clear)
+        GeometryReader { geometry in
+            let split = horizontalSizeClass == .regular && geometry.size.width >= 900
+            HStack(spacing: 0) {
+                NavigationStack(path: $path) {
+                    libraryList(split: split)
+                        .navigationDestination(for: UUID.self) { id in
+                            if let entry = manager.historyEntries.first(where: { $0.id == id }) {
+                                HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText) {
+                                    path = []
+                                    detailID = nil
+                                }
+                            }
+                        }
+                }
+                .frame(maxWidth: split ? 380 : .infinity)
+                if split {
+                    Divider()
+                    NavigationStack {
+                        if let entry = manager.historyEntries.first(where: { $0.id == detailID }) {
+                            HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText) {
+                                detailID = nil
+                            }
+                                .id(entry.id)
+                        } else {
+                            ContentUnavailableView("选择一段讲述", systemImage: "text.book.closed", description: Text("在左侧打开记录，查看原文与口播稿。"))
+                                .safeAreaPadding(.bottom, 170)
                         }
                     }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .onChange(of: split) { _, wide in
+                path = wide ? [] : detailID.map { [$0] } ?? []
+            }
+            .onChange(of: path) { _, path in
+                if !split && path.isEmpty { detailID = nil }
+            }
+            .onChange(of: manager.historyEntries.map(\.id)) { _, ids in
+                if let detailID, !ids.contains(detailID) { self.detailID = nil; path = [] }
+            }
+        }
+    }
 
-                    Section {
-                        episodeListHeading
-                            .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 10, trailing: 20))
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                        ForEach(entries) { entry in
-                            HistoryEpisodeRow(
-                                entry: entry,
-                                selected: manager.selectedHistoryID == entry.id,
-                                manager: manager
-                            )
-                            .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 16))
-                            .listRowBackground(ListeningTheme.libraryBackground)
-                        }
+    private func openDetail(_ entry: TerminalHistoryEntry, split: Bool) {
+        if detailID != entry.id { selectedText = .original }
+        detailID = entry.id
+        if !split { path = [entry.id] }
+    }
+
+    private func libraryList(split: Bool) -> some View {
+        List {
+            librarySearch
+                .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            if search.isEmpty, let latest = TerminalLibraryBrowsing.continuation(in: manager.historyEntries, selectedID: manager.selectedHistoryID) {
+                Section {
+                    sectionHeader("继续收听")
+                        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    recentEpisode(latest, split: split)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 22, trailing: 20))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            Section {
+                episodeListHeading
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 10, trailing: 20))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                if manager.historyEntries.isEmpty && !favoritesOnly {
+                    emptyLibrary
+                } else if entries.isEmpty {
+                    ContentUnavailableView(favoritesOnly && search.isEmpty ? "还没有收藏" : "没有找到相关讲述",
+                        systemImage: favoritesOnly ? "star" : "magnifyingglass",
+                        description: Text(favoritesOnly && search.isEmpty ? "点击列表或播放器中的星标，把讲述加入收藏夹。收藏不会被自动清理。" : "试试其他标题或内容关键词"))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                } else {
+                    ForEach(entries) { entry in
+                        HistoryEpisodeRow(
+                            entry: entry,
+                            selected: manager.selectedHistoryID == entry.id,
+                            isPlaying: player.isPlaying,
+                            manager: manager,
+                            openDetail: { openDetail(entry, split: split) }
+                        )
+                        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 16))
+                        .listRowBackground(split && detailID == entry.id ? ListeningTheme.accent.opacity(0.06) : ListeningTheme.libraryBackground)
                     }
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(ListeningTheme.libraryBackground)
-            .toolbar(.hidden, for: .navigationBar)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaPadding(.bottom, 170)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(ListeningTheme.libraryBackground)
+        .toolbar(.hidden, for: .navigationBar)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaPadding(.bottom, 170)
     }
 
     private var librarySearch: some View {
@@ -146,23 +238,23 @@ private struct NarrationLibrary: View {
     }
 
     private var episodeListHeading: some View {
-        HStack(spacing: 7) {
-            Text(search.isEmpty ? "最近讲述" : "搜索结果")
-            Text("\(entries.count)").foregroundStyle(.secondary).monospacedDigit()
-            Spacer()
-            if search.isEmpty {
-                Menu {
-                    Picker("排列顺序", selection: $newestFirst) {
-                        Text("最新在前").tag(true)
-                        Text("最早在前").tag(false)
-                    }
-                } label: {
-                    Label(newestFirst ? "最新在前" : "最早在前", systemImage: "arrow.up.arrow.down")
-                        .font(.caption.weight(.medium))
+        HStack(spacing: 8) {
+            TerminalLibraryScopePicker(favoritesOnly: $favoritesOnly)
+                .frame(maxWidth: 210)
+            Text("\(entries.count)")
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                .accessibilityLabel("\(entries.count) 条讲述")
+            Spacer(minLength: 0)
+            Menu {
+                Picker("排列顺序", selection: $newestFirst) {
+                    Text("最新在前").tag(true)
+                    Text("最早在前").tag(false)
                 }
+            } label: {
+                Label(newestFirst ? "最新在前" : "最早在前", systemImage: "arrow.up.arrow.down")
+                    .font(.caption.weight(.medium)).fixedSize()
             }
         }
-        .font(.subheadline.weight(.semibold))
     }
 
     private var emptyLibrary: some View {
@@ -197,12 +289,12 @@ private struct NarrationLibrary: View {
             .padding(.leading, 4)
     }
 
-    private func recentEpisode(_ entry: TerminalHistoryEntry) -> some View {
+    private func recentEpisode(_ entry: TerminalHistoryEntry, split: Bool) -> some View {
         HStack(spacing: 16) {
             Button { manager.replayHistory(entry) } label: {
-                TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: manager.configuration), size: 118)
+                TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: manager.configuration), size: split ? 76 : 118)
                     .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: manager.selectedHistoryID == entry.id && manager.player.isPlaying ? "pause.fill" : "play.fill")
+                        Image(systemName: manager.selectedHistoryID == entry.id && player.isPlaying ? "pause.fill" : "play.fill")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(ListeningTheme.accent)
                             .frame(width: 34, height: 34)
@@ -212,13 +304,11 @@ private struct NarrationLibrary: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("播放 \(entry.title)")
+            .accessibilityLabel("播放 \(entry.readableTitle)")
 
-            NavigationLink {
-                HistoryEpisodeDetail(entry: entry, manager: manager)
-            } label: {
+            Button { openDetail(entry, split: split) } label: {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(entry.title)
+                    Text(entry.readableTitle)
                         .font(.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(3)
@@ -229,10 +319,16 @@ private struct NarrationLibrary: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    HStack(spacing: 8) {
-                        Text("\(entry.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.sourceTerminalLabel)")
-                        Spacer(minLength: 8)
-                        Text("\(entry.statistics?.oralizedChars ?? entry.script.count) 字 · \(entry.durationLabel)")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            Text("\(entry.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.sourceTerminalLabel)")
+                            Spacer(minLength: 8)
+                            Text("\(entry.statistics?.oralizedChars ?? entry.script.count) 字 · \(entry.durationLabel)")
+                        }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(entry.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.sourceTerminalLabel)")
+                            Text("\(entry.statistics?.oralizedChars ?? entry.script.count) 字 · \(entry.durationLabel)")
+                        }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -241,7 +337,7 @@ private struct NarrationLibrary: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("打开 \(entry.title) 的文字详情")
+            .accessibilityLabel("打开 \(entry.readableTitle) 的文字详情")
         }
     }
 }
@@ -249,19 +345,20 @@ private struct NarrationLibrary: View {
 private struct HistoryEpisodeRow: View {
     let entry: TerminalHistoryEntry
     let selected: Bool
+    let isPlaying: Bool
     @ObservedObject var manager: NarrationManager
 
-    @State private var showDetail = false
+    let openDetail: () -> Void
 
     var body: some View {
         TerminalHistoryRow(
             entry: entry, configuration: manager.configuration,
-            isPlaying: selected && manager.player.isPlaying,
-            openDetail: { showDetail = true }, play: { manager.replayHistory(entry) }
+            isPlaying: selected && isPlaying,
+            openDetail: openDetail, play: { manager.replayHistory(entry) },
+            toggleFavorite: { manager.toggleFavorite(entry) }
         ) { size in
             EpisodeArtwork(entry: entry, size: size)
         }
-        .navigationDestination(isPresented: $showDetail) { HistoryEpisodeDetail(entry: entry, manager: manager) }
         .accessibilityElement(children: .contain)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
@@ -269,7 +366,7 @@ private struct HistoryEpisodeRow: View {
             } label: {
                 Label("删除", systemImage: "trash")
             }
-            .accessibilityLabel("删除 \(entry.title)")
+            .accessibilityLabel("删除 \(entry.readableTitle)")
         }
     }
 }
@@ -629,12 +726,22 @@ private enum MarkdownDocumentParser {
 private struct HistoryEpisodeDetail: View {
     let entry: TerminalHistoryEntry
     @ObservedObject var manager: NarrationManager
-    @State private var selectedText = HistoryTextTab.original
+    @Binding var selectedText: HistoryTextTab
+    let onBack: () -> Void
+    @ObservedObject private var player: AudioPlaybackManager
+
+    init(entry: TerminalHistoryEntry, manager: NarrationManager, selectedText: Binding<HistoryTextTab>, onBack: @escaping () -> Void) {
+        self.entry = entry
+        self.manager = manager
+        _selectedText = selectedText
+        self.onBack = onBack
+        self.player = manager.player
+    }
 
     private var currentText: String {
         switch selectedText {
         case .original:
-            entry.originalText ?? "这条较早的记录只保存了音频与口播稿，未保留原文。"
+            entry.readableOriginalText ?? "这条较早的记录只保存了音频与口播稿，未保留原文。"
         case .script:
             entry.script
         }
@@ -645,36 +752,48 @@ private struct HistoryEpisodeDetail: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("\(entry.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.sourceTerminalLabel)")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text(entry.title).font(.title2.bold())
-                    HStack(spacing: 8) {
-                        DetailMetadata(text: persona, systemImage: "person.wave.2")
-                        DetailMetadata(text: "\(entry.statistics?.oralizedChars ?? entry.script.count) 字", systemImage: "textformat")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-                .background(ListeningTheme.surface, in: RoundedRectangle(cornerRadius: 24))
-
-                Button {
-                    manager.replayHistory(entry)
-                } label: {
-                    Label(manager.selectedHistoryID == entry.id && manager.player.isPlaying ? "正在播放" : "播放这段讲述", systemImage: manager.selectedHistoryID == entry.id && manager.player.isPlaying ? "speaker.wave.2.fill" : "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .foregroundStyle(.white)
-                        .background(ListeningTheme.accent, in: RoundedRectangle(cornerRadius: 16))
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("播放 \(entry.title)")
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(selectedText.rawValue).font(.headline)
+                .accessibilityLabel("返回播客库")
+                Picker("文字", selection: $selectedText) {
+                    ForEach(HistoryTextTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
+                }.pickerStyle(.segmented).labelsHidden()
+                Button {
+                    if manager.selectedHistoryID == entry.id, player.isLoaded {
+                        manager.togglePlayback()
+                    } else {
+                        manager.replayHistory(entry)
+                    }
+                } label: {
+                    Image(systemName: manager.selectedHistoryID == entry.id && player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(manager.selectedHistoryID == entry.id && player.isPlaying ? "暂停" : "播放") \(entry.readableTitle)")
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(maxWidth: 760)
+            .frame(maxWidth: .infinity)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(entry.readableTitle).font(.title2.bold())
+                    Text("\(persona) · \(entry.statistics?.oralizedChars ?? entry.script.count) 字 · \(entry.durationLabel)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("\(entry.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.sourceTerminalLabel)")
+                        .font(.caption).foregroundStyle(.secondary)
                     if selectedText == .original {
                         MarkdownDocumentView(markdown: currentText)
                     } else {
@@ -685,61 +804,15 @@ private struct HistoryEpisodeDetail: View {
                             .textSelection(.enabled)
                     }
                 }
-                .padding(20)
-                .background(ListeningTheme.surface, in: RoundedRectangle(cornerRadius: 24))
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 20)
-        }
-        .background(ListeningTheme.background)
-        .toolbar(.visible, for: .navigationBar)
-        .navigationTitle("讲述详情")
-        .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HistoryTextTabBar(selection: $selectedText).padding(.bottom, 170)
-        }
-    }
-}
-
-private struct DetailMetadata: View {
-    let text: String
-    let systemImage: String
-
-    var body: some View {
-        Label(text, systemImage: systemImage)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-    }
-}
-
-private struct HistoryTextTabBar: View {
-    @Binding var selection: HistoryTextTab
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(HistoryTextTab.allCases) { tab in
-                Button {
-                    selection = tab
-                } label: {
-                    Text(tab.rawValue)
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .foregroundStyle(selection == tab ? .white : .secondary)
-                        .background(selection == tab ? ListeningTheme.accent : .clear, in: Capsule())
-                }
-                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(24)
+                .padding(.bottom, 170)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
         }
-        .buttonStyle(.plain)
-        .padding(6)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(ListeningTheme.accent.opacity(0.12), lineWidth: 1))
-        .padding(.horizontal, 24)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .background(ListeningTheme.libraryBackground)
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -761,7 +834,9 @@ private struct FloatingNarrationPlayer: View {
             canPlay: player.isLoaded, canStop: player.hasActivePlayback || manager.state != .idle,
             canSeek: player.isSeekable,
             togglePlayback: manager.togglePlayback,
-            stop: manager.stopPlayback, skip: { player.skip(by: $0) }
+            stop: manager.stopPlayback, skip: { player.skip(by: $0) },
+            isFavorite: manager.playerIsFavorite, canFavorite: player.isLoaded,
+            toggleFavorite: manager.togglePlayerFavorite
         )
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
         .modifier(PlayerGlassSurface())
@@ -775,7 +850,6 @@ private struct NarrasonSettingsPage: View {
     @ObservedObject var manager: NarrationManager
     @ObservedObject private var settings = NarrasonSettings.shared
     @Environment(\.openURL) private var openURL
-    @State private var isTesting = false
     @State private var isChoosingHistoryFolder = false
     @State private var historyFolderName = TerminalHistoryStore.selectedFolderName
     @FocusState private var serverFieldFocused: Bool
@@ -799,17 +873,15 @@ private struct NarrasonSettingsPage: View {
                         HStack(spacing: 12) {
                             Button {
                                 serverFieldFocused = false
-                                isTesting = true
                                 Task {
                                     await manager.testConnection()
-                                    isTesting = false
                                 }
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "network")
                                         .font(.caption)
                                     Text("测试连接")
-                                    if isTesting {
+                                    if manager.isTestingConnection {
                                         ProgressView()
                                             .controlSize(.small)
                                     }
@@ -818,7 +890,7 @@ private struct NarrasonSettingsPage: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(Self.accent)
-                            .disabled(isTesting)
+                            .disabled(manager.isTestingConnection)
                             .accessibilityIdentifier("testConnection")
 
                             Button {
@@ -836,18 +908,34 @@ private struct NarrasonSettingsPage: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(Self.accent)
-                            .disabled(isTesting || settings.serverURL == nil)
+                            .disabled(manager.isTestingConnection || settings.serverURL == nil)
                             .accessibilityIdentifier("openConfiguration")
                         }
                     }
 
                     Section {
                         LabeledContent("当前文件夹", value: historyFolderName ?? "未选择 · 暂存本机")
-                        Button("选择默认文件夹：Narrason") { isChoosingHistoryFolder = true }
+                        HStack(spacing: 12) {
+                            Button("Narrason（默认）") {
+                                do {
+                                    try TerminalHistoryStore.selectDefaultICloudFolder()
+                                    historyFolderName = TerminalHistoryStore.selectedFolderName
+                                    manager.refreshHistory()
+                                } catch {
+                                    manager.historyError = error.localizedDescription
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("selectDefaultHistoryFolder")
+
+                            Button("其他…") { isChoosingHistoryFolder = true }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("selectOtherHistoryFolder")
+                        }
                     } header: {
                         Text("历史存储")
                     } footer: {
-                        Text("默认使用 iCloud Drive/Narrason；首次需授权。iPhone 与 Mac 分别选择此文件夹后，共用 History 历史库。切换时会合并旧位置及本机记录。")
+                        Text("Narrason 使用 App 的共享 iCloud 文件夹；选择“其他”后，iPhone、iPad 与 Mac 需分别授权同一文件夹。切换时会合并旧位置及本机记录。")
                     }
 
                     Section {
@@ -865,7 +953,9 @@ private struct NarrasonSettingsPage: View {
                 }
                 .scrollDismissesKeyboard(.immediately)
                 .scrollContentBackground(.hidden)
+                .frame(maxWidth: 820)
             }
+            .frame(maxWidth: .infinity)
             .background(ListeningTheme.background)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { historyFolderName = TerminalHistoryStore.selectedFolderName }
@@ -921,7 +1011,7 @@ private extension WebSocketConnectionState {
 
     var color: Color {
         switch self {
-        case .disconnected: .secondary
+        case .disconnected: .red
         case .connecting: .orange
         case .connected: .green
         }

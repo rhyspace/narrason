@@ -8,7 +8,7 @@ enum NarrasonLaunchAgentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .serviceBuildUnavailable:
-            "找不到 Narrason 服务构建产物，请先重新构建服务。"
+            "找不到独立服务安装包。请将 Narrason.app 与 NarrasonServer 放在同一文件夹后安装服务端。"
         case .nodeUnavailable:
             "找不到用于启动 Narrason 的 Node.js。"
         case .launchctlFailed(let message):
@@ -34,10 +34,12 @@ struct NarrasonLaunchAgent: @unchecked Sendable {
             .appending(path: "Library/LaunchAgents/\(Self.label).plist")
     }
 
-    var serverDirectory: URL {
+    var stateDirectory: URL {
         managedRoot ?? fileManager.homeDirectoryForCurrentUser
-            .appending(path: "Library/Application Support/Narrason/Server")
+            .appending(path: ".narrason", directoryHint: .isDirectory)
     }
+
+    var serverDirectory: URL { stateDirectory.appending(path: "server", directoryHint: .isDirectory) }
 
     var hasManagedFiles: Bool {
         fileManager.fileExists(atPath: serverDirectory.appending(path: ".narrason-server-installation").path)
@@ -64,18 +66,19 @@ struct NarrasonLaunchAgent: @unchecked Sendable {
                 throw NarrasonLaunchAgentError.serviceBuildUnavailable
             }
         }
-        guard !fileManager.fileExists(atPath: serverDirectory.path) else {
+        guard !fileManager.fileExists(atPath: stateDirectory.path) else {
             throw NarrasonLaunchAgentError.launchctlFailed("服务端目录包含未识别文件，未覆盖。")
         }
-        try fileManager.createDirectory(at: serverDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stateDirectory.path)
         do {
             try fileManager.copyItem(at: payload, to: serverDirectory)
             try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: serverDirectory.path)
-            try fileManager.createDirectory(at: serverDirectory.appending(path: "logs"), withIntermediateDirectories: true)
+            try fileManager.createDirectory(at: stateDirectory.appending(path: "logs"), withIntermediateDirectories: true)
             try writeRegistration(enabled: false)
         } catch {
             // Only roll back files created by this installation attempt.
-            if hasManagedFiles { try? fileManager.removeItem(at: serverDirectory) }
+            try? fileManager.removeItem(at: stateDirectory)
             throw error
         }
     }
@@ -126,11 +129,12 @@ struct NarrasonLaunchAgent: @unchecked Sendable {
         // Unload first; never delete live server files if stopping fails.
         if isLoaded { try launchctl(["bootout", domainTarget]) }
         if hasManagedFiles {
-            let values = try serverDirectory.resourceValues(forKeys: [.isSymbolicLinkKey])
-            guard values.isSymbolicLink != true else {
+            let values = try stateDirectory.resourceValues(forKeys: [.isSymbolicLinkKey])
+            let runtimeValues = try serverDirectory.resourceValues(forKeys: [.isSymbolicLinkKey])
+            guard values.isSymbolicLink != true, runtimeValues.isSymbolicLink != true else {
                 throw NarrasonLaunchAgentError.launchctlFailed("服务端目录是符号链接，未删除。")
             }
-            try fileManager.removeItem(at: serverDirectory)
+            try fileManager.removeItem(at: stateDirectory)
         }
         if fileManager.fileExists(atPath: plistURL.path) { try fileManager.removeItem(at: plistURL) }
     }
@@ -145,10 +149,11 @@ struct NarrasonLaunchAgent: @unchecked Sendable {
 
     private func payloadURL() throws -> URL {
         if let payloadRoot { return payloadRoot }
-        guard let path = Bundle.main.object(forInfoDictionaryKey: "NarrasonServerPayload") as? String else {
+        let name = Bundle.main.object(forInfoDictionaryKey: "NarrasonServerPayloadName") as? String ?? "NarrasonServer"
+        guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else {
             throw NarrasonLaunchAgentError.serviceBuildUnavailable
         }
-        return URL(fileURLWithPath: path)
+        return Bundle.main.bundleURL.deletingLastPathComponent().appending(path: name, directoryHint: .isDirectory)
     }
 
     private func writeRegistration(enabled: Bool) throws {
@@ -158,9 +163,9 @@ struct NarrasonLaunchAgent: @unchecked Sendable {
                                  serverDirectory.appending(path: "dist/node/index.js").path],
             "WorkingDirectory": serverDirectory.path,
             "RunAtLoad": enabled, "KeepAlive": enabled,
-            "StandardOutPath": serverDirectory.appending(path: "logs/stdout.log").path,
-            "StandardErrorPath": serverDirectory.appending(path: "logs/stderr.log").path,
-            "EnvironmentVariables": ["NARRASON_HOST": "127.0.0.1", "NARRASON_PORT": "17831"],
+            "StandardOutPath": stateDirectory.appending(path: "logs/stdout.log").path,
+            "StandardErrorPath": stateDirectory.appending(path: "logs/stderr.log").path,
+            "EnvironmentVariables": ["NARRASON_HOST": "127.0.0.1", "NARRASON_PORT": "17831", "NARRASON_HOME": stateDirectory.path],
         ])
     }
 
@@ -179,14 +184,14 @@ struct NarrasonLaunchAgent: @unchecked Sendable {
 
     private func serviceRootURL() throws -> URL {
         if let buildRoot { return buildRoot }
-        if let storedRoot = Bundle.main.object(forInfoDictionaryKey: "NarrasonServiceRoot") as? String {
-            let root = URL(fileURLWithPath: storedRoot)
-            if fileManager.fileExists(atPath: root.appending(path: "dist/node/index.js").path) {
-                return root
-            }
+        // Preserve a running legacy registration from launchd, without baking
+        // the development machine's source directory into the App bundle.
+        let output = try launchctl(["print", domainTarget])
+        guard let line = output.split(separator: "\n").first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("working directory = ") }) else {
+            throw NarrasonLaunchAgentError.serviceBuildUnavailable
         }
-        let appURL = Bundle.main.bundleURL
-        let root = appURL.deletingLastPathComponent().deletingLastPathComponent()
+        let path = line.trimmingCharacters(in: .whitespaces).dropFirst("working directory = ".count)
+        let root = URL(fileURLWithPath: String(path))
         guard fileManager.fileExists(atPath: root.appending(path: "dist/node/index.js").path) else {
             throw NarrasonLaunchAgentError.serviceBuildUnavailable
         }

@@ -10,20 +10,46 @@ final class NarrationManager: ObservableObject {
 
     @Published private(set) var state: NarrationState = .idle
     @Published private(set) var connectionState: WebSocketConnectionState = .disconnected
+    @Published private(set) var serviceConfigured = false
     @Published private(set) var configuration: TerminalConfiguration?
     @Published private(set) var progress: TerminalProgress?
     @Published private(set) var playerIdentity = TerminalPlayerIdentity()
     @Published private(set) var lastTextStatistics: TerminalTextStatistics?
     @Published private(set) var pendingInputCharacterCount: Int?
     @Published var connectionTestError: String?
-    @Published private(set) var historyEntries: [TerminalHistoryEntry] = []
+    @Published var clipboardNarrationError: String?
+    @Published private(set) var isTestingConnection = false
+    @Published private(set) var historyEntries: [TerminalHistoryEntry] = TerminalHistoryStore().cachedEntries()
     @Published var historyError: String?
     @Published private(set) var playbackTitle = "还没有正在播放的讲述"
     @Published private(set) var selectedHistoryID: UUID?
 
+    @Published private(set) var pendingFavorite = false
+    var playerIsFavorite: Bool {
+        if let selectedHistoryID { return historyEntries.first { $0.id == selectedHistoryID }?.isFavorite ?? false }
+        return pendingFavorite
+    }
+    func toggleFavorite(_ entry: TerminalHistoryEntry) {
+        do {
+            let store = TerminalHistoryStore()
+            try store.setFavorite(entry, to: !entry.isFavorite)
+            historyEntries = store.cachedEntries()
+            refreshHistory()
+        } catch { historyError = error.localizedDescription }
+    }
+    func togglePlayerFavorite() {
+        if let entry = historyEntries.first(where: { $0.id == selectedHistoryID }) {
+            toggleFavorite(entry)
+        } else if currentRequest != nil {
+            pendingFavorite.toggle()
+        }
+    }
+
     private var historyRefreshTask: Task<Void, Never>?
 
     func refreshHistory() {
+        historyEntries = TerminalHistoryStore().cachedEntries()
+        Task { await refreshPersonas() }
         guard historyRefreshTask == nil else { return }
         let protectedIDs = Set((state == .idle ? [] : [selectedHistoryID]).compactMap { $0 })
         historyRefreshTask = Task { [weak self] in
@@ -45,17 +71,21 @@ final class NarrationManager: ObservableObject {
     }
 
     func replayHistory(_ entry: TerminalHistoryEntry) {
+        if selectedHistoryID == entry.id, player.isLoaded {
+            togglePlayback()
+            return
+        }
         do {
             let data = try TerminalHistoryStore().wavData(for: entry)
             stopPlayback()
             try player.loadHistory(data: data)
             playerIdentity = entry.playerIdentity
-            playbackTitle = entry.title
+            playbackTitle = entry.readableTitle
             selectedHistoryID = entry.id
             progress = nil
             lastTextStatistics = entry.statistics
             pendingInputCharacterCount = entry.inputChars
-            player.updateNowPlayingMetadata(title: entry.title, artist: playerPersonaLine, inputCharacters: entry.inputChars, oralizedCharacters: entry.statistics?.oralizedChars, artwork: playerAvatarArtwork())
+            player.updateNowPlayingMetadata(title: entry.readableTitle, artist: playerPersonaLine, inputCharacters: entry.inputChars, oralizedCharacters: entry.statistics?.oralizedChars, artwork: playerAvatarArtwork())
             state = .playing
         } catch { historyError = error.localizedDescription }
     }
@@ -93,6 +123,9 @@ final class NarrationManager: ObservableObject {
     ) {
         self.settings = settings
         self.player = player
+        if let url = settings.serverURL {
+            configuration = TerminalReaderResourceStore(serviceURL: url).cachedConfiguration()?.terminalConfiguration
+        }
         player.onPlaybackEnded = { [weak self] in
             guard let self else { return }
             state = .finished
@@ -119,9 +152,34 @@ final class NarrationManager: ObservableObject {
     }
 
     private func playerAvatarArtwork() -> UIImage? {
-        let renderer = ImageRenderer(content: TerminalPlayerArtwork(avatar: playerIdentity.avatar(in: configuration)))
+        let avatar = playerIdentity.avatar(in: configuration)
+        // System media controls apply their own cover shape; preserve the source image.
+        if let data = avatar.imageData, let image = UIImage(data: data) {
+            return image
+        }
+        let renderer = ImageRenderer(content: TerminalPlayerArtwork(avatar: avatar))
         renderer.scale = 2
         return renderer.uiImage
+    }
+
+    func startClipboardNarration() async throws {
+        clipboardNarrationError = nil
+        // Opening the app is intentional: background pasteboard access is not
+        // a reliable source of the latest copied text. Never monitor or cache it.
+        for _ in 0..<30 {
+            if UIApplication.shared.applicationState == .active { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard UIApplication.shared.applicationState == .active else {
+            clipboardNarrationError = ClipboardNarrationError.requiresApp.localizedDescription
+            throw ClipboardNarrationError.requiresApp
+        }
+        guard let text = UIPasteboard.general.string,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            clipboardNarrationError = ClipboardNarrationError.noText.localizedDescription
+            throw ClipboardNarrationError.noText
+        }
+        try await start(text: text)
     }
 
     func start(text rawText: String) async throws {
@@ -139,6 +197,7 @@ final class NarrationManager: ObservableObject {
         lastTextStatistics = nil
         pendingInputCharacterCount = text.count
         playerIdentity = TerminalPlayerIdentity()
+        pendingFavorite = false
         playbackTitle = "正在生成新的讲述"
         selectedHistoryID = nil
         state = .connecting
@@ -183,6 +242,7 @@ final class NarrationManager: ObservableObject {
                         onAccepted: { sampleRate in
                             guard self.currentRequest?.id == request.id else { throw CancellationError() }
                             try self.player.beginPCMStream(sampleRate: sampleRate)
+                            self.serviceConfigured = true
                             self.connectionState = .connected
                             self.state = .audioReady
                         },
@@ -213,7 +273,8 @@ final class NarrationManager: ObservableObject {
                             guard self.currentRequest?.id == request.id else { return }
                             self.playerIdentity = identity
                             self.player.updateNowPlayingMetadata(artist: self.playerPersonaLine, artwork: self.playerAvatarArtwork())
-                        }
+                        },
+                        isFavorite: { self.pendingFavorite }
                     )
                     guard self.currentRequest?.id == request.id else { throw CancellationError() }
                     self.lastTextStatistics = completion.textStats ?? self.progress?.textStats
@@ -261,26 +322,39 @@ final class NarrationManager: ObservableObject {
         continuation?.resume(with: result)
     }
 
-    func testConnection() async {
+    func testConnection(showError: Bool = true) async {
+        guard !isTestingConnection else { return }
+        isTestingConnection = true
+        defer { isTestingConnection = false }
         connectionTestError = nil
         guard let url = settings.serverURL else {
-            connectionTestError = NarrasonError.invalidServerAddress.localizedDescription
+            connectionState = .disconnected
+            if showError { connectionTestError = NarrasonError.invalidServerAddress.localizedDescription }
             return
         }
         connectionState = .connecting
         do {
             let client = NarrasonTerminalClient(serviceURL: url)
-            _ = try await client.health()
+            let health = try await client.health()
             try await refreshConfiguration(using: client)
+            serviceConfigured = health.configured
             connectionState = .connected
         } catch {
             connectionState = .disconnected
-            connectionTestError = error.localizedDescription
+            if showError { connectionTestError = error.localizedDescription }
         }
     }
 
+    private var configurationURL: URL?
+    private var configurationLibraryPath: String?
     func refreshPersonas() async {
-        guard let url = settings.serverURL else { return }
+        guard let url = settings.serverURL else { configuration = nil; return }
+        let libraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
+        if configurationURL != url || configurationLibraryPath != libraryPath {
+            configurationURL = url
+            configurationLibraryPath = libraryPath
+            configuration = TerminalReaderResourceStore(serviceURL: url).cachedConfiguration()?.terminalConfiguration
+        }
         try? await refreshConfiguration(using: NarrasonTerminalClient(serviceURL: url))
     }
 
@@ -329,7 +403,10 @@ final class NarrationManager: ObservableObject {
     }
 
     private func refreshConfiguration(using client: NarrasonTerminalClient) async throws {
+        let libraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
         let snapshot = try await client.configuration()
+        guard client.serviceURL == settings.serverURL,
+              libraryPath == TerminalHistoryStore().directory.standardizedFileURL.path else { return }
         configuration = snapshot
         if player.hasActivePlayback {
             player.updateNowPlayingMetadata(artist: playerPersonaLine, artwork: playerAvatarArtwork())

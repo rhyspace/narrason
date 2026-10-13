@@ -1,0 +1,74 @@
+[
+  {
+    "id": "maoxt",
+    "before_dimensions": [
+      256,
+      256
+    ],
+    "after_dimensions": [
+      256,
+      256
+    ],
+    "pixel_correlation_128": 1.0
+  },
+  {
+    "id": "liyi",
+    "before_dimensions": [
+      256,
+      256
+    ],
+    "after_dimensions": [
+      1024,
+      1024
+    ],
+    "pixel_correlation_128": 0.9988843367056097
+  },
+  {
+    "id": "wolfi",
+    "before_dimensions": [
+      256,
+      256
+    ],
+    "after_dimensions": [
+      256,
+      256
+    ],
+    "pixel_correlation_128": 0.9999999999999999
+  },
+  {
+    "id": "zhuoke",
+    "before_dimensions": [
+      256,
+      256
+    ],
+    "after_dimensions": [
+      1024,
+      1024
+    ],
+    "pixel_correlation_128": 0.9987898317249035
+  },
+  {
+    "id": "xiaolinshuo",
+    "before_dimensions": [
+      256,
+      256
+    ],
+    "after_dimensions": [
+      1024,
+      1024
+    ],
+    "pixel_correlation_128": 0.9997495773011577
+  },
+  {
+    "id": "luozhenyu",
+    "before_dimensions": [
+      256,
+      256
+    ],
+    "after_dimensions": [
+      1024,
+      1024
+    ],
+    "pixel_correlation_128": 0.9989248495666662
+  }
+]

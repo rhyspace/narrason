@@ -1,0 +1,124 @@
+{
+  "person": "罗振宇",
+  "selection_date": "2026-10-02T05:27:16.488520+08:00",
+  "title": "《文明之旅》公元1126年完整版正片：皇帝为什么不负责？",
+  "episode_url": "https://www.xiaoyuzhoufm.com/episode/6abb67ca195d838e2aeb800c",
+  "original_audio_url": "https://media.xyzcdn.net/673c81c8937dac13cc53bd8c/lnNSBWrS7EgY0ZdkDXP1yvCUnlVf.m4a",
+  "rss_url": "https://feed.xyzfm.space/c46m9vpyxnup",
+  "original": {
+    "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/original-1126.m4a",
+    "bytes": 55898534,
+    "duration_seconds": 3453.1,
+    "codec": "AAC",
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "sha256": "89c73b65a6b9e10d59017fbd1ee4b5530fce969aa23e51d059dfa9f5b4b838eb",
+    "untrimmed": true,
+    "rss_declared_bytes": 55898534
+  },
+  "sample_path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/master-20s.wav",
+  "sample_sha256": "425c55ce50b376c384a7162cdae4b5a0717e4766691caeab3bd8055788b2eacc",
+  "crop_start_seconds": 34.45,
+  "crop_end_seconds": 56.95,
+  "duration_seconds": 22.5,
+  "reference_max_length_recommendation_seconds": 23.0,
+  "transcript_interpretation": "这一年发生的事儿可太多了啊，我们从上一年说起。上一年十月，金朝开始进攻宋朝，是东西两路大军，一路从河北，一路从山西分头向南推进。到了这一年的正月，东路金军渡过黄河，杀到开封城下。宋朝这边一面组织守城，一面跟金人谈判。",
+  "selection_reason": "Continuous single-host opening narrative; complete natural sentence group; begins and ends between phrases. Uses a distinct interval from the rejected 183–193.9 second sample. Covers more continuous speech and wider phonetic material.",
+  "preparation": "Decoded original source, time-cropped, downmixed to mono and resampled to 24 kHz. No normalization, denoising, separation, splice, time-stretch or generative voice processing.",
+  "quality_metrics": {
+    "duration_seconds": 22.5,
+    "sample_rate_hz": 24000,
+    "channels": 1,
+    "sample_encoding": "PCM signed 16-bit little-endian WAV",
+    "bytes": 1080078,
+    "peak_dbfs": -3.644891246687477,
+    "rms_dbfs": -20.117976373786618,
+    "full_scale_sample_count": 0,
+    "dc_offset": -4.398148148148148e-06,
+    "source_stereo_channel_correlation": 0.9999999999423054,
+    "silence_detection": {
+      "threshold_dbfs": -40,
+      "minimum_duration_seconds": 0.15,
+      "pauses": [
+        {
+          "start_seconds": 0.0,
+          "end_seconds": 0.273208,
+          "duration_seconds": 0.273208
+        },
+        {
+          "start_seconds": 3.501,
+          "end_seconds": 3.813667,
+          "duration_seconds": 0.312667
+        },
+        {
+          "start_seconds": 4.859542,
+          "end_seconds": 5.101375,
+          "duration_seconds": 0.241833
+        },
+        {
+          "start_seconds": 6.621334,
+          "end_seconds": 6.948667,
+          "duration_seconds": 0.327333
+        },
+        {
+          "start_seconds": 8.612917,
+          "end_seconds": 8.914917,
+          "duration_seconds": 0.302
+        },
+        {
+          "start_seconds": 12.32375,
+          "end_seconds": 12.542375,
+          "duration_seconds": 0.218625
+        },
+        {
+          "start_seconds": 12.542625,
+          "end_seconds": 13.171417,
+          "duration_seconds": 0.628792
+        },
+        {
+          "start_seconds": 14.23725,
+          "end_seconds": 14.807,
+          "duration_seconds": 0.56975
+        },
+        {
+          "start_seconds": 17.85925,
+          "end_seconds": 19.055708,
+          "duration_seconds": 1.196458
+        },
+        {
+          "start_seconds": 19.751042,
+          "end_seconds": 19.948542,
+          "duration_seconds": 0.1975
+        },
+        {
+          "start_seconds": 20.965541,
+          "end_seconds": 21.178458,
+          "duration_seconds": 0.212917
+        },
+        {
+          "start_seconds": 22.328542,
+          "end_seconds": 22.5,
+          "duration_seconds": 0.171458
+        }
+      ],
+      "longest_pause_seconds": 1.196458,
+      "total_detected_pause_seconds": 4.652541
+    },
+    "asr_word_mean_probability": 0.9024201209073538,
+    "asr_word_median_probability": 0.9885748028755188,
+    "asr_average_log_probability": -0.27768729343887205,
+    "asr_no_speech_probability": 7.064406963763759e-05
+  },
+  "validation": "Offline local Whisper small, detailed raw segment/word evidence in master-20s-asr-small.json. ASR establishes speech content, not perceptual similarity or biometrics.",
+  "evidence_files": [
+    "master-20s-asr-small.json",
+    "master-20s-metrics.json",
+    "master-20s-diagnostics.txt",
+    "source-metadata.json",
+    "public-source-evidence.json",
+    "apple-directory.json",
+    "feed.xml",
+    "episode.html",
+    "master-20s-asr-review.json"
+  ]
+}

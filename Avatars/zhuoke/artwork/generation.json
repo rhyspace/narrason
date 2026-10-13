@@ -1,0 +1,32 @@
+{
+  "generator": "OpenAI built-in imagegen",
+  "generatedAt": "2026-10-01T21:36:01.214557+00:00",
+  "userAuthorized": true,
+  "voiceDependency": "../voice-dependency-complete.json",
+  "highResolutionFile": "avatar.png",
+  "sha256": "96b5c08b6364f060e5d0ec062d6c82c59ba77f5ab4fe2e4a728e5253853259c3",
+  "promptFile": "prompt.txt",
+  "referenceRoles": [
+    "Li Yi approved high-resolution style and proportions",
+    "Mao Xiaotong actual configured style",
+    "Feng Zhong Lang actual configured style",
+    "zhuoke verified public identity photograph"
+  ],
+  "review": {
+    "whiteSquareBackground": true,
+    "oversizedHeadCompactBody": true,
+    "headHeightFractionApproximately": 0.63,
+    "fineDarkOutlines": true,
+    "softShading": true,
+    "identityHairAndGlassesPreserved": true,
+    "noTextLogoWatermark": true,
+    "priorThreeNotModified": true
+  },
+  "configurationDerivative": {
+    "path": "avatar-config.jpg",
+    "sha256": "ab9e176ef3ad79c7614da936c591d90bb3a4cbdad3eae0ad7108ae69f0aaec9b",
+    "size": "256x256",
+    "format": "JPEG",
+    "assignedPersonaId": "zhuoke"
+  }
+}

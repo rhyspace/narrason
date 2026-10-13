@@ -1,0 +1,108 @@
+{
+  "engine": "Local OpenAI Whisper small from preexisting /Users/caoyunyu/.cache/whisper/small.pt; CPU FP32; language zh; deterministic temperature 0; word timestamps",
+  "transcript_raw": "这一年发生的事可太多了 我们从上一年说起上一年10月 金朝开始进攻宋朝是东西两路大军 一路从河北 一路从山西分头向南推进到了这一年的争越 东陆金军渡过黄河 杀倒开封城下宋朝这边一面组织首城 一面跟金人谈判",
+  "word_count": 91,
+  "mean_word_probability": 0.9024201209073538,
+  "median_word_probability": 0.9885748028755188,
+  "low_confidence_words": [
+    {
+      "word": "这",
+      "start_seconds": 0.0,
+      "end_seconds": 0.42,
+      "probability": 0.5586689710617065
+    },
+    {
+      "word": " 我",
+      "start_seconds": 2.36,
+      "end_seconds": 2.5,
+      "probability": 0.4315411448478699
+    },
+    {
+      "word": " 金",
+      "start_seconds": 5.22,
+      "end_seconds": 5.3,
+      "probability": 0.34530290961265564
+    },
+    {
+      "word": " 一",
+      "start_seconds": 8.8,
+      "end_seconds": 9.08,
+      "probability": 0.2289259135723114
+    },
+    {
+      "word": " 一",
+      "start_seconds": 9.9,
+      "end_seconds": 10.1,
+      "probability": 0.5837374925613403
+    },
+    {
+      "word": "越",
+      "start_seconds": 14.06,
+      "end_seconds": 14.54,
+      "probability": 0.2747601866722107
+    },
+    {
+      "word": "倒",
+      "start_seconds": 16.98,
+      "end_seconds": 17.16,
+      "probability": 0.4459453225135803
+    },
+    {
+      "word": "下",
+      "start_seconds": 17.72,
+      "end_seconds": 18.28,
+      "probability": 0.6122732162475586
+    },
+    {
+      "word": "首",
+      "start_seconds": 20.62,
+      "end_seconds": 20.8,
+      "probability": 0.4647338092327118
+    },
+    {
+      "word": "金",
+      "start_seconds": 21.72,
+      "end_seconds": 21.88,
+      "probability": 0.2049906700849533
+    }
+  ],
+  "segments": [
+    {
+      "start_seconds": 0.0,
+      "end_seconds": 3.86,
+      "text": "这一年发生的事可太多了 我们从上一年说起",
+      "avg_logprob": -0.27768729343887205,
+      "no_speech_prob": 7.064406963763759e-05
+    },
+    {
+      "start_seconds": 3.86,
+      "end_seconds": 6.66,
+      "text": "上一年10月 金朝开始进攻宋朝",
+      "avg_logprob": -0.27768729343887205,
+      "no_speech_prob": 7.064406963763759e-05
+    },
+    {
+      "start_seconds": 6.66,
+      "end_seconds": 13.02,
+      "text": "是东西两路大军 一路从河北 一路从山西分头向南推进",
+      "avg_logprob": -0.27768729343887205,
+      "no_speech_prob": 7.064406963763759e-05
+    },
+    {
+      "start_seconds": 13.02,
+      "end_seconds": 18.28,
+      "text": "到了这一年的争越 东陆金军渡过黄河 杀倒开封城下",
+      "avg_logprob": -0.27768729343887205,
+      "no_speech_prob": 7.064406963763759e-05
+    },
+    {
+      "start_seconds": 18.860000000000003,
+      "end_seconds": 22.38,
+      "text": "宋朝这边一面组织首城 一面跟金人谈判",
+      "avg_logprob": -0.27768729343887205,
+      "no_speech_prob": 7.064406963763759e-05
+    }
+  ],
+  "human_text_interpretation": "这一年发生的事儿可太多了啊，我们从上一年说起。上一年十月，金朝开始进攻宋朝，是东西两路大军，一路从河北，一路从山西分头向南推进。到了这一年的正月，东路金军渡过黄河，杀到开封城下。宋朝这边一面组织守城，一面跟金人谈判。",
+  "interpretation_note": "Raw ASR writes 争越/东陆/首城; these are historical/contextual lexical alternatives for 正月/东路/守城. Raw results and confidence values retained; this is not auditory or speaker-likeness confirmation."
+}

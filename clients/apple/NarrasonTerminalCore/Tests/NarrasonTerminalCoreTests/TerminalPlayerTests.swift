@@ -50,6 +50,17 @@ final class TerminalPlayerTests: XCTestCase {
         XCTAssertEqual(identity.displayLine(in: config), "讲述人 · 0.8c · 1.3x")
     }
 
+    func testArtworkReturnsToAppMarkAfterNarrationEvenWithRetainedIdentity() throws {
+        let config = try configuration()
+        let identity = TerminalPlayerIdentity(personaID: "speaker", compression: 0.8, speed: 1.3)
+        XCTAssertEqual(TerminalPlayerIdentity().avatar(in: config, isNarrating: true), .appIcon)
+        XCTAssertEqual(identity.avatar(in: config, isNarrating: true).imageData, Data([97]))
+        // A finished recording may remain loaded with its resolved identity.
+        XCTAssertEqual(identity.avatar(in: config, isNarrating: false), .appIcon)
+        // Replaying the same retained recording restores its reader artwork.
+        XCTAssertEqual(identity.avatar(in: config, isNarrating: true).imageData, Data([97]))
+    }
+
     func testDeletedPersonaDoesNotBorrowDefaultAvatar() throws {
         let identity = TerminalPlayerIdentity(personaID: "deleted", compression: 0.6, speed: 1)
         let config = try configuration()
@@ -65,6 +76,14 @@ final class TerminalPlayerTests: XCTestCase {
         XCTAssertNil(identity.avatar(in: nil).imageData)
         XCTAssertEqual(identity.avatar(in: try configuration()).imageData, Data([97]))
         XCTAssertEqual(identity.avatar(in: try configuration(avatar: "data:image/jpeg;base64,Yw==")).imageData, Data([99]))
+    }
+
+    func testHighResolutionAvatarDecodesBeyondLegacyLimit() throws {
+        let bytes = Data(repeating: 97, count: 240000)
+        let value = "data:image/jpeg;base64," + bytes.base64EncodedString()
+        let avatar = TerminalPlayerIdentity(personaID: "speaker").avatar(in: try configuration(avatar: value))
+        XCTAssertEqual(avatar.imageData, bytes)
+        XCTAssertFalse(avatar.usesAppIcon)
     }
 
     func testUnsupportedAndMalformedAvatarsUseInitialFallback() throws {

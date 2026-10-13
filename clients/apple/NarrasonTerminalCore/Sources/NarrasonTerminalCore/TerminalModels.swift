@@ -135,7 +135,7 @@ public struct TerminalSpeechRequest: Encodable, Sendable {
 
     public init(input: String, voice: String, oralizationRatio: Double?, speed: Double?, terminalId: String) {
         model = NarrasonTerminalContract.model
-        self.input = input
+        self.input = TerminalInputText.recoverClipboardText(input)
         self.voice = voice
         self.oralizationRatio = oralizationRatio
         self.speed = speed

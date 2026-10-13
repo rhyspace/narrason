@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/verification/luozhenyu-qwen-audio-3.0-tts-plus-preview.mp3",
+  "headers": {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-type": "audio/wav",
+    "content-length": "220411",
+    "content-disposition": "inline; filename=\"narrason.wav\"",
+    "x-narrason-persona": "luozhenyu",
+    "x-narrason-provider-model": "qwen-audio-3.0-tts-plus",
+    "x-narrason-segments": "1",
+    "Date": "Thu, 01 Oct 2026 19:12:18 GMT",
+    "Connection": "close"
+  },
+  "bytes": 220411,
+  "sha256": "3d59e4e482fc2299b47f0762688123bce08c26c76d8c26d02963d0f246d04367",
+  "route": "payg-through-narrason"
+}

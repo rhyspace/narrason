@@ -1,0 +1,65 @@
+{
+  "status": 200,
+  "headers": {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-type": "audio/mpeg",
+    "content-length": "259291",
+    "content-disposition": "inline; filename=\"narrason.mp3\"",
+    "x-narrason-persona": "luozhenyu",
+    "x-narrason-provider-model": "qwen-audio-3.0-tts-flash",
+    "x-narrason-segments": "2",
+    "x-narrason-title": "%E6%8A%80%E6%9C%AF%E5%A6%82%E4%BD%95%E9%87%8D%E5%A1%91%E6%97%B6%E4%BB%A3%E9%80%89%E6%8B%A9",
+    "x-narrason-timings": "%7B%22queueWaitMs%22%3A16%2C%22prepareMs%22%3A1%2C%22oralizeMs%22%3A827%2C%22ttsMs%22%3A2673%2C%22downloadMs%22%3A1319%2C%22mergeMs%22%3A0%2C%22totalMs%22%3A3378%2C%22segments%22%3A1%7D",
+    "Date": "Thu, 01 Oct 2026 21:29:18 GMT",
+    "Connection": "close"
+  },
+  "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/redo-20s/narrason-auto-pipeline.mp3",
+  "bytes": 259291,
+  "sha256": "638916e641352d289c5019a1a7f4fc339ea8256bf01c41c12b0b819f463d7e01",
+  "health": {
+    "status": "ok",
+    "service": "narrason",
+    "configured": true,
+    "ffmpeg": false,
+    "queue": {
+      "active": 0,
+      "queued": 0,
+      "terminals": {
+        "active": 0,
+        "queued": 0
+      },
+      "maxConcurrent": 4
+    },
+    "pipeline": {
+      "active": null,
+      "lastRun": {
+        "requestId": "1a2bbf85-0238-4c68-9d96-6610086b292c",
+        "completedAt": "2026-10-01T21:29:18.322Z",
+        "success": true,
+        "timings": {
+          "queueWaitMs": 16,
+          "prepareMs": 1,
+          "oralizeMs": 827,
+          "ttsMs": 2673,
+          "downloadMs": 1319,
+          "mergeMs": 0,
+          "totalMs": 3378,
+          "segments": 1
+        },
+        "textStats": {
+          "inputChars": 39,
+          "oralizedChars": 68,
+          "targetRatio": 0.7
+        },
+        "fallbackReason": "token-plan-unpurchased"
+      }
+    },
+    "models": [
+      "narrason-auto",
+      "narrason-flash",
+      "narrason-plus"
+    ]
+  }
+}

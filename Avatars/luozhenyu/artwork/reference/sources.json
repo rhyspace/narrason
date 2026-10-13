@@ -1,0 +1,68 @@
+{
+  "subject": "罗振宇",
+  "subject_identity": "得到App创始人、罗辑思维/文明之旅主讲人",
+  "purpose": "User-authorized Narrason avatar identity reference for image generation. Public sourced photographs, not generated artwork.",
+  "retrieved_at_utc": "2026-10-01T21:29:04.018572+00:00",
+  "primary_reference": "luozhenyu-official-weibo-profile.jpg",
+  "supplementary_reference": "luozhenyu-2026-bjd-03.jpeg",
+  "sources": [
+    {
+      "file": "luozhenyu-official-weibo-profile.jpg",
+      "role": "primary_identity_reference",
+      "page_url": "https://www.sina.cn/media/1496915057",
+      "page_title": "罗振宇的微博_新浪新闻",
+      "image_url": "https://tvax1.sinaimg.cn/large/001DiTZfly8ichyznjqpaj60go0goq3w02.jpg",
+      "observed_page_image_url": "https://tvax1.sinaimg.cn/crop.0.0.600.600.50/001DiTZfly8ichyznjqpaj60go0goq3w02.jpg?Expires=1790874961&KID=imgbed%2Ctva&ssig=ac2uUaykrJ",
+      "image_url_note": "The original-resolution public CDN variant uses the same filename as the profile image linked by the public account page. Downloaded pixels were visually inspected.",
+      "publication_date": null,
+      "photo_date": null,
+      "date_note": "Profile image is currently served by the account; the photograph date is not stated.",
+      "identity_evidence": [
+        "Public page is named 罗振宇 and says 知识就在得到。",
+        "Account biography explicitly says 得到App创始人.",
+        "Search-indexed current account posts include 《文明之旅》 on 2026-09-30."
+      ],
+      "visual_characteristics": [
+        "Clear smiling head-and-upper-body portrait on dark gray background.",
+        "High forehead; short dark hair standing slightly upward.",
+        "Thin round gold/dark-wire glasses, narrow eyes, broad nose, cheek dimples and smile lines; clean-shaven.",
+        "Slimmer oval face and narrowed jaw than early-career round-faced portraits.",
+        "Brown casual button-up overshirt over light beige crew-neck shirt."
+      ],
+      "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/avatars/2026-10-02/luozhenyu/reference/luozhenyu-official-weibo-profile.jpg",
+      "retrieved_at_utc": "2026-10-01T21:29:04.018572+00:00",
+      "sha256": "8f46c13b61d4d4502ebe916ab0911f42ccd4a9b597fbdd0389a71c8ade162224",
+      "bytes": 45852,
+      "width": 600,
+      "height": 600,
+      "format": "JPEG"
+    },
+    {
+      "file": "luozhenyu-2026-bjd-03.jpeg",
+      "role": "supplementary_recent_shape_reference",
+      "page_url": "https://news.bjd.com.cn/2026/01/02/11500614.shtml",
+      "page_title": "罗振宇2026时间的朋友跨年演讲：在AI时代，成为那个“不可救药的乐观派”",
+      "image_url": "https://q7.itc.cn/images01/20260102/7790a03d3aaa42c6897d2d78dea4cf05.jpeg",
+      "publication_date": "2026-01-02 15:53",
+      "photo_date": "2025-12-31",
+      "date_note": "Article identifies the event as Luo Zhenyu’s 2026 时间的朋友 talk on 2025-12-31 at 三亚保利国际博览中心.",
+      "identity_evidence": [
+        "京报网 article title and event paragraph explicitly identify 罗振宇.",
+        "The public article directly links the downloaded photograph."
+      ],
+      "visual_characteristics": [
+        "Frontal full-body event photo; small face confirms recent face/body proportions.",
+        "Slim figure, upright short dark hair, glasses, clean-shaven.",
+        "Pale gray suit over white shirt.",
+        "Use only to confirm recent silhouette; the 600px profile image is the main facial reference."
+      ],
+      "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/avatars/2026-10-02/luozhenyu/reference/luozhenyu-2026-bjd-03.jpeg",
+      "retrieved_at_utc": "2026-10-01T21:29:04.018572+00:00",
+      "sha256": "35076ba82863ef0e9913254728718e19e7d073f5d19e336d5d2ec3884bd8bf64",
+      "bytes": 106973,
+      "width": 1600,
+      "height": 1066,
+      "format": "JPEG"
+    }
+  ]
+}

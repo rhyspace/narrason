@@ -1,0 +1,81 @@
+{
+  "file": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/redo-20s/qwen-audio-3.0-tts-plus-preview.mp3",
+  "sha256": "c98eab642ccfa64f5b05c0a7729f5796487b7b0583ef804890ac5557b7f1acc9",
+  "ffprobe": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "mp3",
+      "duration": "11.736000",
+      "size": "234811",
+      "bit_rate": "160062"
+    }
+  },
+  "decoded_duration_seconds": 11.736,
+  "decode_success": true,
+  "peak_dbfs": -0.3359296204387027,
+  "rms_dbfs": -17.075219324521814,
+  "peak_abs_amplitude": 0.9620630145072937,
+  "decoded_samples_at_or_above_fullscale": 0,
+  "dc_offset": 0.00011447579257522374,
+  "nonfinite_sample_count": 0,
+  "silence_detection": {
+    "threshold_dbfs": -40,
+    "minimum_duration_seconds": 0.15,
+    "pauses": [
+      {
+        "start_seconds": 1.4825409999999999,
+        "end_seconds": 1.885208,
+        "duration_seconds": 0.402667
+      },
+      {
+        "start_seconds": 4.158625000000001,
+        "end_seconds": 4.375708,
+        "duration_seconds": 0.217083
+      },
+      {
+        "start_seconds": 10.782834000000001,
+        "end_seconds": 10.998917,
+        "duration_seconds": 0.216083
+      }
+    ],
+    "longest_pause_seconds": 0.402667,
+    "total_detected_pause_seconds": 0.835833
+  },
+  "expected_text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。",
+  "transport_header_mismatch": true,
+  "pcm16_validation": {
+    "max_peak_time_seconds": 9.074541666666667,
+    "max_peak_neighbor_float_samples": [
+      0.3088562488555908,
+      -0.523111879825592,
+      -0.37056270241737366,
+      0.10001727938652039,
+      0.09183414280414581,
+      0.331919401884079,
+      0.6480880975723267,
+      -0.1399751454591751,
+      -0.9620630145072937,
+      -0.46669813990592957,
+      0.5511336922645569,
+      0.7643440961837769,
+      0.25411731004714966,
+      -0.21724431216716766,
+      -0.6464504599571228,
+      -0.3969601094722748,
+      0.3665722608566284
+    ],
+    "pcm16_saturation_sample_count": 0,
+    "pcm16_saturation_fraction": 0.0,
+    "longest_saturated_run_samples": 0,
+    "longest_saturated_run_ms": 0.0,
+    "pcm16_saturation_times_seconds": []
+  }
+}

@@ -38,8 +38,8 @@ public struct NarrasonTerminalClient: Sendable {
     }
 
     public func configuration() async throws -> TerminalConfiguration {
-        let envelope = try await get(path: NarrasonTerminalContract.configurationPath, as: TerminalConfigurationEnvelope.self)
-        guard let snapshot = envelope.snapshot else { throw NarrasonTerminalError.invalidResponse }
+        let readers = try await TerminalReaderService(serviceURL: serviceURL).availableConfiguration()
+        guard let snapshot = readers.terminalConfiguration else { throw NarrasonTerminalError.invalidResponse }
         return snapshot
     }
 
@@ -52,7 +52,8 @@ public struct NarrasonTerminalClient: Sendable {
         onScript: (String) -> Void,
         onAudio: (Data) throws -> Void,
         onTitle: (String) -> Void = { _ in },
-        onIdentity: (TerminalPlayerIdentity) -> Void = { _ in }
+        onIdentity: (TerminalPlayerIdentity) -> Void = { _ in },
+        isFavorite: () -> Bool = { false }
     ) async throws -> TerminalStreamingCompletion {
         let recording = TerminalHistoryRecording()
         let task = URLSession.shared.webSocketTask(with: try streamURL())
@@ -100,10 +101,11 @@ public struct NarrasonTerminalClient: Sendable {
                         if let identity = envelope.playerIdentity { onIdentity(identity) }
                         if let title = envelope.displayTitle, !title.isEmpty { recording.title = title; onTitle(title) }
                     case "completed":
+                        try Task.checkCancellation()
                         task.cancel(with: .normalClosure, reason: nil)
                         if let title = envelope.displayTitle { recording.title = title }
                         var completion = TerminalStreamingCompletion(historyID: recording.id, iconName: envelope.iconName, timings: envelope.timings, textStats: envelope.textStats, displayTitle: envelope.displayTitle, personaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression)
-                        completion.historySaveError = recording.finish(request: request, statistics: envelope.textStats, resolvedPersonaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression, iconName: envelope.iconName)
+                        completion.historySaveError = recording.finish(request: request, statistics: envelope.textStats, resolvedPersonaID: envelope.persona, effectiveSpeed: envelope.effectiveSpeed, effectiveCompression: envelope.effectiveCompression, iconName: envelope.iconName, isFavorite: isFavorite())
                         return completion
                     case "error":
                         throw NarrasonTerminalError.service(envelope.error?.message ?? "实时语音生成失败。")

@@ -27,7 +27,9 @@ public struct TerminalPersonaAvatar: View {
         self.playing = playing
         if let data = avatar.imageData {
 #if os(macOS)
-            picture = NSImage(data: data).map { Image(nsImage: $0) }
+            // AppKit's default interpolation softens high-resolution artwork at
+            // list sizes. Keep the original pixels and use high-quality scaling.
+            picture = NSImage(data: data).map { Image(nsImage: $0).interpolation(.high) }
 #else
             picture = UIImage(data: data).map { Image(uiImage: $0) }
 #endif
@@ -37,7 +39,7 @@ public struct TerminalPersonaAvatar: View {
     private var appIcon: Image {
 #if os(macOS)
         if let url = Bundle.main.url(forResource: "narrason-mark", withExtension: "png"),
-           let image = NSImage(contentsOf: url) { return Image(nsImage: image) }
+           let image = NSImage(contentsOf: url) { return Image(nsImage: image).interpolation(.high) }
         return Image(systemName: "waveform")
 #else
         return Image("NarrasonMark")

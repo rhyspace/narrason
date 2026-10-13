@@ -4,24 +4,72 @@ import SwiftUI
 public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View, Readers: View, Settings: View, Player: View>: View {
     @Binding private var section: TerminalApplicationSection
     @State private var readersOpened = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     private let brand: Brand
     private let actions: Actions
     private let library: Library
     private let readers: Readers
     private let settings: Settings
     private let player: Player
+    private let isPlaying: Bool
     public static var accent: Color { Color(red: 103 / 255, green: 86 / 255, blue: 232 / 255) }
 
-    public init(section: Binding<TerminalApplicationSection>, @ViewBuilder brand: () -> Brand,
+    public init(section: Binding<TerminalApplicationSection>, isPlaying: Bool, @ViewBuilder brand: () -> Brand,
                 @ViewBuilder actions: () -> Actions, @ViewBuilder library: () -> Library,
                 @ViewBuilder readers: () -> Readers, @ViewBuilder settings: () -> Settings,
                 @ViewBuilder player: () -> Player) {
         _section = section
+        self.isPlaying = isPlaying
         self.brand = brand(); self.actions = actions(); self.library = library()
         self.readers = readers(); self.settings = settings(); self.player = player()
     }
 
     public var body: some View {
+        #if os(iOS)
+        GeometryReader { geometry in
+            let sidebar = horizontalSizeClass == .regular && geometry.size.width >= 1_000
+            HStack(spacing: 0) {
+                if sidebar {
+                    VStack(alignment: .leading, spacing: 24) {
+                        brand.padding(.top, 16)
+                        VStack(spacing: 8) {
+                            ForEach(TerminalApplicationSection.allCases) { destination in
+                                Button { section = destination } label: {
+                                    Label(destination.title, systemImage: destination.systemImage)
+                                        .font(.system(size: 16, weight: .medium))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(12)
+                                        .foregroundStyle(section == destination ? Self.accent : .secondary)
+                                        .background(section == destination ? Self.accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(section == destination ? .isSelected : [])
+                                .accessibilityIdentifier("section-" + destination.rawValue)
+                            }
+                        }
+                        Spacer()
+                        actions.padding(.bottom, 16)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(width: 192)
+                    .background(Self.accent.opacity(0.035))
+                    Divider()
+                }
+                VStack(spacing: 0) {
+                    if !sidebar {
+                        HStack(spacing: 10) { brand; Spacer(minLength: 0); navigation; actions }
+                            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 10)
+                        Divider()
+                    }
+                    pages
+                }
+            }
+        }
+        .tint(Self.accent)
+        .onChange(of: section) { _, section in if section == .readers { readersOpened = true } }
+        #else
         VStack(spacing: 0) {
             #if os(macOS)
             HStack(spacing: 24) { brand; navigation; Spacer(minLength: 8); actions }
@@ -33,23 +81,33 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
             }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
             #endif
             Divider()
-            ZStack {
-                library.applicationPage(visible: section == .library)
-                if readersOpened || section == .readers { readers.applicationPage(visible: section == .readers) }
-                settings.applicationPage(visible: section == .settings)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) { player }
+            pages
         }
         .tint(Self.accent)
         .onChange(of: section) { _, section in if section == .readers { readersOpened = true } }
+        #endif
+    }
+
+    private var pages: some View {
+        ZStack {
+            library.applicationPage(visible: section == .library)
+            if readersOpened || section == .readers { readers.applicationPage(visible: section == .readers) }
+            settings.applicationPage(visible: section == .settings)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            TerminalMiniPlayerHost(isPlaying: isPlaying) { player }
+        }
     }
 
     private var navigation: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 2) {
             ForEach(TerminalApplicationSection.allCases) { destination in
                 Button { section = destination } label: {
-                    Label(destination.title, systemImage: destination.systemImage)
+                    HStack(spacing: 4) {
+                        Image(systemName: destination.systemImage)
+                        Text(destination.title)
+                    }
                         #if os(iOS)
                         .font(.system(size: 15, weight: section == destination ? .semibold : .medium))
                         #else
@@ -57,8 +115,9 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
                         #endif
                         .lineLimit(1)
                         #if os(iOS)
-                        .frame(maxWidth: .infinity, minHeight: 22)
-                        .padding(.horizontal, 8)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 6)
+                        .frame(minHeight: 26)
                         #else
                         .padding(.horizontal, 16)
                         #endif

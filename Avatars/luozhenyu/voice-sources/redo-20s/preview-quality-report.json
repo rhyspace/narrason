@@ -1,0 +1,313 @@
+{
+  "checked_at": "2026-10-02T05:32:12.299326+08:00",
+  "checks": [
+    "ffprobe format/codec/channel/rate/duration",
+    "Full float32 decode and signal level/nonfinite count",
+    "PCM16 saturation count and run length",
+    "-40dBFS silence intervals >=0.15s",
+    "Local Whisper small segment/word transcription compared with expected preview.json text"
+  ],
+  "reports": [
+    {
+      "model": "qwen-audio-3.0-tts-flash",
+      "signal": {
+        "file": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/redo-20s/qwen-audio-3.0-tts-flash-preview.mp3",
+        "sha256": "dc11ef630ac32cf080065f0287f21d85c7506140b82af4fc6c6817f8db8d4fb3",
+        "ffprobe": {
+          "programs": [],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_name": "mp3",
+              "sample_rate": "24000",
+              "channels": 1
+            }
+          ],
+          "format": {
+            "format_name": "mp3",
+            "duration": "12.936000",
+            "size": "258811",
+            "bit_rate": "160056"
+          }
+        },
+        "decoded_duration_seconds": 12.936,
+        "decode_success": true,
+        "peak_dbfs": 0.5691179451007864,
+        "rms_dbfs": -17.19993683044751,
+        "peak_abs_amplitude": 1.067716360092163,
+        "decoded_samples_at_or_above_fullscale": 1,
+        "dc_offset": 0.00010283346295160658,
+        "nonfinite_sample_count": 0,
+        "silence_detection": {
+          "threshold_dbfs": -40,
+          "minimum_duration_seconds": 0.15,
+          "pauses": [
+            {
+              "start_seconds": 0.41979199999999994,
+              "end_seconds": 0.832625,
+              "duration_seconds": 0.412833
+            },
+            {
+              "start_seconds": 1.6193330000000001,
+              "end_seconds": 2.14825,
+              "duration_seconds": 0.528917
+            },
+            {
+              "start_seconds": 4.602291,
+              "end_seconds": 5.029333,
+              "duration_seconds": 0.427042
+            },
+            {
+              "start_seconds": 7.477499999999999,
+              "end_seconds": 7.8405,
+              "duration_seconds": 0.363
+            },
+            {
+              "start_seconds": 9.239291999999999,
+              "end_seconds": 10.094292,
+              "duration_seconds": 0.855
+            },
+            {
+              "start_seconds": 11.101167,
+              "end_seconds": 11.554292,
+              "duration_seconds": 0.453125
+            }
+          ],
+          "longest_pause_seconds": 0.855,
+          "total_detected_pause_seconds": 3.039917
+        },
+        "expected_text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。",
+        "transport_header_mismatch": true,
+        "pcm16_validation": {
+          "max_peak_time_seconds": 8.04625,
+          "max_peak_neighbor_float_samples": [
+            -0.19917210936546326,
+            0.1073070615530014,
+            0.1313801407814026,
+            -0.058785270899534225,
+            -0.5283063650131226,
+            0.8255243897438049,
+            -0.5004952549934387,
+            -0.7042313814163208,
+            1.067716360092163,
+            -0.6134740114212036,
+            -0.6904796361923218,
+            0.8450139164924622,
+            -0.4023256003856659,
+            -0.05014662817120552,
+            0.04151684790849686,
+            -0.3397873640060425,
+            0.7026139497756958
+          ],
+          "pcm16_saturation_sample_count": 1,
+          "pcm16_saturation_fraction": 3.2209853638425065e-06,
+          "longest_saturated_run_samples": 1,
+          "longest_saturated_run_ms": 0.041666666666666664,
+          "pcm16_saturation_times_seconds": [
+            8.04625
+          ]
+        }
+      },
+      "asr": {
+        "engine": "Preexisting local OpenAI Whisper small, CPU FP32, Chinese, temperature 0, word timestamps; generic simplified-Chinese prompt only, no expected text prompt",
+        "expected_text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。",
+        "recognized_text": "你好 我是罗正宇今天我们从一个简单的问题开始看看历史中的人怎样面对变化又怎样做出选择把事情想明白 也把道理讲清楚",
+        "normalized_text_match_ratio": 0.9814814814814815,
+        "text_differences": [
+          {
+            "operation": "replace",
+            "expected": "振",
+            "recognized": "正",
+            "expected_char_offset": 5
+          }
+        ],
+        "body_after_today_exact_match": true,
+        "mean_word_probability": 0.9592079137052808,
+        "median_word_probability": 0.997741311788559,
+        "segments": [
+          {
+            "start_seconds": 0.0,
+            "end_seconds": 2.14,
+            "text": "你好 我是罗正宇",
+            "avg_logprob": -0.2966651916503906,
+            "no_speech_prob": 0.0005972203798592091
+          },
+          {
+            "start_seconds": 2.14,
+            "end_seconds": 4.74,
+            "text": "今天我们从一个简单的问题开始",
+            "avg_logprob": -0.2966651916503906,
+            "no_speech_prob": 0.0005972203798592091
+          },
+          {
+            "start_seconds": 4.74,
+            "end_seconds": 7.64,
+            "text": "看看历史中的人怎样面对变化",
+            "avg_logprob": -0.2966651916503906,
+            "no_speech_prob": 0.0005972203798592091
+          },
+          {
+            "start_seconds": 7.64,
+            "end_seconds": 9.96,
+            "text": "又怎样做出选择",
+            "avg_logprob": -0.2966651916503906,
+            "no_speech_prob": 0.0005972203798592091
+          },
+          {
+            "start_seconds": 9.96,
+            "end_seconds": 12.78,
+            "text": "把事情想明白 也把道理讲清楚",
+            "avg_logprob": -0.2966651916503906,
+            "no_speech_prob": 0.0005972203798592091
+          }
+        ]
+      },
+      "assessment": {
+        "decode_and_duration": "pass",
+        "complete_narration_text": "All expected clauses after the name exactly match after punctuation/spacing normalization; surname/name spelling varies in local ASR.",
+        "silence": "No abnormal long gaps observed; measured pauses are below 0.86 seconds.",
+        "clipping": "No sustained PCM16 clipping. Flash has a single full-scale decoded sample at 8.04625s (0.0417ms; 0.000322% of samples), consistent with isolated lossy-decoder overshoot. Plus has none.",
+        "likeness": "Not assessed: ASR and signal diagnostics do not establish subjective likeness, naturalness or accurate identity."
+      }
+    },
+    {
+      "model": "qwen-audio-3.0-tts-plus",
+      "signal": {
+        "file": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/redo-20s/qwen-audio-3.0-tts-plus-preview.mp3",
+        "sha256": "c98eab642ccfa64f5b05c0a7729f5796487b7b0583ef804890ac5557b7f1acc9",
+        "ffprobe": {
+          "programs": [],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_name": "mp3",
+              "sample_rate": "24000",
+              "channels": 1
+            }
+          ],
+          "format": {
+            "format_name": "mp3",
+            "duration": "11.736000",
+            "size": "234811",
+            "bit_rate": "160062"
+          }
+        },
+        "decoded_duration_seconds": 11.736,
+        "decode_success": true,
+        "peak_dbfs": -0.3359296204387027,
+        "rms_dbfs": -17.075219324521814,
+        "peak_abs_amplitude": 0.9620630145072937,
+        "decoded_samples_at_or_above_fullscale": 0,
+        "dc_offset": 0.00011447579257522374,
+        "nonfinite_sample_count": 0,
+        "silence_detection": {
+          "threshold_dbfs": -40,
+          "minimum_duration_seconds": 0.15,
+          "pauses": [
+            {
+              "start_seconds": 1.4825409999999999,
+              "end_seconds": 1.885208,
+              "duration_seconds": 0.402667
+            },
+            {
+              "start_seconds": 4.158625000000001,
+              "end_seconds": 4.375708,
+              "duration_seconds": 0.217083
+            },
+            {
+              "start_seconds": 10.782834000000001,
+              "end_seconds": 10.998917,
+              "duration_seconds": 0.216083
+            }
+          ],
+          "longest_pause_seconds": 0.402667,
+          "total_detected_pause_seconds": 0.835833
+        },
+        "expected_text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。",
+        "transport_header_mismatch": true,
+        "pcm16_validation": {
+          "max_peak_time_seconds": 9.074541666666667,
+          "max_peak_neighbor_float_samples": [
+            0.3088562488555908,
+            -0.523111879825592,
+            -0.37056270241737366,
+            0.10001727938652039,
+            0.09183414280414581,
+            0.331919401884079,
+            0.6480880975723267,
+            -0.1399751454591751,
+            -0.9620630145072937,
+            -0.46669813990592957,
+            0.5511336922645569,
+            0.7643440961837769,
+            0.25411731004714966,
+            -0.21724431216716766,
+            -0.6464504599571228,
+            -0.3969601094722748,
+            0.3665722608566284
+          ],
+          "pcm16_saturation_sample_count": 0,
+          "pcm16_saturation_fraction": 0.0,
+          "longest_saturated_run_samples": 0,
+          "longest_saturated_run_ms": 0.0,
+          "pcm16_saturation_times_seconds": []
+        }
+      },
+      "asr": {
+        "engine": "Preexisting local OpenAI Whisper small, CPU FP32, Chinese, temperature 0, word timestamps; generic simplified-Chinese prompt only, no expected text prompt",
+        "expected_text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。",
+        "recognized_text": "你好 我是罗阵雨今天我们从一个简单的问题开始看看历史中的人怎样面对变化又怎样做出选择把事情想明白 也把道理讲清楚",
+        "normalized_text_match_ratio": 0.9629629629629629,
+        "text_differences": [
+          {
+            "operation": "replace",
+            "expected": "振宇",
+            "recognized": "阵雨",
+            "expected_char_offset": 5
+          }
+        ],
+        "body_after_today_exact_match": true,
+        "mean_word_probability": 0.9544432601403623,
+        "median_word_probability": 0.9974710941314697,
+        "segments": [
+          {
+            "start_seconds": 0.0,
+            "end_seconds": 1.88,
+            "text": "你好 我是罗阵雨",
+            "avg_logprob": -0.30228915456998146,
+            "no_speech_prob": 0.0003771342453546822
+          },
+          {
+            "start_seconds": 1.88,
+            "end_seconds": 4.24,
+            "text": "今天我们从一个简单的问题开始",
+            "avg_logprob": -0.30228915456998146,
+            "no_speech_prob": 0.0003771342453546822
+          },
+          {
+            "start_seconds": 4.24,
+            "end_seconds": 8.62,
+            "text": "看看历史中的人怎样面对变化又怎样做出选择",
+            "avg_logprob": -0.30228915456998146,
+            "no_speech_prob": 0.0003771342453546822
+          },
+          {
+            "start_seconds": 8.62,
+            "end_seconds": 11.6,
+            "text": "把事情想明白 也把道理讲清楚",
+            "avg_logprob": -0.30228915456998146,
+            "no_speech_prob": 0.0003771342453546822
+          }
+        ]
+      },
+      "assessment": {
+        "decode_and_duration": "pass",
+        "complete_narration_text": "All expected clauses after the name exactly match after punctuation/spacing normalization; surname/name spelling varies in local ASR.",
+        "silence": "No abnormal long gaps observed; measured pauses are below 0.86 seconds.",
+        "clipping": "No sustained PCM16 clipping. Flash has a single full-scale decoded sample at 8.04625s (0.0417ms; 0.000322% of samples), consistent with isolated lossy-decoder overshoot. Plus has none.",
+        "likeness": "Not assessed: ASR and signal diagnostics do not establish subjective likeness, naturalness or accurate identity."
+      }
+    }
+  ],
+  "conclusion": "Both preview files decode completely and all expected non-name clauses were transcribed correctly. No sustained clipping or abnormal long silence. Isolated Flash peak overshoot and existing audio/wav HTTP label mismatch are recorded. Human listening is still required for subjective likeness."
+}

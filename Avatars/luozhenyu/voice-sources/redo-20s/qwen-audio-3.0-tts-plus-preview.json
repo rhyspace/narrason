@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-type": "audio/wav",
+    "content-length": "234811",
+    "content-disposition": "inline; filename=\"narrason.wav\"",
+    "x-narrason-persona": "luozhenyu",
+    "x-narrason-provider-model": "qwen-audio-3.0-tts-plus",
+    "x-narrason-segments": "1",
+    "Date": "Thu, 01 Oct 2026 21:29:02 GMT",
+    "Connection": "close"
+  },
+  "path": "/Users/caoyunyu/Library/Mobile Documents/iCloud~md~obsidian/Documents/Racio/Code/Narrason/voices/2026-10-02/luozhenyu/redo-20s/qwen-audio-3.0-tts-plus-preview.mp3",
+  "bytes": 234811,
+  "sha256": "c98eab642ccfa64f5b05c0a7729f5796487b7b0583ef804890ac5557b7f1acc9",
+  "text": "你好，我是罗振宇。今天我们从一个简单的问题开始，看看历史中的人怎样面对变化，又怎样做出选择。把事情想明白，也把道理讲清楚。"
+}
