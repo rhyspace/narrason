@@ -270,3 +270,11 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - iOS library search, Continue Listening heading and 最近讲述 / sorting row scroll with the list content; none of those rows pins or follows scrolling. Preserve library search, sorting, record selection and swipe deletion.
 - The native iOS reader directory has no 朗读者 title or 搜索朗读者或标签 search area. Retain the reader list, default-order note, reorder/save/add/reload controls and directory-to-editor navigation. Mac directory search remains available.
 - macOS library has no separate 播客库 title row. Integrate search and refresh beside 继续收听 in the library's scrolling top region, with a flexible search width that also fits the side-detail layout. Keep search available for empty libraries and zero-result searches.
+
+## Cursor Cloud specific instructions
+
+- On the Linux Cloud Agent VM, develop the web settings UI and the local API. Node.js 22 and FFmpeg are already installed. `npm run build:menubar` and the native macOS/iOS projects stay on Apple machines.
+- Install dependencies from the root lockfile with `npm ci`.
+- Start the API with `npm run dev:api` so it listens on `127.0.0.1:17831`. Start settings with `npm run dev` (Vite on `0.0.0.0:5173`). Vite proxies `/api`, `/v1`, and `/health` to the API. Open `http://127.0.0.1:5173/`.
+- Verify with `npm run check`, `npm test`, `npm run build`, and `npm run test:sites`. Run `npm run test:sites` after `npm run build`, because it checks `dist/client/index.html`, `dist/server/index.js`, and `dist/.openai/hosting.json`.
+- Settings pages and `npm test` run without `DASHSCOPE_API_KEY`. Live narration to Alibaba Cloud uses that key.
