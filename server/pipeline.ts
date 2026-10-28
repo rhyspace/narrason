@@ -1112,20 +1112,46 @@ export class NarrationPipeline {
         { role: "user", content: `${continuity}${unitDescription}：\n${classificationResponseId ? referencedSource(index, total) : chunk}` },
       ],
     };
-    const response = await retryFetch(this.fetchImpl, textEndpointFor(route), {
-      method: "POST",
-      headers: { ...textRequestHeaders(route), accept: "text/event-stream" },
-      body: JSON.stringify(body),
-      signal,
-    }, 300_000);
     const sentenceBuffer = new OralizationSentenceBuffer();
     const outputParser = new OralizationOutputStreamParser(includeTitle, chunk, onTitle, sentenceBuffer, onSentence);
     const contentParts: string[] = [];
-    for await (const delta of responseTextDeltas(response, onTokenUsage)) {
-      throwIfAborted(signal);
-      onTextToken?.();
-      contentParts.push(delta);
-      await outputParser.append(delta);
+    const consume = async (requestBody: typeof body, guardCachedStart: boolean) => {
+      const stalled = new AbortController();
+      const requestSignal = signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal;
+      // Some upstream continuations stall before headers or before text.
+      // Recover only before any text (and therefore before any TTS/audio).
+      let headersReceived = false;
+      const timer = guardCachedStart ? setTimeout(() => stalled.abort(), 12_000) : undefined;
+      try {
+        const response = await retryFetch(this.fetchImpl, textEndpointFor(route), {
+          method: "POST",
+          headers: { ...textRequestHeaders(route), accept: "text/event-stream" },
+          body: JSON.stringify(requestBody), signal: requestSignal,
+        }, 300_000);
+        headersReceived = true;
+        for await (const delta of responseTextDeltas(response, onTokenUsage)) {
+          throwIfAborted(signal);
+          if (timer) clearTimeout(timer);
+          onTextToken?.();
+          contentParts.push(delta);
+          await outputParser.append(delta);
+        }
+      } catch (error) {
+        if (guardCachedStart && !signal?.aborted && !contentParts.length && (stalled.signal.aborted || error instanceof IncompleteTextStreamError)) {
+          console.warn("Narrason cached text continuation retry", JSON.stringify({ reason: stalled.signal.aborted ? "first_text_timeout" : "incomplete_stream", headersReceived, inputChars: chunk.length }));
+          return false;
+        }
+        throw error;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      return true;
+    };
+    if (!await consume(body, Boolean(classificationResponseId))) {
+      // Keep the resolved persona, route, instructions and temperature. Resend
+      // only this oralization unit once; do not repeat classification or audio.
+      const { previous_response_id: _previous, ...standalone } = body;
+      await consume({ ...standalone, input: [body.input[0], { role: "user", content: `${continuity}${unitDescription}：\n${chunk}` }] }, false);
     }
     await outputParser.finish();
     const content = cleanOralizedText(contentParts.join(""));
@@ -1438,6 +1464,10 @@ function responseErrorMessage(payload: TextResponsePayload): string | undefined 
   return payload.error?.message ?? payload.message;
 }
 
+class IncompleteTextStreamError extends RequestError {
+  constructor() { super("口播模型流式输出在完成前中断。", 502, "provider_error"); }
+}
+
 async function* responseTextDeltas(response: Response, onTokenUsage?: (usage: TokenUsage) => void): AsyncGenerator<string> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("text/event-stream")) {
@@ -1455,12 +1485,19 @@ async function* responseTextDeltas(response: Response, onTokenUsage?: (usage: To
   const decoder = new TextDecoder();
   let buffer = "";
   let completed = false;
+  const eventCounts: Record<string, number> = {};
+  let receivedBytes = 0;
+  let deltaChars = 0;
   const consumeEvent = async function* (event: string): AsyncGenerator<string> {
     const data = event.split(/\r?\n/u).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
-    if (!data || data === "[DONE]") return;
+    if (!data) return;
+    if (data === "[DONE]") { eventCounts.done = (eventCounts.done ?? 0) + 1; return; }
     let payload: { type?: string; delta?: string; response?: TextResponsePayload; error?: { message?: string; code?: string }; message?: string };
     try { payload = JSON.parse(data) as typeof payload; }
     catch { throw new RequestError("口播模型返回了无法解析的流式数据。", 502, "provider_error"); }
+    // Never record payloads, generated text, headers or credentials.
+    const eventType = /^(?:response\.[a-z_.]+|error)$/u.test(payload.type ?? "") ? payload.type! : "unknown";
+    eventCounts[eventType] = (eventCounts[eventType] ?? 0) + 1;
     if (payload.type === "response.failed" || payload.type === "response.incomplete" || payload.type === "error" || payload.error || payload.response?.error) {
       const errorText = JSON.stringify(payload);
       if (isAllocatedQuotaResponse(errorText)) throw new RequestError(`Token Plan 套餐额度已用尽：${errorText.slice(0, 500)}`, 429, "allocated_quota_exceeded");
@@ -1471,22 +1508,31 @@ async function* responseTextDeltas(response: Response, onTokenUsage?: (usage: To
     if (usage) onTokenUsage?.(usage);
     if (payload.type === "response.completed") completed = true;
     const delta = payload.type === "response.output_text.delta" ? payload.delta : undefined;
-    if (delta) yield delta;
+    if (delta) { deltaChars += delta.length; yield delta; }
   };
-  while (true) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done }).replaceAll("\r\n", "\n");
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary >= 0) {
-      const event = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      yield* consumeEvent(event);
-      boundary = buffer.indexOf("\n\n");
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      receivedBytes += value?.byteLength ?? 0;
+      buffer += decoder.decode(value, { stream: !done }).replaceAll("\r\n", "\n");
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const event = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        yield* consumeEvent(event);
+        boundary = buffer.indexOf("\n\n");
+      }
+      if (done) break;
     }
-    if (done) break;
+    if (buffer.trim()) yield* consumeEvent(buffer);
+    if (!completed) throw new IncompleteTextStreamError();
+  } finally {
+    if (!completed) {
+      console.warn("Narrason incomplete text stream", JSON.stringify({ status: response.status, receivedBytes, deltaChars, eventCounts }));
+      await reader.cancel().catch(() => {});
+    }
+    reader.releaseLock();
   }
-  if (buffer.trim()) yield* consumeEvent(buffer);
-  if (!completed) throw new RequestError("口播模型流式输出在完成前中断。", 502, "provider_error");
 }
 
 function parseTokenUsage(value: unknown): TokenUsage | null {

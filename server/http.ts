@@ -470,7 +470,8 @@ function clearActiveObservation(runtime: NarrasonRuntime, requestId: string): vo
 async function trackedSynthesis(runtime: NarrasonRuntime, request: SpeechRequest, hooks: SynthesisHooks = {}): Promise<SynthesisResult> {
   const requestId = randomUUID();
   const queuedAt = performance.now();
-  const logId = await createRequestLog(runtime, requestId, request, hooks, request.input.length, fingerprint(request.input));
+  const inputSha256 = fingerprint(request.input);
+  const logId = await createRequestLog(runtime, requestId, request, hooks, request.input.length, inputSha256);
   let finalized = false;
   let textFirstTokenMs: number | null = null;
   let voiceFirstAudioMs: number | null = null;
@@ -514,7 +515,10 @@ async function trackedSynthesis(runtime: NarrasonRuntime, request: SpeechRequest
         },
         onScript: hooks.onScript,
         onTitle: hooks.onTitle,
-        onIdentity: hooks.onIdentity,
+        onIdentity: (identity) => {
+          runtime.requestLogs.update(logId, { request: { ...requestLogRequest(runtime, { ...request, voice: identity.persona }), inputChars: request.input.length, inputSha256 } });
+          hooks.onIdentity?.(identity);
+        },
         onTextToken: () => {
           if (textFirstTokenMs === null) textFirstTokenMs = Math.max(0, Math.round(performance.now() - queuedAt));
           hooks.onTextToken?.();
@@ -593,7 +597,10 @@ async function trackedStreamingSynthesis(
         },
         onScript: hooks.onScript,
         onTitle: hooks.onTitle,
-        onIdentity: hooks.onIdentity,
+        onIdentity: (identity) => {
+          runtime.requestLogs.update(logId, { request: requestLogRequest(runtime, { ...request, voice: identity.persona }) });
+          hooks.onIdentity?.(identity);
+        },
         onTextToken: () => {
           if (textFirstTokenMs === null) textFirstTokenMs = Math.max(0, Math.round(performance.now() - queuedAt));
           hooks.onTextToken?.();
@@ -628,7 +635,7 @@ async function trackedStreamingSynthesis(
 
 async function createRequestLog(runtime: NarrasonRuntime, id: string, request: StreamingSpeechRequest, hooks: SynthesisHooks, inputChars: number, inputSha256?: string): Promise<string> {
   const config = runtime.store.config;
-  const persona = config.personas.find((item) => item.id === request.voice) ?? config.personas.find((item) => item.id === config.activePersonaId);
+  const persona = config.personas.find((item) => item.id === request.voice);
   const identity = persona?.voice.identities.find((item) => item.id === persona.voice.activeIdentityId) ?? persona?.voice.identities[0];
   const origin = hooks.origin ?? { endpoint: "/v1/audio/speech", transport: "http" as const, protocol: "openai-compatible", source: "OpenAI 兼容 API" };
   const entry: Omit<RequestLogEntry, "id"> & { id: string } = {
@@ -643,7 +650,7 @@ async function createRequestLog(runtime: NarrasonRuntime, id: string, request: S
     request: {
       model: request.model,
       personaId: persona?.id ?? request.voice,
-      personaName: persona?.name ?? "未知人物",
+      personaName: persona?.name ?? (request.voice === "auto" ? "自动" : "未知人物"),
       voiceIdentityId: identity?.id ?? "",
       voiceIdentityName: identity?.name ?? "未配置声音",
       format: request.response_format ?? config.output.format,
