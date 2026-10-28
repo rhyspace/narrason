@@ -11,13 +11,7 @@ build_root="${NARRASON_SWIFT_BUILD_DIR:-$package_root/.build}"
 module_cache_root="$build_root/module-cache"
 swift_sdk="$(xcrun --sdk macosx --show-sdk-path)"
 
-# Some Command Line Tools releases briefly ship a compiler that is newer than
-# the default SDK. The bundled macOS 15.4 SDK remains compatible with our
-# macOS 14 deployment target and keeps command-line-only machines buildable.
-if ! xcodebuild -version >/dev/null 2>&1 && [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk ]]; then
-  swift_sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX15.4.sdk
-fi
-
+# The host still runs on macOS 14+, but controls require an Xcode 26+ SDK.
 cd "$repo_root"
 node scripts/prepare-macos-server.mjs
 cd "$package_root"
@@ -25,13 +19,20 @@ mkdir -p "$module_cache_root"
 export SDKROOT="$swift_sdk"
 export SWIFTPM_MODULECACHE_OVERRIDE="$module_cache_root"
 export CLANG_MODULE_CACHE_PATH="$module_cache_root"
-swift build --disable-sandbox --scratch-path "$build_root" -c release --sdk "$swift_sdk"
-binary_path="$(swift build --disable-sandbox --scratch-path "$build_root" -c release --sdk "$swift_sdk" --show-bin-path)/NarrasonMenuBar"
+# Control Center discovers embedded WidgetKit extensions and App Intents metadata.
+# SwiftPM alone only produces the host executable, so use the Xcode app target.
+command -v xcodegen >/dev/null || { print -u2 "Building Narrason controls requires XcodeGen."; exit 1; }
+project_root="$staging_root/project"
+mkdir -p "$project_root"
+xcodegen generate --spec "$repo_root/clients/macos/project.yml" --project "$project_root"
+xcodebuild -project "$project_root/NarrasonMac.xcodeproj" -scheme Narrason \
+  -configuration Release -derivedDataPath "$build_root/xcode" \
+  NARRASON_MAC_SOURCE_ROOT="$repo_root/clients/macos" CODE_SIGNING_ALLOWED=NO \
+  ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES build
+ditto --norsrc --noextattr "$build_root/xcode/Build/Products/Release/Narrason.app" "$app_root"
+[[ -d "$app_root/Contents/PlugIns/NarrasonControls.appex" ]] || { print -u2 "Missing Narrason Control Center extension."; exit 1; }
+[[ -d "$app_root/Contents/Resources/Metadata.appintents" ]] || { print -u2 "Missing host App Intents metadata."; exit 1; }
 
-rm -rf "$app_root"
-mkdir -p "$app_root/Contents/MacOS" "$app_root/Contents/Resources"
-cp "$binary_path" "$app_root/Contents/MacOS/NarrasonMenuBar"
-cp "$package_root/Info.plist" "$app_root/Contents/Info.plist"
 cp "$package_root/Resources/Narrason.icns" "$app_root/Contents/Resources/Narrason.icns"
 cp "$repo_root/public/assets/narrason-mark.png" "$app_root/Contents/Resources/narrason-mark.png"
 cp "$package_root/Resources/NarrasonMenuBarTemplate.png" "$app_root/Contents/Resources/NarrasonMenuBarTemplate.png"
@@ -46,16 +47,19 @@ if command -v xattr >/dev/null 2>&1; then
   xattr -cr "$app_root"
 fi
 codesign_identity="${NARRASON_CODESIGN_IDENTITY:-}"
+codesign --force --sign "${codesign_identity:--}" \
+  --entitlements "$repo_root/clients/macos/NarrasonControls/NarrasonControls.entitlements" \
+  "$app_root/Contents/PlugIns/NarrasonControls.appex"
 if [[ -n "$codesign_identity" ]]; then
   # The free folder-picker workflow must not register an app-owned iCloud container.
   if [[ "$(/usr/libexec/PlistBuddy -c 'Print :NarrasonUseAppICloudContainer' "$app_root/Contents/Info.plist" 2>/dev/null || true)" == "true" ]]; then
-    codesign --force --deep --sign "$codesign_identity" --entitlements "$package_root/NarrasonMenuBar.entitlements" "$app_root"
+    codesign --force --sign "$codesign_identity" --entitlements "$package_root/NarrasonMenuBar.entitlements" "$app_root"
   else
-    codesign --force --deep --sign "$codesign_identity" "$app_root"
+    codesign --force --sign "$codesign_identity" "$app_root"
   fi
 else
   # Local builds cannot use restricted iCloud entitlements with ad-hoc signing.
-  codesign --force --deep --sign - "$app_root"
+  codesign --force --sign - "$app_root"
 fi
 codesign --verify --deep --strict "$app_root"
 rm -rf "$destination_app"

@@ -130,6 +130,30 @@ async function route(request: IncomingMessage, response: ServerResponse, runtime
     return;
   }
 
+  if (method === "POST" && url.pathname === "/api/content/resolve") {
+    const body = z.object({ url: z.string().url().max(8192) }).parse(await readJson(request, 16_384));
+    const controller = new AbortController();
+    const disconnected = () => { if (!response.writableEnded) controller.abort(); };
+    response.once("close", disconnected);
+    try {
+      const content = await runtime.pipeline.resolveWebContent(body.url, runtime.store.config, runtime.store.secrets, controller.signal);
+      if (!response.destroyed) sendJson(response, 200, content);
+    } finally { response.off("close", disconnected); }
+    return;
+  }
+
+  if (method === "POST" && url.pathname === "/api/content/image") {
+    const body = z.object({ data: z.string().min(4).max(14_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).parse(await readJson(request, 15 * 1024 * 1024));
+    const controller = new AbortController();
+    const disconnected = () => { if (!response.writableEnded) controller.abort(); };
+    response.once("close", disconnected);
+    try {
+      const content = await runtime.pipeline.resolveImageContent(body.data, runtime.store.config, runtime.store.secrets, controller.signal);
+      if (!response.destroyed) sendJson(response, 200, content);
+    } finally { response.off("close", disconnected); }
+    return;
+  }
+
   if (method === "GET" && url.pathname === "/api/request-logs") {
     const limit = Number(url.searchParams.get("limit") ?? "80");
     const status = url.searchParams.get("status");

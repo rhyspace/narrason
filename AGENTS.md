@@ -410,3 +410,35 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Use the concise shared top-level labels 播客 / 朗读 / 设置.
 - In 朗读者信息, avatar actions use regular-size text and a visible native button treatment.
 - In Apple history storage, offer separate direct actions for the default shared iCloud Narrason folder and for choosing 其他. Selecting Narrason must not open the folder picker and must preserve completed history when switching locations.
+
+
+## Apple 稍后听 (2026-10-16)
+- Keep the existing 控制中心 朗读剪贴板 action. Add a separate 稍后听 control that opens the app, reads the clipboard once with the same foreground/paste authorization, and saves source text only. It must not synthesize, start audio, or interrupt an active narration.
+- Both Apple libraries expose 稍后听 beside 最近讲述 and 收藏夹, with source-text viewing, explicit playback through the existing narration pipeline, and confirmed deletion. Retain saved text until explicit deletion, including after playback or synthesis failure.
+- Pending text uses the coordinated, atomically written `History/.listen-later.json` index inside the existing selected library. Preserve all existing roots, completed History/Favorites package layouts, and retention behavior. Carry this index along during existing folder imports; Obsidian history and Web Settings stay separate.
+
+
+## System Control Center delivery (2026-10-20)
+- “控制中心” includes the actual iOS/iPadOS and macOS system Control Center, not only an in-app library selector. macOS 26+ must embed its own signed WidgetKit control extension and host App Intents metadata; a standalone SwiftPM executable is insufficient.
+- Keep control intents compiled into both extension and host, with clipboard reads and library writes in the host. Update host and extension build numbers together, reload controls at launch, and validate the embedded extension plus action metadata in the distributable. Distinguish successful packaging, device installation, and actual gallery/button acceptance.
+
+## Unified Apple Control Center icons (2026-10-21)
+- macOS and iOS/iPadOS expose both 朗读剪贴板 and 稍后听. Use the actual Narrason brand silhouette rather than generic play/waveform symbols. Both icons must use identical brand-mark size and matching bottom-right circular badges: a play triangle for 朗读剪贴板 and a clock for 稍后听, with no tiny text inside the icon. Both extensions compile the same custom symbol assets from `clients/apple/NarrasonControlAssets.xcassets`.
+
+## iOS Action extensions (2026-10-21)
+- Add two separate Action extensions in the system share sheet's action list: 朗读 and 稍后听. Match the corresponding Control Center icons using the same Narrason silhouette and clock badge assets; these actions use explicitly shared content rather than reading the clipboard.
+- Shared text reuses the app's existing streaming narration and coordinated 稍后听 storage. Save-only actions never start synthesis or interrupt playback. Preserve automatic request settings and Latest Request Wins.
+- Keep incoming text, web links and files distinct. Implement text first; URL body extraction and file conversion are separate follow-up work. Never pass a bare URL, file path, or webpage title off as the article body.
+
+## Apple control naming and optical size (2026-10-22)
+- The two Control Center actions are named 现在听 and 稍后听 on both platforms. Keep the paired play/clock badges and use system-symbol optical sizing, verified at the same font size as native symbols without resizing images into a fixed frame. Both must be available in the actual system gallery; installing a new App does not add a new control to an existing user layout.
+
+- Control Center optical-size refinement (2026-10-22): the user found the system-matched pair slightly small. Enlarge both complete glyphs, including their lower-right badges, together by 12% while keeping their visual centers and shared Apple assets aligned.
+
+## Shared web links (2026-10-22)
+- The user authorized Alibaba web search and web extraction for shared HTTP/HTTPS links. Resolve one standalone URL into article Markdown before existing narration or save-for-later. Use the configured Responses model and current billing route with `web_search` + `web_extractor` and thinking enabled only for extraction; retain ordinary narration settings and PCM streaming. Do not substitute search snippets or a webpage title for article text. Reject failed/incomplete extraction explicitly.
+- Save-only link intake may fetch and save article text but never starts synthesis or interrupts playback. New narration and Stop invalidate older pending link results. File handling remains deferred.
+
+## Apple document intake (2026-10-22)
+- The user approved Apple PDFKit for both iOS and macOS: extract usable PDF text layers locally; render only scanned pages to images and use the configured Qwen3.7 Flash vision model. Do not require a separate OCR provider or manual conversion. Keep thinking off for image recognition; only Alibaba webpage extraction enables thinking.
+- Keep conversion in NarrasonTerminalCore. Initial iOS share intake accepts one PDF, UTF-8 TXT/Markdown or static image, up to 10 MB, 50 PDF pages and 200,000 extracted characters. DOCX is deferred. Preserve source page order, fail rather than save partial conversion, and process scanned pages sequentially. Save-only never starts playback.

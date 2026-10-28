@@ -56,6 +56,7 @@ struct ClipboardHistory {
 
 @MainActor
 final class MenuBarModel: ObservableObject {
+    @Published var savedForLaterID: UUID?
     @Published private(set) var serviceState: ServiceState = .checking
     @Published private(set) var health: HealthSnapshot?
     @Published private(set) var configuration: ConfigurationSnapshot?
@@ -389,13 +390,17 @@ final class MenuBarModel: ObservableObject {
     }
 
     func narrateSelectedClipboard() {
+        narrateText(nil)
+    }
+
+    func narrateText(_ savedText: String?) {
         guard clientEnabled, generationTask == nil else { return }
         guard case .online(let configured) = serviceState, configured else {
             message = serviceState == .offline ? "服务未运行，暂时不能讲述。" : "请先在网页中完成服务配置。"
             return
         }
-        captureClipboardIfChanged()
-        guard let clipboard = selectedClipboardEntry?.text else {
+        if savedText == nil { captureClipboardIfChanged() }
+        guard let clipboard = savedText ?? selectedClipboardEntry?.text else {
             message = "最近复制中没有可讲述的文字。"
             return
         }

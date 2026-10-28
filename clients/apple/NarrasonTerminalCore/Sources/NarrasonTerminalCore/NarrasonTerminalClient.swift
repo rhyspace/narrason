@@ -149,6 +149,49 @@ public struct NarrasonTerminalClient: Sendable {
         return url
     }
 
+    /// A lone web URL needs article extraction before it can become narration input.
+    public static func webURL(in text: String) -> URL? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.contains(where: { $0.isWhitespace }),
+              let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), url.host != nil else { return nil }
+        return url
+    }
+
+    public func resolveWebContent(url: URL) async throws -> TerminalWebContent {
+        var request = URLRequest(url: serviceURL.appending(path: "/api/content/resolve"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 190
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["url": url.absoluteString])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw NarrasonTerminalError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else {
+            struct Failure: Decodable { let error: String }
+            let message = (try? JSONDecoder().decode(Failure.self, from: data).error)
+            throw NarrasonTerminalError.service(message ?? "网页提取失败，请确认服务已更新并重试。")
+        }
+        let content = try JSONDecoder().decode(TerminalWebContent.self, from: data)
+        guard !content.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              content.text.count <= 200_000 else { throw NarrasonTerminalError.invalidResponse }
+        return content
+    }
+
+    public func resolveImageText(jpeg: Data) async throws -> String {
+        var request = URLRequest(url: serviceURL.appending(path: "/api/content/image"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 190
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["data": jpeg.base64EncodedString()])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        struct Result: Decodable { let text: String }
+        struct Failure: Decodable { let error: String }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw NarrasonTerminalError.service((try? JSONDecoder().decode(Failure.self, from: data).error) ?? "图片识别失败，请确认服务已更新。")
+        }
+        return try JSONDecoder().decode(Result.self, from: data).text
+    }
+
     private func get<Value: Decodable>(path: String, as type: Value.Type) async throws -> Value {
         var request = URLRequest(url: serviceURL.appending(path: path))
         request.timeoutInterval = 5
@@ -171,4 +214,10 @@ public enum NarrasonTerminalError: LocalizedError, Sendable {
         case .service(let message): message
         }
     }
+}
+
+public struct TerminalWebContent: Codable, Sendable {
+    public let title: String
+    public let text: String
+    public let sourceURL: String
 }

@@ -22,3 +22,12 @@ npm run build:menubar
 ```
 
 产物为 `dist/Narrason.app` 与独立服务端 `dist/NarrasonServer`。客户端不打包 HTML 编辑器或 WebView。更新客户端不会自动重启托管服务。
+
+
+## 系统控制中心（macOS 26+）
+
+`npm run build:menubar` 使用 Xcode 26+ 和 XcodeGen，通过 `clients/macos/project.yml` 构建宿主与 WidgetKit 扩展，再签名嵌入完整 App。SwiftPM 仍用于客户端测试，单独的 `swift build` 产物不含控制中心扩展，不能作为分发 App。
+
+更新并打开 App 后，在系统控制中心的“编辑控制”中搜索 Narrason，添加“现在听”或“稍后听”。两端统一使用 Narrason 品牌标记，稍后听带时钟角标。朗读按钮由主 App 读取一次剪贴板并复用现有流式讲述；稍后听只保存原文，不请求服务、不启动或中断播放。macOS 14/15 仍可使用 App 内的稍后听列表，系统控件要求 macOS 26 或更新版本。
+
+实际分发包检查：`NARRASON_MAC_CONTROLS_APP=dist/Narrason.app node --test tests/apple-controls.test.mjs`。检查嵌入扩展、宿主动作元数据、版本一致性、控件种类及签名。

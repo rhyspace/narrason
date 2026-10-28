@@ -1,5 +1,17 @@
 import Foundation
 
+public struct TerminalListenLaterEntry: Codable, Identifiable, Sendable, Equatable {
+    public let id: UUID
+    public let createdAt: Date
+    public let text: String
+    public var title: String { String(text.prefix(60)).replacingOccurrences(of: "\n", with: " ") }
+}
+
+public enum TerminalLibraryScope: String, CaseIterable, Sendable {
+    case recent = "最近讲述", favorites = "收藏夹", listenLater = "稍后听"
+}
+
+
 /// Shared browsing decisions; each platform owns list navigation and deletion presentation.
 public enum TerminalLibraryBrowsing {
     public static func entries(_ entries: [TerminalHistoryEntry], search: String, newestFirst: Bool, favoritesOnly: Bool = false) -> [TerminalHistoryEntry] {
@@ -18,18 +30,17 @@ public enum TerminalLibraryBrowsing {
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// The two collections filter the existing list on both Apple terminals.
+/// The collections filter the existing list on both Apple terminals.
 public struct TerminalLibraryScopePicker: View {
-    @Binding private var favoritesOnly: Bool
+    @Binding private var scope: TerminalLibraryScope
 
-    public init(favoritesOnly: Binding<Bool>) {
-        _favoritesOnly = favoritesOnly
+    public init(scope: Binding<TerminalLibraryScope>) {
+        _scope = scope
     }
 
     public var body: some View {
-        Picker("讲述列表", selection: $favoritesOnly) {
-            Text("最近讲述").tag(false)
-            Text("收藏夹").tag(true)
+        Picker("讲述列表", selection: $scope) {
+            ForEach(TerminalLibraryScope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()

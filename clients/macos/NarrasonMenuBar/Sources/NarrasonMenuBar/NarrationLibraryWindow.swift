@@ -11,12 +11,13 @@ struct NarrationLibraryWindow: View {
     @ObservedObject private var player: AudioPlayerController
     @State private var search = ""
     @State private var newestFirst = true
-    @State private var favoritesOnly = false
+    @State private var scope: TerminalLibraryScope = .recent
+    private var favoritesOnly: Bool { scope == .favorites }
     @State private var detailID: UUID?
     @State private var original = false
     @State private var deletion: TerminalHistoryEntry?
 
-    init(model: MenuBarModel) { self.model = model; self.player = model.player }
+    init(model: MenuBarModel) { self.model = model; self.player = model.player; _scope = State(initialValue: model.savedForLaterID == nil ? .recent : .listenLater) }
 
     private var entries: [TerminalHistoryEntry] {
         TerminalLibraryBrowsing.entries(model.historyEntries, search: search, newestFirst: newestFirst, favoritesOnly: favoritesOnly)
@@ -38,6 +39,7 @@ struct NarrationLibraryWindow: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .tint(LibraryTheme.accent)
         .onAppear { model.refreshHistory() }
+        .onChange(of: model.savedForLaterID) { _, id in if id != nil { scope = .listenLater } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshHistory() }
         .alert("历史记录", isPresented: Binding(get: { model.historyError != nil }, set: { if !$0 { model.historyError = nil } })) {
             Button("好", role: .cancel) { model.historyError = nil }
@@ -70,17 +72,24 @@ struct NarrationLibraryWindow: View {
                     }.padding(.bottom, 30)
                 }
                 HStack(spacing: 8) {
-                    TerminalLibraryScopePicker(favoritesOnly: $favoritesOnly)
-                        .frame(maxWidth: 210)
+                    TerminalLibraryScopePicker(scope: $scope)
+                        .frame(maxWidth: 300)
                     Text("\(entries.count)").font(.caption).foregroundStyle(.secondary)
                         .accessibilityLabel("\(entries.count) 条讲述")
+                        .opacity(scope == .listenLater ? 0 : 1)
+                        .accessibilityHidden(scope == .listenLater)
                     Spacer(minLength: 0)
                     Picker("排序", selection: $newestFirst) {
                         Text("最新在前").tag(true)
                         Text("最早在前").tag(false)
                     }.labelsHidden().frame(width: 110)
                 }.padding(.bottom, 12)
-                if model.historyEntries.isEmpty && !favoritesOnly {
+                if scope == .listenLater {
+                    TerminalListenLaterList(search: search, newestFirst: newestFirst, canPlay: model.clientEnabled && !model.isGenerating) { text in
+                        model.narrateText(text)
+                    }
+                    .id(model.savedForLaterID)
+                } else if model.historyEntries.isEmpty && !favoritesOnly {
                     empty("还没有讲述", symbol: "waveform", description: "完成的讲述会自动保存在这里，随时可以继续收听或查看文字。")
                 } else if entries.isEmpty {
                     empty(favoritesOnly && search.isEmpty ? "还没有收藏" : "没有找到相关讲述", symbol: favoritesOnly ? "star" : "magnifyingglass", description: favoritesOnly && search.isEmpty ? "点击列表或播放器中的星标。收藏不会被自动清理。" : "试试其他标题或内容关键词")

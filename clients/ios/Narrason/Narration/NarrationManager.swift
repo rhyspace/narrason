@@ -1,3 +1,4 @@
+import AppIntents
 import Combine
 import Foundation
 import NarrasonTerminalCore
@@ -18,6 +19,9 @@ final class NarrationManager: ObservableObject {
     @Published private(set) var pendingInputCharacterCount: Int?
     @Published var connectionTestError: String?
     @Published var clipboardNarrationError: String?
+    @Published private(set) var savedForLaterID: UUID?
+    private var incomingNarrationID = UUID()
+    @Published private(set) var resolvingSharedLinks = 0
     @Published private(set) var isTestingConnection = false
     @Published private(set) var historyEntries: [TerminalHistoryEntry] = TerminalHistoryStore().cachedEntries()
     @Published var historyError: String?
@@ -162,7 +166,7 @@ final class NarrationManager: ObservableObject {
         return renderer.uiImage
     }
 
-    func startClipboardNarration() async throws {
+    func startClipboardNarration(saveForLater: Bool = false) async throws {
         clipboardNarrationError = nil
         // Opening the app is intentional: background pasteboard access is not
         // a reliable source of the latest copied text. Never monitor or cache it.
@@ -179,10 +183,66 @@ final class NarrationManager: ObservableObject {
             clipboardNarrationError = ClipboardNarrationError.noText.localizedDescription
             throw ClipboardNarrationError.noText
         }
-        try await start(text: text)
+        do { try await handleIncomingText(text, saveForLater: saveForLater) }
+        catch { clipboardNarrationError = error.localizedDescription; throw error }
+    }
+
+    /// All explicit system text actions use the same app-owned playback/library.
+    func handleIncomingText(_ text: String, saveForLater: Bool) async throws {
+        let intakeID = UUID()
+        if !saveForLater { incomingNarrationID = intakeID }
+        var content = text
+        if let url = NarrasonTerminalClient.webURL(in: text) {
+            guard let serviceURL = settings.serverURL else { throw NarrasonError.invalidServerAddress }
+            if !saveForLater {
+                cancelGeneration(reason: .superseded)
+                player.stop(notify: false)
+                currentRequest = nil
+                state = .idle
+                connectionState = .disconnected
+            }
+            resolvingSharedLinks += 1
+            defer { resolvingSharedLinks -= 1 }
+            let article = try await NarrasonTerminalClient(serviceURL: serviceURL).resolveWebContent(url: url)
+            try Task.checkCancellation()
+            content = article.text
+        }
+        if saveForLater {
+            savedForLaterID = try TerminalHistoryStore().saveForLater(content).id
+        } else {
+            guard incomingNarrationID == intakeID else { throw CancellationError() }
+            try await start(text: content)
+        }
+    }
+
+    func handleIncomingFile(_ file: IntentFile, saveForLater: Bool) async throws {
+        let client = settings.serverURL.map { NarrasonTerminalClient(serviceURL: $0) }
+        let intakeID = UUID()
+        if !saveForLater {
+            incomingNarrationID = intakeID
+            cancelGeneration(reason: .superseded)
+            player.stop(notify: false)
+            currentRequest = nil
+            state = .idle
+        }
+        resolvingSharedLinks += 1
+        defer { resolvingSharedLinks -= 1 }
+        let content = try await TerminalDocumentReader().text(data: file.data, filename: file.filename,
+                                                            client: client,
+                                                            isCurrent: { @MainActor [weak self] in
+                                                                saveForLater || self?.incomingNarrationID == intakeID
+                                                            })
+        try Task.checkCancellation()
+        if saveForLater {
+            savedForLaterID = try TerminalHistoryStore().saveForLater(content).id
+        } else {
+            guard incomingNarrationID == intakeID else { throw CancellationError() }
+            try await start(text: content)
+        }
     }
 
     func start(text rawText: String) async throws {
+        incomingNarrationID = UUID()
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw NarrasonError.emptyText }
         guard let serviceURL = settings.serverURL else { throw NarrasonError.invalidServerAddress }
@@ -359,6 +419,7 @@ final class NarrationManager: ObservableObject {
     }
 
     func stopPlayback() {
+        incomingNarrationID = UUID()
         cancelGeneration(reason: .userCancelled)
         currentRequest = nil
         player.stop(notify: false)

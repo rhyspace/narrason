@@ -44,6 +44,15 @@ struct ContentView: View {
                     .shadow(color: .black.opacity(0.12), radius: 16, y: 5)
             }
         }
+        .overlay(alignment: .top) {
+            if manager.resolvingSharedLinks > 0 {
+                ProgressView("正在提取正文…")
+                    .padding(12)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .accessibilityLabel("正在提取正文，完成后继续操作")
+            }
+        }
         .background(ListeningTheme.libraryBackground)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
@@ -52,6 +61,9 @@ struct ContentView: View {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             if section == .library { manager.refreshHistory() }
         }
+        .onChange(of: manager.savedForLaterID) { _, id in
+            if id != nil { section = .library }
+        }
         .tint(ListeningTheme.accent)
         .alert("历史记录", isPresented: Binding(
             get: { manager.historyError != nil },
@@ -59,7 +71,7 @@ struct ContentView: View {
         )) {
             Button("好", role: .cancel) { manager.historyError = nil }
         } message: { Text(manager.historyError ?? "") }
-        .alert("无法朗读剪贴板", isPresented: Binding(
+        .alert("剪贴板操作失败", isPresented: Binding(
             get: { manager.clipboardNarrationError != nil },
             set: { if !$0 { manager.clipboardNarrationError = nil } }
         )) {
@@ -102,7 +114,8 @@ private struct NarrationLibrary: View {
     @ObservedObject private var player: AudioPlaybackManager
     @State private var search = ""
     @State private var newestFirst = true
-    @State private var favoritesOnly = false
+    @State private var scope: TerminalLibraryScope = .recent
+    private var favoritesOnly: Bool { scope == .favorites }
     @State private var detailID: UUID?
     @State private var path: [UUID] = []
     @State private var selectedText = HistoryTextTab.original
@@ -111,6 +124,7 @@ private struct NarrationLibrary: View {
     init(manager: NarrationManager) {
         self.manager = manager
         self.player = manager.player
+        _scope = State(initialValue: manager.savedForLaterID == nil ? .recent : .listenLater)
     }
 
     private var entries: [TerminalHistoryEntry] {
@@ -148,6 +162,9 @@ private struct NarrationLibrary: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
+            }
+            .onChange(of: manager.savedForLaterID) { _, id in
+                if id != nil { scope = .listenLater }
             }
             .onChange(of: split) { _, wide in
                 path = wide ? [] : detailID.map { [$0] } ?? []
@@ -190,7 +207,12 @@ private struct NarrationLibrary: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 10, trailing: 20))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                if manager.historyEntries.isEmpty && !favoritesOnly {
+                if scope == .listenLater {
+                    TerminalListenLaterList(search: search, newestFirst: newestFirst, canPlay: true) { text in
+                        Task { do { try await manager.start(text: text) } catch { manager.historyError = error.localizedDescription } }
+                    }
+                    .id(manager.savedForLaterID)
+                } else if manager.historyEntries.isEmpty && !favoritesOnly {
                     emptyLibrary
                 } else if entries.isEmpty {
                     ContentUnavailableView(favoritesOnly && search.isEmpty ? "还没有收藏" : "没有找到相关讲述",
@@ -239,11 +261,13 @@ private struct NarrationLibrary: View {
 
     private var episodeListHeading: some View {
         HStack(spacing: 8) {
-            TerminalLibraryScopePicker(favoritesOnly: $favoritesOnly)
-                .frame(maxWidth: 210)
+            TerminalLibraryScopePicker(scope: $scope)
+                .frame(maxWidth: 300)
             Text("\(entries.count)")
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 .accessibilityLabel("\(entries.count) 条讲述")
+                .opacity(scope == .listenLater ? 0 : 1)
+                .accessibilityHidden(scope == .listenLater)
             Spacer(minLength: 0)
             Menu {
                 Picker("排列顺序", selection: $newestFirst) {

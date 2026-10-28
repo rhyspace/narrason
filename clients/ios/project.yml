@@ -18,6 +18,7 @@ targets:
     platform: iOS
     sources:
       - path: Narrason
+      - path: ../apple/NarrasonControlAssets.xcassets
     resources:
       - path: Narrason/Resources/Assets.xcassets
       - path: Narrason/SharedAssets.xcassets
@@ -27,6 +28,8 @@ targets:
     dependencies:
       - package: NarrasonTerminalCore
       - target: NarrasonControls
+      - target: NarrasonNarrateAction
+      - target: NarrasonListenLaterAction
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios
@@ -45,6 +48,7 @@ targets:
     sources:
       - path: NarrasonControls
       - path: Narrason/Intents/NarrateClipboardIntent.swift
+      - path: ../apple/NarrasonControlAssets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.controls
@@ -55,3 +59,47 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: true
         SKIP_INSTALL: true
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_CONTROLS_EXTENSION"
+  NarrasonNarrateAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NarrasonActions/ActionViewController.swift
+      - path: NarrasonActions/SharedTextInput.swift
+      - path: Narrason/Shared/SharedTextActionError.swift
+      - path: Narrason/Intents/SharedTextIntent.swift
+      - path: ../apple/NarrasonControlAssets.xcassets
+      - path: NarrasonActions/NarrateAssets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.narrate-action
+        PRODUCT_NAME: NarrasonNarrateAction
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+        INFOPLIST_FILE: NarrasonActions/Narrate-Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: false
+        APPLICATION_EXTENSION_API_ONLY: true
+        SKIP_INSTALL: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_ACTION_EXTENSION"
+  NarrasonListenLaterAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NarrasonActions/ActionViewController.swift
+      - path: NarrasonActions/SharedTextInput.swift
+      - path: Narrason/Shared/SharedTextActionError.swift
+      - path: Narrason/Intents/SharedTextIntent.swift
+      - path: ../apple/NarrasonControlAssets.xcassets
+      - path: NarrasonActions/ListenLaterAssets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.listen-later-action
+        PRODUCT_NAME: NarrasonListenLaterAction
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+        INFOPLIST_FILE: NarrasonActions/ListenLater-Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: false
+        APPLICATION_EXTENSION_API_ONLY: true
+        SKIP_INSTALL: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_ACTION_EXTENSION NARRASON_LISTEN_LATER_ACTION"

@@ -295,6 +295,13 @@ public struct TerminalHistoryStore: Sendable {
     private func importPackages(from source: URL, favorite: Bool = false) throws {
         guard source.standardizedFileURL != directory.standardizedFileURL else { return }
         if !favorite {
+            let incoming = try readListenLater(at: source.appendingPathComponent(Self.listenLaterFile))
+            if !incoming.isEmpty {
+                try updateListenLater { entries in
+                    let ids = Set(entries.map(\.id))
+                    entries += incoming.filter { !ids.contains($0.id) }
+                }
+            }
             let favorites = (source.lastPathComponent == "History" ? source.deletingLastPathComponent() : source)
                 .appendingPathComponent("Favorites", isDirectory: true)
             if favorites.standardizedFileURL != favoritesDirectory.standardizedFileURL {
@@ -333,6 +340,51 @@ public struct TerminalHistoryStore: Sendable {
                 }
             }
         }
+    }
+
+    // Pending source text is separate from immutable completed recording packages.
+    private static let listenLaterFile = ".listen-later.json"
+
+    private func readListenLater(at url: URL) throws -> [TerminalListenLaterEntry] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        try requestDownloadIfNeeded(url)
+        return try JSONDecoder().decode([TerminalListenLaterEntry].self, from: Data(contentsOf: url))
+    }
+
+    public func listenLaterEntries() throws -> [TerminalListenLaterEntry] {
+        try withSelectedFolderAccess {
+            guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+            return try coordinateReading(coordinationRoot) { _ in
+                try readListenLater(at: directory.appendingPathComponent(Self.listenLaterFile))
+                    .sorted { $0.createdAt > $1.createdAt }
+            }
+        }
+    }
+
+    private func updateListenLater(_ update: (inout [TerminalListenLaterEntry]) throws -> Void) throws {
+        try withSelectedFolderAccess {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try coordinateWriting(coordinationRoot) { _ in
+                let url = directory.appendingPathComponent(Self.listenLaterFile)
+                var entries = try readListenLater(at: url)
+                try update(&entries)
+                try JSONEncoder().encode(entries).write(to: url, options: .atomic)
+            }
+        }
+    }
+
+    @discardableResult
+    public func saveForLater(_ text: String) throws -> TerminalListenLaterEntry {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw NarrasonTerminalError.service("剪贴板中没有可保存的文字。") }
+        guard text.count <= 200_000 else { throw NarrasonTerminalError.service("文字超过 20 万字符，请缩短后再试。") }
+        let entry = TerminalListenLaterEntry(id: UUID(), createdAt: Date(), text: text)
+        try updateListenLater { $0.append(entry) }
+        return entry
+    }
+
+    public func deleteListenLater(_ entry: TerminalListenLaterEntry) throws {
+        try updateListenLater { $0.removeAll { $0.id == entry.id } }
     }
 
     private static var localHistoryDirectory: URL {

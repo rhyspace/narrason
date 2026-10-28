@@ -2,6 +2,9 @@ import AppKit
 import Combine
 import NarrasonTerminalCore
 import SwiftUI
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 /// AppKit owns the only application window and menus; SwiftUI supplies its native content.
 @main
@@ -37,6 +40,9 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         configureMenus()
+        #if canImport(WidgetKit)
+        if #available(macOS 26.0, *) { ControlCenter.shared.reloadAllControls() }
+        #endif
         model.requestAppLifecycle = { [weak self] intent in self?.lifecycle.request(intent) }
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -64,6 +70,30 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         DispatchQueue.main.async { [weak self] in self?.showPopover() }
+    }
+
+    func narrateClipboardFromControl() async throws {
+        guard model.clientEnabled else {
+            throw NarrasonTerminalError.service("请先在 Narrason 设置中开启客户端。")
+        }
+        guard let text = NSPasteboard.general.string(forType: .string),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NarrasonTerminalError.service("剪贴板中没有可朗读的文字。")
+        }
+        guard !model.isGenerating else {
+            throw NarrasonTerminalError.service("已有讲述正在生成，请完成或停止后再试。")
+        }
+        showPopover()
+        await model.refresh()
+        model.narrateText(text)
+    }
+
+    func saveClipboardForLaterFromControl() throws {
+        guard let text = NSPasteboard.general.string(forType: .string) else {
+            throw NarrasonTerminalError.service("剪贴板中没有可保存的文字。")
+        }
+        model.savedForLaterID = try TerminalHistoryStore().saveForLater(text).id
+        showApplication(.library)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
