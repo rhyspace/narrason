@@ -154,7 +154,7 @@ test("save/reload keeps the per-reader mode and leaves other readers unchanged",
     const store = new ConfigStore(root); await store.init();
     const original = store.config;
     const next = structuredClone(original);
-    const copy = structuredClone(next.personas[0]); copy.id = "test";
+    const copy = structuredClone(next.personas[0]); copy.id = "test"; copy.name = "测试讲述者"; copy.aliases = [];
     copy.performance.synthesisMode = "single-input"; next.personas.push(copy);
     await store.saveConfig(next);
     const reopened = new ConfigStore(root); await reopened.init();

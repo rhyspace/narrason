@@ -82,7 +82,7 @@ test("persona deletion deduplicates IDs and protects every remaining sound's sha
   await fixture(async ({ runtime, calls, save }) => {
     const config = runtime.store.config;
     const other = structuredClone(config.personas[0]);
-    other.id = "survivor"; other.tags = [];
+    other.id = "survivor"; other.name = "保留的讲述者"; other.aliases = []; other.tags = [];
     other.voice.identities = [other.voice.identities[0]];
     other.voice.identities[0].flashVoiceId = "removed-flash";
     other.voice.identities[0].flashVoices = [{ voiceId: "removed-flash" }];
