@@ -1,0 +1,46 @@
+name: NarrasonLocal
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_LANGUAGE: zh_CN
+packages:
+  NarrasonEngineCore:
+    path: ../../apple/NarrasonEngineCore
+targets:
+  NarrasonLocal:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+      - path: ../../apple/NarrasonLocalShared
+    dependencies:
+      - package: NarrasonEngineCore
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Narrason Local
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.local
+        PRODUCT_NAME: NarrasonLocal
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+schemes:
+  NarrasonLocal:
+    build:
+      targets:
+        NarrasonLocal: all
+    run:
+      config: Debug
