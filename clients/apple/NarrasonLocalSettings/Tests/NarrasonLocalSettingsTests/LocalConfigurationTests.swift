@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+import NarrasonTerminalCore
+@testable import NarrasonLocalSettings
+
+private func fixture() throws -> Data {
+    // Existing native model creates all persona defaults; no production fixtures.
+    let empty = TerminalEditableReader(value: .object([:]))
+    var reader = empty.copyAsNewReader()
+    reader.setText(.name, "测试人物")
+    // Use the same constructor used by the native add-persona action.
+    let value: TerminalConfigurationValue = .object([
+        "config": .object([
+            "personas": .array([reader.value]), "activePersonaId": .string(reader.id),
+            "server": .object(["synthesisMode": .string("duplex"), "futureField": .number(42)]),
+            "oralization": .object(["prompt": .string("保留服务器完整规则。")]),
+            "provider": .object(["enabledModels": .array([])]),
+        ]),
+        "configRevision": .string("server-revision"),
+    ])
+    return try JSONEncoder().encode(value)
+}
+
+private func repository() throws -> (LocalConfigurationRepository, URL) {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    return (.init(directory: directory), directory)
+}
+
+@Test func nativeEditPersistsAndPreservesGlobalBaseline() async throws {
+    let (store, directory) = try repository()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let data = try fixture()
+    try await store.importBaseline(data)
+    let baseline = try await store.configuration()
+    var draft = baseline
+    var readers = draft.readers
+    readers[0].setText(.name, "修改后的名字")
+    draft.readers = readers
+    // A native caller cannot accidentally replace the server-owned settings.
+    draft.value["server", "synthesisMode"] = .string("changed")
+    let saved = try await store.save(draft, baseline: baseline)
+    #expect(saved.readers[0].name == "修改后的名字")
+    #expect(saved.value["server"] == baseline.value["server"])
+    #expect(saved.value["oralization"] == baseline.value["oralization"])
+    #expect(try Data(contentsOf: directory.appendingPathComponent("server-baseline.json")) == data)
+    let reopened = LocalConfigurationRepository(directory: directory)
+    #expect(try await reopened.configuration().readers == saved.readers)
+    await #expect(throws: (any Error).self) { try await store.save(draft, baseline: baseline) }
+    await #expect(throws: (any Error).self) { try await store.importBaseline(data) }
+}
+
+@Test func credentialFieldsAreRejectedWithoutWritingFiles() async throws {
+    let (store, directory) = try repository()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var value = try JSONDecoder().decode(TerminalConfigurationValue.self, from: fixture())
+    value["config", "api_key"] = .string("dummy-only")
+    let data = try JSONEncoder().encode(value)
+    await #expect(throws: (any Error).self) { try await store.importBaseline(data) }
+    #expect(await !store.hasConfiguration())
+    #expect(!FileManager.default.fileExists(atPath: directory.path))
+}
+
+@Test @MainActor func originalEditorUsesInjectedRepository() async throws {
+    let (store, directory) = try repository()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try await store.importBaseline(fixture())
+    let editor = TerminalReaderEditorModel(serviceURL: URL(string: "https://local-settings.invalid")!,
+        cacheRoot: directory.appendingPathComponent("cache"), serviceFactory: { _ in store }, onSaved: {})
+    await editor.reload()
+    #expect(editor.readers.count == 1)
+    editor.update { $0.setNumber(.compression, 0.8) }
+    #expect(await editor.save())
+    #expect(try await store.configuration().readers[0].number(.compression) == 0.8)
+}
+
+@Test func restoredDraftWithoutEnvelopeRevisionRetainsConflictProtection() async throws {
+    let (store, directory) = try repository()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try await store.importBaseline(fixture())
+    let snapshot = try await store.configuration()
+    let restoredBaseline = TerminalReaderConfiguration(value: snapshot.value)
+    var draft = restoredBaseline
+    var readers = draft.readers
+    readers[0].tags = ["本地测试"]
+    draft.readers = readers
+    #expect(try await store.save(draft, baseline: restoredBaseline).readers[0].tags == ["本地测试"])
+    await #expect(throws: (any Error).self) { try await store.save(draft, baseline: restoredBaseline) }
+}

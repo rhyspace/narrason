@@ -14,7 +14,8 @@ public final class TerminalReaderEditorModel: ObservableObject {
     @Published public private(set) var previewKey: String?
     @Published public private(set) var previewTitle = ""
     public let previewPlayer = TerminalReaderPreviewPlayer()
-    private var service: TerminalReaderService
+    private var service: any TerminalReaderConfigurationService
+    private let serviceFactory: @Sendable (URL) -> any TerminalReaderConfigurationService
     private var auditionRevision = 0
     private var serviceURL: URL
     private var savedDrafts: [URL: (TerminalReaderConfiguration, TerminalReaderConfiguration, Int?)] = [:]
@@ -42,13 +43,17 @@ public final class TerminalReaderEditorModel: ObservableObject {
         }
     }
 
-    public init(serviceURL: URL, session: URLSession = .shared, cacheRoot: URL? = nil, onSaved: @escaping () -> Void) {
+    public init(serviceURL: URL, session: URLSession = .shared, cacheRoot: URL? = nil,
+                serviceFactory: (@Sendable (URL) -> any TerminalReaderConfigurationService)? = nil,
+                onSaved: @escaping () -> Void) {
         self.serviceURL = serviceURL
         self.session = session
         self.cacheRoot = cacheRoot
         resources = TerminalReaderResourceStore(serviceURL: serviceURL, cacheRoot: cacheRoot)
         resourceLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
-        service = TerminalReaderService(serviceURL: serviceURL, session: session, cacheRoot: cacheRoot)
+        let factory = serviceFactory ?? { TerminalReaderService(serviceURL: $0, session: session, cacheRoot: cacheRoot) }
+        self.serviceFactory = factory
+        service = factory(serviceURL)
         self.onSaved = onSaved
         restoreLocal()
     }
@@ -73,7 +78,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
             serviceURL = url
             resources = TerminalReaderResourceStore(serviceURL: url, cacheRoot: cacheRoot)
             resourceLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
-            service = TerminalReaderService(serviceURL: url, session: session, cacheRoot: cacheRoot)
+            service = serviceFactory(url)
             if let saved = savedDrafts.removeValue(forKey: url) {
                 draft = saved.0; baseline = saved.1; selection = saved.2
                 cloudVoiceDeletion = saved.0.cloudVoiceDeletion
@@ -95,7 +100,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
             draft = nil; baseline = nil
             resources = TerminalReaderResourceStore(serviceURL: serviceURL, cacheRoot: cacheRoot)
             resourceLibraryPath = currentPath
-            service = TerminalReaderService(serviceURL: serviceURL, session: session, cacheRoot: cacheRoot)
+            service = serviceFactory(serviceURL)
             applyingSnapshot = false
             restoreLocal()
             if isDirty { return }
