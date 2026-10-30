@@ -453,3 +453,7 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - The first implementation slice is authorized on `feat/apple-device-local-apps`: add `clients/apple/NarrasonEngineCore` and independent iOS/macOS Local projects, with an offline local-backend stub. This does not authorize production migration or full P1/P2 completion.
 - Display both new apps as Narrason Local; use `com.narrason.ios.local` and `com.narrason.macos.local`. Keep their projects, schemes and products separate from the production iOS app, Mac menu-bar utility, Actions and Controls; never overwrite their installed apps or change their identifiers/products.
 - Keep the old Node service and real credentials untouched. No `.env` access, shared-library migration, provider calls or push in this slice. Config v2, full narration/TTS and real-device background acceptance remain deferred.
+
+## Local app settings reuse (2026-10-30)
+- The user confirmed that Narrason Local opens on Mac and requested reuse of the existing settings system. Preserve existing settings organization, fields and interaction behavior rather than designing a separate Local settings system.
+- Reuse the existing native persona/player/library surfaces where applicable. Adapt configuration read/write and execution dependencies to the local backend; reusing settings must not make the old Node service mandatory again. Preserve the separate production targets and installed apps throughout this work.
