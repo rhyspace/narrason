@@ -28,6 +28,7 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        model.presentLibrary = { [weak self] in self?.showWindow() }
         model.lifecycle = { [weak self] in self?.window?.makeFirstResponder(nil); self?.lifecycle.request($0) }
         let menu = NSMenu()
         let appMenu = NSMenu(title: "Narrason Local")

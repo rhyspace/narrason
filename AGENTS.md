@@ -464,3 +464,8 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - The user clarified that Narrason Local is a self-contained App: do not expose server/client tabs, server addresses, connection tests, server lifecycle or links to the old web settings. Keep native settings/persona behavior and the preserved local configuration copy; migrate web-only settings UI later.
 - Provide Alibaba pay-as-you-go and optional Token Plan API Key inputs backed by the new App's own Keychain namespace. The user explicitly authorized one-time read-only migration of existing Alibaba keys; this narrowly supersedes the earlier no-secret-read rule for that migration only. Never modify the old `.env`, print keys, or put them in JSON exports, git, logs or build resources. Normal App startup must not read the old runtime or require Node.
 - Preserve the old App and service. Configuration/credential independence does not mean narration is complete: full local orchestration, TTS and playback remain deferred until implemented and verified.
+
+
+## Mac Local playback entry (2026-10-30)
+- With no menu-bar popover in Narrason Local, the user requested a clickable narration icon on the podcast/history page. Keep an explicit on-screen entry alongside global shortcuts; both must surface operation results on the visible playback page rather than only in Settings.
+- History recordings may play directly through the existing native audio adapter, independently of the old Node service. Do not label the offline engine probe as successful narration or imply new audio generation works before the local pipeline is implemented. Failed global shortcut registration must not leave the enable switch reporting success; shortcut editing must remain possible while disabled.

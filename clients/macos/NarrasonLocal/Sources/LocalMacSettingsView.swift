@@ -35,7 +35,8 @@ struct LocalMacSettingsView: View {
                     onLibraryChanged: { model.historyRefreshID = UUID() }).id(model.historyFolderName)
                 Divider()
                 Toggle("启用全局快捷键", isOn: Binding(get: { model.clientEnabled }, set: model.setClientEnabled)).toggleStyle(.switch)
-                shortcutSettings.disabled(!model.clientEnabled)
+                if let status = model.shortcutMessage { Text(status).font(.caption).foregroundStyle(.secondary) }
+                shortcutSettings
                 Divider()
                 Text("本地讲述引擎正在接入，当前尚不能生成音频。").font(.caption).foregroundStyle(.secondary)
                 if let message = model.message { Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -75,10 +76,10 @@ struct LocalMacSettingsView: View {
             Text("点击按键框后按下组合键，Esc 取消。首次启动默认关闭；开启后会检查快捷键冲突。")
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 28) {
-                shortcutRow("开始播放", shortcut: model.startShortcut, action: .startNarration)
+                shortcutRow("朗读剪贴板", shortcut: model.startShortcut, action: .startNarration)
                 shortcutRow("暂停 / 继续", shortcut: model.playbackShortcut, action: .togglePlayback)
             }
-            Text("本轮只保存并接线快捷键；完整讲述与播放将在引擎实现后启用。")
+            Text("朗读快捷键尚不能生成新音频；暂停 / 继续作用于当前历史录音。")
                 .font(.caption).foregroundStyle(.secondary)
         }.onDisappear { model.finishRecording() }
     }
@@ -113,7 +114,7 @@ struct LocalMacRootView: View {
                 Button { model.lifecycle?(.quit) } label: { Image(systemName: "power") }.help("退出 Narrason Local")
             }.buttonStyle(.borderless).disabled(model.readers.isBusy)
         } library: {
-            ContentUnavailableView("播客播放稍后接入", systemImage: "books.vertical", description: Text("本轮先迁移设置；可在设置中管理历史存储与保留策略。"))
+            LocalMacLibraryView(model: model, player: model.player)
         } readers: {
             if model.configurationReady {
                 TerminalReaderManagementView(store: model.readers, chooseAvatar: model.readers.chooseAvatar,

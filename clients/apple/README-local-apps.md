@@ -43,7 +43,7 @@ Mac 可直接打开 `/tmp/narrason-local-macos-build/Build/Products/Debug/Narras
 - `NarrasonEngineCore` 仅依赖 Foundation。`NarrationEngine` 接受不可变请求快照并输出请求级事件流；`NarrationBackend` 显式标识本地/旧远端。后端在请求开始前固定，无隐式远端或付费回退。
 - 快照最小字段覆盖 request/library ID、语义版本、配置 revision、人物候选、模型/路由策略、一次性覆盖、credential profile/version 引用；不含任何凭据值。未指定 voice/compression/speed 保持自动。
 - 事件预留 accepted / progress / script / metadata / audio / completed / error；音频约定 mono PCM Int16 little-endian 和采样率。`completed` 指生成结束，播放可继续。
-- iOS 设置 → **检查本地引擎**（Mac 仅保留快捷键触发的内部检查），使用内存固定 fixture，得到 `accepted → progress(preparing) → error(localEngineNotImplemented)`。这表示壳已接通，不表示讲述成功；不会输出假音频、假口播稿或完成历史。无自由输入测试台。
+- iOS 设置 → **检查本地引擎**（Mac 的播客图标与快捷键也接到同一 stub），使用内存固定 fixture，得到 `accepted → progress(preparing) → error(localEngineNotImplemented)`。这表示壳已接通，不表示讲述成功；不会输出假音频、假口播稿或完成历史。无自由输入测试台。
 - `LocalEngineBackend` 使用 actor，支持按 request ID 取消、重复运行拒绝和消费方取消清理；stub 最多 3 个事件，使用有界缓冲。正式音频背压、全局公平排队还未实现。
 - `LegacyRemoteBackend` 仅返回明确的未实现事件，不含 endpoint，不被两个 App 默认使用。
 
@@ -85,4 +85,13 @@ xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj \
 - 用户授权的一次性迁移只读旧运行目录的对应 Key，经内存 stdin 送入已签名新 App，保存后读回核验。迁移命令保留已有项，不覆盖；正常启动不会读取旧 `.env`，不会请求旧 Node 服务。原文件和旧服务保留不变。
 - `--credential-self-test` 只使用随机账户的假密钥完成写入/读取/清理；`--import-credentials-stdin` 为显式的一次性导入入口，仅输出固定存在/成功状态，不记录密钥。不要把真实值写入命令参数、日志、仓库或构建资源。
 - 当前可打开产物：`build/device-local-apps/current/Narrason Local.app`。Mac 构建及假密钥钥匙串自检通过，两份真实 Key 的独立存储存在状态已核对。设置仓库测试通过。界面未完成点击验收。
-- 已独立的是配置与凭据管理；完整口播/Responses SSE/Qwen TTS/PCM 播放仍未接入，不能据此宣称已可独立生成或播放。网页专有设置值保留在本地副本，编辑页面仍待迁移。
+- 已独立的是配置与凭据管理；完整口播/Responses SSE/Qwen TTS/新生成 PCM 流式播放仍未接入，不能据此宣称已可独立生成或播放。网页专有设置值保留在本地副本，编辑页面仍待迁移。
+
+## Mac 播客入口与已有历史播放（2026-10-30）
+
+- 启动默认显示播客页。顶部 Narrason 图标明确标为“朗读剪贴板”；与朗读快捷键共用入口，一次读取剪贴板，显示空内容/处理中/引擎未实现反馈，快捷键还会唤出窗口。不会假装生成成功。
+- 播放历史显示所选目录内已完成的录音。点击记录或其图标即可播放，再点暂停；底部复用共享播放器，提供继续、停止、进度和前后 15 秒。直接引用旧 Mac 的 `AudioPlayerController.swift`，不改生产源码、不访问 Node、不生成云端请求。空历史提示用户选择自己的历史文件夹，不自动搬移旧 App 资料库。
+- 快捷键注册失败会关闭启用状态并显示冲突提示；关闭时仍能录制新组合键。暂停快捷键作用于当前历史录音。
+- 新内容生成仍是明确失败的本地引擎骨架。当前可打开版本在 `build/device-local-apps/playback/Narrason Local.app`；构建通过不等于已完成真实快捷键/界面点击/扬声器验收。
+
+本次验证：Mac `xcodebuild` Debug 通过，`codesign --verify --deep --strict` 通过；更新后的 App 在 8 秒超时保护下完成两项密钥存在状态检查（不读取值），已启动新版进程。快捷键实按、历史音频听感与界面点击尚需实际验收。启动状态检查已改为异步元数据查询，避免签名变化后读取密钥值阻塞主界面。

@@ -6,8 +6,15 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class LocalMacModel: ObservableObject {
-    @Published var section: TerminalApplicationSection = .settings
+    @Published var section: TerminalApplicationSection = .library
     @Published var message: String?
+    @Published var narrationStatus = "复制文字后，点击 Narrason 图标开始朗读。当前版本尚未接入新内容生成。"
+    @Published var shortcutMessage: String?
+    @Published private(set) var historyEntries: [TerminalHistoryEntry] = []
+    @Published private(set) var selectedHistory: TerminalHistoryEntry?
+    @Published private(set) var isRequestRunning = false
+    let player = AudioPlayerController()
+    var presentLibrary: (() -> Void)?
     @Published var configurationReady = false
     @Published var historyRefreshID = UUID()
     @Published var historyFolderName = TerminalHistoryStore.selectedFolderName
@@ -25,6 +32,7 @@ final class LocalMacModel: ObservableObject {
     let readers: TerminalReaderEditorModel
     private let backend = LocalEngineBackend()
     private var monitor: GlobalShortcutMonitor?
+    private var recordingMonitor: Any?
     private var request: Task<Void, Never>?
     var lifecycle: ((AppLifecycle.Intent) -> Void)?
 
@@ -44,6 +52,7 @@ final class LocalMacModel: ObservableObject {
     }
 
     func start() async {
+        refreshHistory()
         refreshCredentialStatus()
         do {
             if !(await repository.hasConfiguration()), let url = Bundle.main.url(forResource: "ServerBaseline", withExtension: "json") {
@@ -55,11 +64,17 @@ final class LocalMacModel: ObservableObject {
     }
 
     func refreshCredentialStatus() {
-        do {
-            apiKeyConfigured = try credentials.contains(.payAsYouGo)
-            tokenPlanKeyConfigured = try credentials.contains(.tokenPlan)
-            credentialMessage = nil
-        } catch { credentialMessage = error.localizedDescription }
+        let credentials = credentials
+        Task {
+            let result = await Task.detached {
+                Result { (try credentials.contains(.payAsYouGo), try credentials.contains(.tokenPlan)) }
+            }.value
+            switch result {
+            case .success(let status):
+                apiKeyConfigured = status.0; tokenPlanKeyConfigured = status.1
+            case .failure(let error): credentialMessage = error.localizedDescription
+            }
+        }
     }
 
     func saveCredential(_ profile: LocalCredentialStore.Profile) {
@@ -107,22 +122,47 @@ final class LocalMacModel: ObservableObject {
         clientEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "Narrason.clientEnabled")
         if enabled { installMonitor() }
-        else { finishRecording(); monitor = nil; request?.cancel(); readers.stopPreview() }
+        else { finishRecording(); monitor = nil; shortcutMessage = "全局快捷键已关闭；界面按钮仍可使用。" }
     }
 
     private func installMonitor() {
+        monitor = nil
         monitor = GlobalShortcutMonitor(startNarrationShortcut: startShortcut, togglePlaybackShortcut: playbackShortcut,
-            onStartNarration: { [weak self] in Task { @MainActor in self?.checkEngine() } },
-            onTogglePlayback: { [weak self] in Task { @MainActor in self?.readers.previewPlayer.togglePlayback() } },
+            onStartNarration: { [weak self] in Task { @MainActor in self?.narrateClipboard() } },
+            onTogglePlayback: { [weak self] in Task { @MainActor in self?.toggleHistoryPlayback() } },
             onShortcutCaptured: { [weak self] shortcut in Task { @MainActor in self?.setShortcut(shortcut) } },
             onRecordingCancelled: { [weak self] in Task { @MainActor in self?.finishRecording() } },
             onInvalidShortcut: { [weak self] in Task { @MainActor in self?.message = "请至少使用一个修饰键。" } })
         if monitor?.update(startNarrationShortcut: startShortcut, togglePlaybackShortcut: playbackShortcut) == false {
-            message = "快捷键已被系统或其他 App 占用，请换一个组合键。"
+            monitor = nil
+            clientEnabled = false
+            UserDefaults.standard.set(false, forKey: "Narrason.clientEnabled")
+            shortcutMessage = "快捷键启用失败：可能被旧 Narrason 或其他 App 占用。请修改组合键后再开启；也可直接点击播客页图标。"
+        } else { shortcutMessage = "快捷键已启用：" + startShortcut.displayName }
+    }
+    func beginRecording(_ action: ShortcutAction) {
+        finishRecording()
+        recording = action
+        if let monitor { monitor.beginRecording(); return }
+        // Recording must work even when global registration is disabled or conflicted.
+        recordingMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let handled = MainActor.assumeIsolated {
+                guard let self, self.recording != nil, !event.isARepeat else { return false }
+                if event.keyCode == 53 { self.finishRecording(); return true }
+                guard let shortcut = NarrasonShortcut(event: event) else {
+                    self.shortcutMessage = "请至少使用一个修饰键。"; return true
+                }
+                self.setShortcut(shortcut)
+                return true
+            }
+            return handled ? nil : event
         }
     }
-    func beginRecording(_ action: ShortcutAction) { recording = action; monitor?.beginRecording() }
-    func finishRecording() { recording = nil; monitor?.finishRecording() }
+    func finishRecording() {
+        recording = nil; monitor?.finishRecording()
+        if let recordingMonitor { NSEvent.removeMonitor(recordingMonitor) }
+        recordingMonitor = nil
+    }
     private func setShortcut(_ shortcut: NarrasonShortcut) {
         guard let action = recording else { return }
         let start = action == .startNarration ? shortcut : startShortcut
@@ -138,7 +178,7 @@ final class LocalMacModel: ObservableObject {
         startShortcut = start; playbackShortcut = playback
         UserDefaults.standard.set(try? JSONEncoder().encode(start), forKey: "Narrason.shortcut.v2.startNarration")
         UserDefaults.standard.set(try? JSONEncoder().encode(playback), forKey: "Narrason.shortcut.v2.togglePlayback")
-        message = "快捷键已保存。"
+        shortcutMessage = "快捷键已保存：" + start.displayName
     }
     func resetShortcuts() { applyShortcuts(start: .defaultStartNarration, playback: .defaultTogglePlayback) }
     private static func shortcut(_ key: String) -> NarrasonShortcut? {
@@ -158,19 +198,55 @@ final class LocalMacModel: ObservableObject {
             }
             historyFolderName = TerminalHistoryStore.selectedFolderName
             historyRefreshID = UUID()
+            refreshHistory()
         } catch { message = error.localizedDescription }
     }
 
-    func checkEngine() {
-        request?.cancel()
+    func refreshHistory() {
+        Task {
+            do {
+                let entries = try await Task.detached(priority: .utility) { try TerminalHistoryStore().entries() }.value
+                historyEntries = entries
+            } catch { narrationStatus = "历史读取失败：" + error.localizedDescription }
+        }
+    }
+
+    func replayHistory(_ entry: TerminalHistoryEntry) {
+        if selectedHistory?.id == entry.id, player.isLoaded { player.togglePlayback(); return }
+        do {
+            try player.load(data: TerminalHistoryStore().wavData(for: entry))
+            selectedHistory = entry
+            narrationStatus = "正在播放历史录音。"
+        } catch { narrationStatus = "历史播放失败：" + error.localizedDescription }
+    }
+
+    func toggleHistoryPlayback() {
+        guard player.isLoaded else {
+            narrationStatus = "请先点击一条历史录音的播放图标。"
+            section = .library; presentLibrary?(); return
+        }
+        player.togglePlayback()
+    }
+
+    func narrateClipboard() {
+        section = .library
+        presentLibrary?()
+        guard !isRequestRunning else { return }
+        guard let input = NSPasteboard.general.string(forType: .string),
+              !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            narrationStatus = "剪贴板中没有可朗读的文字，请先复制文字。"; return
+        }
+        narrationStatus = "已收到朗读操作，正在检查本地引擎…"
+        isRequestRunning = true
         request = Task {
+            defer { isRequestRunning = false }
             let snapshot = NarrationRequestSnapshot(libraryID: UUID(), configuration: .init(
                 revision: "settings-stage", defaultPersonaID: "fixture", personaCandidates: [],
                 textModelID: "unconfigured", speechModelID: "unconfigured", routing: .payAsYouGo, credentials: []),
-                input: "本地引擎检查。")
+                input: input)
             for await event in await backend.events(for: snapshot) {
                 guard !Task.isCancelled else { await backend.cancel(requestID: snapshot.requestID); return }
-                if case .error(let error) = event.payload { message = error.message }
+                if case .error(let error) = event.payload { narrationStatus = error.message }
             }
         }
     }

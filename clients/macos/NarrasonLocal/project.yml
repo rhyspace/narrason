@@ -21,6 +21,7 @@ targets:
       - path: Sources
       - path: Resources
       - path: ../../apple/NarrasonLocalShared/Assets.xcassets
+      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/AudioPlayerController.swift
       - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/GlobalShortcut.swift
       - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/AppLifecycle.swift
       - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/ReaderManagementModel.swift

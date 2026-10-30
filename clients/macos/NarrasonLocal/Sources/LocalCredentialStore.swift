@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// App-owned Keychain namespace. No keys in defaults, config JSON, logs or exports.
-struct LocalCredentialStore {
+struct LocalCredentialStore: Sendable {
     enum Profile: String, CaseIterable { case payAsYouGo, tokenPlan }
     private let service = "com.narrason.macos.local.alibaba"
 
@@ -10,7 +10,17 @@ struct LocalCredentialStore {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
-    func contains(_ profile: Profile) throws -> Bool { try read(account: profile.rawValue) != nil }
+    func contains(_ profile: Profile) throws -> Bool {
+        // Presence is metadata, not permission to decrypt. Do not fetch the secret
+        // merely to draw Settings; a new ad-hoc build can require renewed trust.
+        var fields = query(profile.rawValue)
+        fields[kSecMatchLimit as String] = kSecMatchLimitOne
+        fields[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        let status = SecItemCopyMatching(fields as CFDictionary, nil)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw failure(status) }
+        return true
+    }
     func save(_ value: String, profile: Profile) throws { try save(value, account: profile.rawValue) }
     func read(_ profile: Profile) throws -> String? { try read(account: profile.rawValue) }
 
