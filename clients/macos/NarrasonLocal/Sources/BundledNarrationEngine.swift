@@ -10,7 +10,9 @@ final class BundledNarrationEngine {
         let child = Process()
         child.executableURL = root.appendingPathComponent("node")
         child.arguments = [root.appendingPathComponent("engine.mjs").path, "--run"]
-        child.currentDirectoryURL = FileManager.default.temporaryDirectory
+        let runtime = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NarrasonLocal/EngineRuntime")
+        try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
+        child.currentDirectoryURL = runtime
         child.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
         let input = Pipe(), output = Pipe()
         child.standardInput = input; child.standardOutput = output

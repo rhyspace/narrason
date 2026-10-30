@@ -5,6 +5,9 @@ import SwiftUI
 @MainActor
 struct NarrasonLocalApp {
     static func main() {
+        if CommandLine.arguments.contains("--run-log-self-test") {
+            do { try LocalRunLogSync.selfTest(); exit(0) } catch { print("Shared log self-test failed: \((error as NSError).code)"); exit(1) }
+        }
         if let status = LocalCredentialCommand.runIfRequested() { exit(status) }
         let app = NSApplication.shared
         if CommandLine.arguments.contains("--embedded-engine-self-test") || CommandLine.arguments.contains("--embedded-engine-live-test") {
@@ -23,13 +26,38 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
     private let model = LocalMacModel()
     private var window: NSWindow?
     private lazy var lifecycle = AppLifecycle(
-        isDirty: { [weak self] in self?.model.readers.isDirty ?? false },
-        isBusy: { [weak self] in self?.model.readers.isBusy ?? false },
-        save: { [weak self] in await self?.model.readers.save() ?? false },
-        discard: { [weak self] in self?.model.readers.discardChanges() },
+        isDirty: { [weak self] in self?.hasUnsavedSettings ?? false },
+        isBusy: { [weak self] in self?.settingsBusy ?? false },
+        save: { [weak self] in await self?.saveSettings() ?? false },
+        discard: { [weak self] in self?.discardSettings() },
         present: { [weak self] intent, completion in self?.prompt(intent, completion: completion) },
+        schedule: { work in DispatchQueue.main.async { work() } },
         commit: { [weak self] intent in try self?.commit(intent) },
         reportError: { [weak self] in self?.model.message = $0.localizedDescription })
+
+    private var hasUnsavedSettings: Bool {
+        if model.developerDirty { return true }
+        return model.readers.isDirty
+    }
+    private var settingsBusy: Bool {
+        if model.developerBusy { return true }
+        return model.readers.isBusy
+    }
+    private func saveSettings() async -> Bool {
+        if model.developerDirty {
+            guard !model.readers.isDirty else {
+                model.message = "请先分别保存人物页与开发者页草稿，再退出或重启。"
+                return false
+            }
+            guard let save = model.saveDeveloper else { return false }
+            return await save()
+        }
+        return await model.readers.save()
+    }
+    private func discardSettings() {
+        model.readers.discardChanges()
+        model.discardDeveloper?()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -78,7 +106,7 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
     private func prompt(_ intent: AppLifecycle.Intent, completion: @escaping @MainActor (AppLifecycle.Choice) -> Void) {
         showWindow()
         let alert = NSAlert()
-        alert.messageText = "保存朗读者修改后再\(intent == .restart ? "重启" : "退出")？"
+        alert.messageText = "保存设置修改后再\(intent == .restart ? "重启" : "退出")？"
         alert.informativeText = "修改只保存到 Narrason Local 的独立副本。"
         alert.addButton(withTitle: "保存"); alert.addButton(withTitle: "不保存"); alert.addButton(withTitle: "取消")
         guard let window else { completion(.cancel); return }

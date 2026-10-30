@@ -481,3 +481,10 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - The user explicitly requires the original Mac podcast/library and player layout, styling and interactions to be fully reproduced in Local. Reuse the existing library source, Markdown reader, Lucide artwork/resources, shared history rows, and compact 320-point floating glass player. Do not replace them with a simplified list or a full-width bottom player.
 - Keep recent/favorites/listen-later scopes, search/sort, Continue Listening, independent text-detail/play actions, original/script reading, favorite and protected deletion behavior. Adapt only model/execution dependencies for the App-owned engine. Keep no server/address settings in Local.
 - Preserve the explicitly requested clickable Narrason mark for clipboard narration. Pause visibility follows the existing shared mini-player host; document any future behavioral change separately.
+
+
+## Mac Local developer settings and shared run logs (2026-10-30)
+- Narrason Local has a fourth 开发者 page containing the original Web global engine/provider, oralization-rule, output/chunking and scheduling settings. Keep persona-owned settings on the existing persona page. Persist the App's independent configuration with validation/revision checks and backups; never write the old service configuration.
+- Preserve legacy listening host/port only as compatibility fields; no listener is enabled and Local UI has no server/address concept. Reuse the current configuration values.
+- Run logs belong to the new App's requests and synchronize through the user's selected Narrason iCloud Drive folder. Use immutable per-request metadata files at RunLogs/<deviceUUID>/<requestUUID>.json, allowing clients to publish independently and query all devices without overwriting one aggregate file. Never include keys, input text or full oralized text. The existing recording History directory remains separate.
+- Distinguish the common file contract from delivered client support: new Mac implements read/write; production Mac/iOS and Local iOS are not silently changed. Verify another device separately before claiming cross-device delivery.

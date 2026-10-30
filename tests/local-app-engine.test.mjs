@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +9,7 @@ import { createDefaultConfig } from '../dist/node/config.js';
 
 for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag classification'} routes, rewrites and streams PCM without a listener`, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'narrason-app-engine-'));
+  const originalDirectory = process.cwd();
   try {
     await build({entryPoints:['clients/macos/NarrasonLocal/Engine/main.ts'],outfile:join(dir,'engine.mjs'),bundle:true,platform:'node',format:'esm',banner:{js:'import { createRequire } from "node:module"; const require=createRequire(import.meta.url);'}});
     const { run } = await import(pathToFileURL(join(dir,'engine.mjs')));
@@ -31,7 +32,8 @@ for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag
       }
       close() { this.readyState=3; this.dispatchEvent(new Event('close')); }
     }
-    await run({text:alias ? `【${config.personas[0].name}】测试正文。` : "测试正文。",config,keys:{payAsYouGo:'dummy'}}, e=>events.push(e),{
+    process.chdir(dir);
+    await run({track:true,text:alias ? `【${config.personas[0].name}】测试正文。` : "测试正文。",config,keys:{payAsYouGo:'dummy'}}, e=>events.push(e),{
       webSocketFactory:()=>new Socket(),
       fetchImpl:async(_url, init)=> !JSON.parse(init.body).stream ? new Response(JSON.stringify({id:'classifier-fixture',output:[{content:[{type:'output_text',text:'{\"tag\":\"science\"}'}]}]}),{headers:{'content-type':'application/json'}}) : new Response('data: '+JSON.stringify({type:'response.output_text.delta',delta:'<narrason-title>测试</narrason-title>口播第一句。口播第二句。'})+'\n\ndata: '+JSON.stringify({type:'response.completed'})+'\n\n',{headers:{'content-type':'text/event-stream'}}),
     });
@@ -41,5 +43,17 @@ for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag
     assert.equal(Buffer.from(events.find(e=>e.type==='audio').data,'base64').length,4);
     assert.equal(sent.find(x=>x.header.action==='run-task').payload.parameters.format,'pcm');
     assert.ok(sent.some(x=>x.header.action==='continue-task'));
-  } finally { await rm(dir,{recursive:true,force:true}); }
+    assert.equal(sent.find(x=>x.header.action==='run-task').payload.model,config.engine.defaultModel);
+    const raw=await readFile(join(dir,'request-log.json'),'utf8');
+    assert.equal(raw.includes('测试正文'),false);
+    assert.equal(raw.includes('dummy'),false);
+    const logs=JSON.parse(raw);
+    assert.equal(logs[0].status,'succeeded');
+    assert.equal(logs[0].request.personaId,config.personas[0].id);
+    assert.equal(logs[0].result.audioBytes,8);
+    const validated=[];
+    await run({operation:'validate',config},e=>validated.push(e),{fetchImpl:()=>{throw Error('validation must not call provider');}});
+    assert.equal(validated[0].type,'validated');
+    await assert.rejects(()=>run({operation:'validate',config:{...config,output:{...config.output,realtimeSampleRate:12345}}},()=>{}));
+  } finally { process.chdir(originalDirectory); await rm(dir,{recursive:true,force:true}); }
 });

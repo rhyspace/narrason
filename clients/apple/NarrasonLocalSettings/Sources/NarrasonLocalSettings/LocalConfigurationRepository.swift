@@ -57,6 +57,19 @@ public actor LocalConfigurationRepository: TerminalReaderConfigurationService {
         return try configuration()
     }
 
+    /// Caller validates with the bundled authoritative configSchema before committing.
+    public func saveGlobalConfiguration(_ config: TerminalConfigurationValue, baselineRevision: String, replacePeople: Bool = false) throws {
+        var state = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(contentsOf: file))
+        guard state["configRevision"].string == baselineRevision else { throw TerminalReaderError("配置已变化，请重新载入后再保存。") }
+        try Self.rejectCredentials(config)
+        try TerminalReaderConfiguration(value: config).validate()
+        try Data(contentsOf: file).write(to: directory.appendingPathComponent("configuration.previous.json"), options: .atomic)
+        if replacePeople { state["config"] = config }
+        else { for key in ["engine", "provider", "oralization", "output", "chunking", "server"] { state["config", key] = config[key] } }
+        state["configRevision"] = .string(UUID().uuidString)
+        try write(state)
+    }
+
     public func exportConfiguration() throws -> Data { try Data(contentsOf: file) }
 
     private func write(_ state: TerminalConfigurationValue) throws {

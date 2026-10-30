@@ -6,7 +6,11 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class LocalMacModel: ObservableObject {
-    @Published var section: TerminalApplicationSection = .library
+    @Published var developerDirty = false
+    @Published var developerBusy = false
+    var saveDeveloper: (() async -> Bool)?
+    var discardDeveloper: (() -> Void)?
+    @Published var section: LocalApplicationSection = .library
     @Published var message: String?
     @Published var narrationStatus = "复制文字后，点击 Narrason 图标开始朗读。"
     @Published var liveTitle = "正在讲述"
@@ -296,7 +300,7 @@ final class LocalMacModel: ObservableObject {
         narrationStatus = "正在准备本地讲述…"
         isRequestRunning = true
         request = Task {
-            defer { isRequestRunning = false }
+            defer { isRequestRunning = false; LocalRunLogSync.shared.refresh() }
             var audioStarted = false
             let recording = TerminalHistoryRecording()
             var resolvedPersona: String?
@@ -313,7 +317,7 @@ final class LocalMacModel: ObservableObject {
                     }
                     return values
                 }.value
-                let payload = try JSONSerialization.data(withJSONObject: ["config": envelope["config"]!, "text": input, "keys": keys])
+                let payload = try JSONSerialization.data(withJSONObject: ["config": envelope["config"]!, "text": input, "keys": keys, "track": true])
                 selectedHistory = nil
                 liveCounts = "\(input.count) → — 字"
                 try await engine.run(payload: payload) { [self] value in

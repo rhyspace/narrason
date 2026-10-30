@@ -86,3 +86,28 @@ private func repository() throws -> (LocalConfigurationRepository, URL) {
     #expect(try await store.save(draft, baseline: restoredBaseline).readers[0].tags == ["本地测试"])
     await #expect(throws: (any Error).self) { try await store.save(draft, baseline: restoredBaseline) }
 }
+
+
+@Test func developerSavePreservesPeopleBaselineAndRejectsStaleRevision() async throws {
+    let (store, directory) = try repository()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let original = try fixture()
+    try await store.importBaseline(original)
+    let state = try JSONDecoder().decode(TerminalConfigurationValue.self, from: await store.exportConfiguration())
+    var config = state["config"]
+    config["server", "synthesisMode"] = .string("single-input")
+    config["provider", "llmModel"] = .string("fixture-model")
+    config["personas"] = .array([])
+    await #expect(throws: (any Error).self) { try await store.saveGlobalConfiguration(config, baselineRevision: state["configRevision"].string) }
+    config["personas"] = state["config", "personas"]
+    try await store.saveGlobalConfiguration(config, baselineRevision: state["configRevision"].string)
+    let updated = try JSONDecoder().decode(TerminalConfigurationValue.self, from: await store.exportConfiguration())
+    #expect(updated["config", "server", "synthesisMode"].string == "single-input")
+    #expect(updated["config", "provider", "llmModel"].string == "fixture-model")
+    #expect(updated["config", "personas"] == state["config", "personas"])
+    #expect(updated["config", "server", "futureField"].number == 42)
+    #expect(try Data(contentsOf: directory.appendingPathComponent("server-baseline.json")) == original)
+    await #expect(throws: (any Error).self) { try await store.saveGlobalConfiguration(config, baselineRevision: state["configRevision"].string) }
+    config["apiKey"] = .string("dummy")
+    await #expect(throws: (any Error).self) { try await store.saveGlobalConfiguration(config, baselineRevision: updated["configRevision"].string) }
+}

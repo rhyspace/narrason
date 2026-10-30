@@ -102,7 +102,7 @@ struct LocalMacRootView: View {
     @ObservedObject private var player: AudioPlayerController
     init(model: LocalMacModel) { self.model = model; self.player = model.player }
     var body: some View {
-        TerminalApplicationShell(section: $model.section, isPlaying: player.isPlaying) {
+        LocalApplicationShell(section: $model.section, isPlaying: player.isPlaying) {
             HStack(spacing: 10) {
                 Button(action: model.narrateClipboard) { Image("NarrasonMark").resizable().scaledToFit().frame(width: 32, height: 32) }.buttonStyle(.plain).help("朗读剪贴板")
                 VStack(alignment: .leading) {
@@ -128,6 +128,7 @@ struct LocalMacRootView: View {
                 ContentUnavailableView("尚未保存配置", systemImage: "person.2", description: Text("请在设置中导入配置。"))
             }
         } settings: { LocalMacSettingsView(model: model) }
+          developer: { LocalDeveloperView(model: model) }
           player: {
             LocalMacNarrationPlayer(model: model, openApplication: { model.section = .library })
                 .frame(width: 320)

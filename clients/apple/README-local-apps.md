@@ -117,3 +117,20 @@ Mac 不再调用离线 stub。`BundledNarrationEngine` 按请求启动 App Resou
 - `LocalMacNarrationPlayer` 复用原 Mac 播放器的紧凑密度、320 宽、玻璃材质、阴影和底部悬浮间距，置于共享 shell 的 player 槽，可跨播客/朗读/设置页显示。保留进度、时间、字数、人物身份、前后跳转、播放/暂停/停止与收藏。按既有 host 规则，仅播放时展示；暂停后收起。
 - 按此前确认，品牌图标仍可朗读当前剪贴板；页面和播放器数据来自本地模型与包内引擎。快捷键开关不限制界面播放。生成异常通过弹窗给出，人物改动后刷新展示配置。
 - 新可打开产物：`build/device-local-apps/library/Narrason Local.app`。`xcodebuild` 和严格签名检查通过；播客源码归一化对比一致。已实际点击历史播放，观察真实进度由 0:00 推进，并核对悬浮播放器、分栏详情、原文切换和暂停状态。没有执行真实删除或改动已有收藏。
+
+
+## Mac 开发者页与 iCloud 运行记录（2026-10-30，当前版本）
+
+当前可打开产物：`build/device-local-apps/developer/Narrason Local.app`。第四个“开发者”页面包含模型与引擎、口语化改造、输出与合成、运行记录。全局设置复用原 Web 的配置契约及校验；人物参数仍在人物页。保存有版本冲突检查和上一版本备份，退出/重启提示未保存草稿。不会回写旧服务。监听地址/端口仅保留为不可见兼容字段，不启用监听。实时播放固定请求 PCM；文件格式/Opus 码率供兼容文件路径保留；Mac 仍一次执行一个请求，并发/队列值保存为兼容配置。上传、复刻、试听继续后续接入。
+
+运行记录先写 App 私有 EngineRuntime/request-log.json，结束（成功/失败/取消）后发布至用户选择的 iCloud Drive/Narrason/RunLogs。每设备一个 UUID 子目录、每请求一个不可变 JSON；读取聚合所有设备并去重。离线保留本机记录，后续刷新补发。页面每十秒刷新，也可手动刷新；含状态/模型筛选与完整指标详情。记录不含输入正文、口播全文或密钥；音频/正文仍属于独立 History 包。共享格式见 `docs/architecture/shared-run-logs-v1.md`。
+
+已通过：Mac xcodebuild、严格签名校验；本地设置仓库五项测试；嵌入引擎两项离线桥接测试（记录、隐私、模型选择、配置校验）；`--run-log-self-test` 跨设备目录聚合、去重及不可变性自检。实际界面已打开第四页并选择现有 iCloud Drive/Narrason，重开后状态确认使用 RunLogs；修改测试草稿后退出显示保存提示，取消并恢复原值后确认无未保存草稿。未生成假历史性能数据，未触发付费请求。iCloud 实际上传和另一设备下载尚未验收；旧客户端与新 iOS 尚未增加运行记录页面/读写器。
+
+```sh
+node --test tests/local-app-engine.test.mjs
+swift test --package-path clients/apple/NarrasonLocalSettings --scratch-path /tmp/narrason-local-settings-tests
+xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj \
+  -scheme NarrasonLocal -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath /tmp/narrason-local-engine-app-build CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build
+```
