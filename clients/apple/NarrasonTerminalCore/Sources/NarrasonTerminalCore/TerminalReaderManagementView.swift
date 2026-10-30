@@ -66,6 +66,15 @@ public struct TerminalReaderManagementView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            if localSettingsOnly {
+                Text("人物配置保存在本机；模板资源、复刻和试听稍后接入。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+                Divider()
+            }
             if store.cloudVoiceDeletion.pendingCount > 0 {
                 HStack(alignment: .top, spacing: 12) {
                     Text(store.cloudVoiceDeletion.message).font(.caption).foregroundStyle(.orange)
@@ -76,12 +85,6 @@ public struct TerminalReaderManagementView: View {
             content
         }
         .toggleStyle(.switch)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if localSettingsOnly {
-                Text("人物配置保存在本机；模板资源、复刻和试听稍后接入。")
-                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            }
-        }
 
         .task {
             while !Task.isCancelled {
