@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 struct NarrasonLocalApp {
     static func main() {
+        if let status = LocalCredentialCommand.runIfRequested() { exit(status) }
         let app = NSApplication.shared
         let delegate = LocalMacAppDelegate()
         app.delegate = delegate

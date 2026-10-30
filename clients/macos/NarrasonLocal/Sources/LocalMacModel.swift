@@ -11,9 +11,12 @@ final class LocalMacModel: ObservableObject {
     @Published var configurationReady = false
     @Published var historyRefreshID = UUID()
     @Published var historyFolderName = TerminalHistoryStore.selectedFolderName
-    @Published var serverAddress: String
-    @Published private(set) var connecting = false
-    @Published private(set) var clientInstalled: Bool
+    @Published var apiKeyInput = ""
+    @Published var tokenPlanKeyInput = ""
+    @Published private(set) var apiKeyConfigured = false
+    @Published private(set) var tokenPlanKeyConfigured = false
+    @Published var credentialMessage: String?
+    private let credentials = LocalCredentialStore()
     @Published private(set) var clientEnabled: Bool
     @Published private(set) var startShortcut: NarrasonShortcut
     @Published private(set) var playbackShortcut: NarrasonShortcut
@@ -27,8 +30,6 @@ final class LocalMacModel: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        serverAddress = defaults.string(forKey: "Narrason.serverAddress") ?? "http://127.0.0.1:17831"
-        clientInstalled = defaults.object(forKey: "Narrason.clientInstalled") as? Bool ?? true
         // A separately installed app must not take the production app's hotkeys on first launch.
         clientEnabled = defaults.object(forKey: "Narrason.clientEnabled") as? Bool ?? false
         startShortcut = Self.shortcut("startNarration") ?? .defaultStartNarration
@@ -43,6 +44,7 @@ final class LocalMacModel: ObservableObject {
     }
 
     func start() async {
+        refreshCredentialStatus()
         do {
             if !(await repository.hasConfiguration()), let url = Bundle.main.url(forResource: "ServerBaseline", withExtension: "json") {
                 try await repository.importBaseline(Data(contentsOf: url))
@@ -52,38 +54,39 @@ final class LocalMacModel: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
-    func saveAndConnect() async {
-        guard let url = Self.validAddress(serverAddress) else { message = "请输入有效的 HTTP 或 HTTPS 服务地址。"; return }
-        serverAddress = url.absoluteString
-        UserDefaults.standard.set(serverAddress, forKey: "Narrason.serverAddress")
-        connecting = true
-        defer { connecting = false }
+    func refreshCredentialStatus() {
         do {
-            let health = try await NarrasonTerminalClient(serviceURL: url).health()
-            message = health.configured ? "地址已保存，服务器连接正常；本地配置副本保持不变。" : "地址已保存，服务器可连接但尚未配置完成。"
-        } catch { message = "地址已保存，但连接失败：" + error.localizedDescription }
+            apiKeyConfigured = try credentials.contains(.payAsYouGo)
+            tokenPlanKeyConfigured = try credentials.contains(.tokenPlan)
+            credentialMessage = nil
+        } catch { credentialMessage = error.localizedDescription }
     }
 
-    static func validAddress(_ text: String) -> URL? {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              ["http", "https"].contains(url.scheme ?? ""), url.host != nil,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return nil }
-        return url
+    func saveCredential(_ profile: LocalCredentialStore.Profile) {
+        let input = profile == .payAsYouGo ? apiKeyInput : tokenPlanKeyInput
+        do {
+            try credentials.save(input.trimmingCharacters(in: .whitespacesAndNewlines), profile: profile)
+            apiKeyInput = ""; tokenPlanKeyInput = ""
+            refreshCredentialStatus()
+            credentialMessage = "API Key 已保存到本 App 的钥匙串。"
+        } catch { credentialMessage = error.localizedDescription }
     }
 
-    func captureServerBaseline() async {
-        guard !configurationReady else { message = "已保存服务器基线；不会用旧配置覆盖本地修改。"; return }
-        guard let base = Self.validAddress(serverAddress) else { message = "服务地址无效。"; return }
-        do {
-            let url = base.appendingPathComponent("api/config")
-            let (data, response) = try await URLSession.shared.data(from: url)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            // The repository rejects any credential-bearing response before writing.
-            try await repository.importBaseline(data)
-            configurationReady = true
-            await readers.reload()
-            message = "服务器配置已保存为独立副本；原服务器未修改。"
-        } catch { message = "保存基线失败：" + error.localizedDescription }
+    func importConfiguration() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            do {
+                try await repository.importBaseline(Data(contentsOf: url))
+                configurationReady = true
+                await readers.reload()
+                message = "配置已导入。"
+            } catch { message = error.localizedDescription }
+        }
     }
 
     func exportConfiguration() {
@@ -100,35 +103,11 @@ final class LocalMacModel: ObservableObject {
         }
     }
 
-    func openWebSettings() {
-        guard let url = Self.validAddress(serverAddress) else { message = "服务地址无效。"; return }
-        NSWorkspace.shared.open(url)
-    }
-
     func setClientEnabled(_ enabled: Bool) {
-        guard !enabled || clientInstalled else { return }
         clientEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "Narrason.clientEnabled")
         if enabled { installMonitor() }
         else { finishRecording(); monitor = nil; request?.cancel(); readers.stopPreview() }
-    }
-
-    func installClient() {
-        clientInstalled = true
-        UserDefaults.standard.set(true, forKey: "Narrason.clientInstalled")
-        setClientEnabled(true)
-    }
-
-    func uninstallClient() {
-        setClientEnabled(false)
-        clientInstalled = false
-        UserDefaults.standard.set(false, forKey: "Narrason.clientInstalled")
-        for key in ["Narrason.serverAddress", "Narrason.shortcut.v2.startNarration", "Narrason.shortcut.v2.togglePlayback"] {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
-        serverAddress = "http://127.0.0.1:17831"
-        startShortcut = .defaultStartNarration; playbackShortcut = .defaultTogglePlayback
-        message = "本 App 客户端已卸载，连接和快捷键设置已清除；配置副本与资料库保留。"
     }
 
     private func installMonitor() {

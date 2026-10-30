@@ -7,7 +7,7 @@
 | iOS 18+ / iPadOS 18+ | `clients/ios/NarrasonLocal/NarrasonLocal.xcodeproj` / `NarrasonLocal` | `com.narrason.ios.local` |
 | macOS 14+ | `clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj` / `NarrasonLocal` | `com.narrason.macos.local` |
 
-两端显示名均为 **Narrason Local**，产物名 `NarrasonLocal.app`。Mac 是普通窗口 App。旧 `clients/ios/Narrason`、Mac `NarrasonMenuBar` 及其 Actions/Controls、工程和默认产物保持原样。Mac 可通过明确的操作只读获取旧服务公开配置、测试连接和打开原网页；不管理旧服务、不写回旧配置、不访问 Keychain。可以与旧 App 并存。
+两端显示名均为 **Narrason Local**，产物名 `NarrasonLocal.app`。Mac 是普通窗口 App。旧 `clients/ios/Narrason`、Mac `NarrasonMenuBar` 及其 Actions/Controls、工程和默认产物保持原样。Mac 不提供服务端/客户端切换、访问地址、连接测试或打开旧网页入口；配置和密钥由新 App 自己持有。可以与旧 App 并存。
 
 ## 构建（仓库根目录）
 
@@ -43,7 +43,7 @@ Mac 可直接打开 `/tmp/narrason-local-macos-build/Build/Products/Debug/Narras
 - `NarrasonEngineCore` 仅依赖 Foundation。`NarrationEngine` 接受不可变请求快照并输出请求级事件流；`NarrationBackend` 显式标识本地/旧远端。后端在请求开始前固定，无隐式远端或付费回退。
 - 快照最小字段覆盖 request/library ID、语义版本、配置 revision、人物候选、模型/路由策略、一次性覆盖、credential profile/version 引用；不含任何凭据值。未指定 voice/compression/speed 保持自动。
 - 事件预留 accepted / progress / script / metadata / audio / completed / error；音频约定 mono PCM Int16 little-endian 和采样率。`completed` 指生成结束，播放可继续。
-- 设置 → **检查本地引擎**，使用内存固定 fixture，得到 `accepted → progress(preparing) → error(localEngineNotImplemented)`。这表示壳已接通，不表示讲述成功；不会输出假音频、假口播稿或完成历史。无自由输入测试台。
+- iOS 设置 → **检查本地引擎**（Mac 仅保留快捷键触发的内部检查），使用内存固定 fixture，得到 `accepted → progress(preparing) → error(localEngineNotImplemented)`。这表示壳已接通，不表示讲述成功；不会输出假音频、假口播稿或完成历史。无自由输入测试台。
 - `LocalEngineBackend` 使用 actor，支持按 request ID 取消、重复运行拒绝和消费方取消清理；stub 最多 3 个事件，使用有界缓冲。正式音频背压、全局公平排队还未实现。
 - `LegacyRemoteBackend` 仅返回明确的未实现事件，不含 endpoint，不被两个 App 默认使用。
 
@@ -51,7 +51,7 @@ Mac 可直接打开 `/tmp/narrason-local-macos-build/Build/Products/Debug/Narras
 
 这是架构文 P1/P2 的最小骨架，**不是 P1/P2 完整交付**。请求结构是原型执行契约，不是 Config/v2 持久化格式。
 
-未实现：人物分类/别名、完整口播规则/章节规划、Responses SSE、Qwen WS/TTS、单次输入/回退语义、PCM 播放、凭据安全存储、配置 v2/冲突与资源仓库、历史发布/迁移、输入提取、快捷指令/Actions/Controls/Live Activity、iOS Latest Request Wins 与真机后台。没有 provider 调用、计费或跨设备同步测试；也没有停用、删除或迁移旧 Node 服务。
+未实现：人物分类/别名、完整口播规则/章节规划、Responses SSE、Qwen WS/TTS、单次输入/回退语义、PCM 播放、iOS 凭据安全存储、配置 v2/冲突与资源仓库、历史发布/迁移、输入提取、快捷指令/Actions/Controls/Live Activity、iOS Latest Request Wins 与真机后台。没有 provider 调用、计费或跨设备同步测试；也没有停用、删除或迁移旧 Node 服务。
 
 设计依据：[device-local-narration-2026-10-28.md](../../docs/architecture/device-local-narration-2026-10-28.md)。
 
@@ -64,9 +64,9 @@ Xcode 27.1 / Swift 6.4：上述 `swift build`、`swift test`（7 项）及三种
 - 复用 `TerminalApplicationShell`、`TerminalReaderManagementView`、`TerminalReaderEditorModel`、`TerminalHistorySettingsView`，并直接引用旧 Mac 的 `GlobalShortcut.swift`、`ReaderManagementModel.swift`（原生文件选择）、`AppLifecycle.swift`。生产 Mac 源码未修改。
 - 新增 `NarrasonLocalSettings` 包作为共享人物编辑器的可注入数据源。旧客户端默认仍使用原 `TerminalReaderService`；新 Mac 只保存到自身沙箱的 `Library/Application Support/NarrasonLocal/Settings/`。
 - 保留人物增删、默认顺序、ID/名称/标签、头像、语言/表现参数、声音和已生成音色选择的原逻辑。上传模板、复刻、生成试听暂时停用；本地删除仅移除副本引用，不调用云端删除。
-- 客户端安装/卸载/开关、地址校验与连接测试、历史目录选择、保留策略、快捷键录制/校验/冲突检查、草稿恢复和退出/重启保存提示已接入。新客户端首次默认关闭，以免占用旧 App 快捷键。生成和播放仍未实现。
+- 历史目录选择、保留策略、快捷键录制/校验/冲突检查、草稿恢复和退出/重启保存提示已接入。全局快捷键首次默认关闭，以免占用旧 App 快捷键。生成和播放仍未实现。
 - 网页独有设置整份保留服务器基线值，本轮不增加对应的 App 编辑页，不回写旧服务器。旧 Node 的生命周期操作保留在旧 App。
-- 当前机器的原始无密钥备份在 `build/device-local-migration-20261030/server-config.snapshot.json` 和 `.sha256`，没有加入 Git。构建时可选地从 `clients/macos/NarrasonLocal/.local-state/server-config.snapshot.json` 打包初始配置；首次启动导入，之后不覆盖已有配置。没有该文件的干净 checkout 仍可编译，通过 App 的“保存服务器配置副本”初始化。
+- 当前机器的原始无密钥备份在 `build/device-local-migration-20261030/server-config.snapshot.json` 和 `.sha256`，没有加入 Git。构建时可选地从 `clients/macos/NarrasonLocal/.local-state/server-config.snapshot.json` 打包初始配置；首次启动导入，之后不覆盖已有配置。没有该文件的干净 checkout 仍可编译，通过 App 的“导入配置…”选择无密钥 JSON 初始化。
 - 可直接打开 `build/device-local-apps/Narrason Local.app`。本轮验证：Mac `xcodebuild` 通过；设置仓库 4 项测试、TerminalCore 原有 62 项测试通过；签名校验通过；新 App 进程已启动，沙箱内配置含 8 位人物，配置与原始基线一致。未完成界面点击验收。
 
 ```sh
@@ -77,3 +77,12 @@ xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj \
   -derivedDataPath /tmp/narrason-local-macos-settings-build \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build
 ```
+
+## Mac 独立设置与密钥（2026-10-30，最新）
+
+- 设置界面只有 App 自身的配置：阿里云百炼 API Key、配置导入/导出、历史存储和全局快捷键。人物编辑继续复用原生逻辑；没有服务端/客户端切换、服务安装/卸载、访问地址、连接旧服务或打开旧网页入口。
+- 按量付费与 Token Plan Key 分别保存在本 App 的系统钥匙串命名空间 `com.narrason.macos.local.alibaba`；SecureField 只接受新值，已有值不回显，配置导出不含密钥。
+- 用户授权的一次性迁移只读旧运行目录的对应 Key，经内存 stdin 送入已签名新 App，保存后读回核验。迁移命令保留已有项，不覆盖；正常启动不会读取旧 `.env`，不会请求旧 Node 服务。原文件和旧服务保留不变。
+- `--credential-self-test` 只使用随机账户的假密钥完成写入/读取/清理；`--import-credentials-stdin` 为显式的一次性导入入口，仅输出固定存在/成功状态，不记录密钥。不要把真实值写入命令参数、日志、仓库或构建资源。
+- 当前可打开产物：`build/device-local-apps/current/Narrason Local.app`。Mac 构建及假密钥钥匙串自检通过，两份真实 Key 的独立存储存在状态已核对。设置仓库测试通过。界面未完成点击验收。
+- 已独立的是配置与凭据管理；完整口播/Responses SSE/Qwen TTS/PCM 播放仍未接入，不能据此宣称已可独立生成或播放。网页专有设置值保留在本地副本，编辑页面仍待迁移。
