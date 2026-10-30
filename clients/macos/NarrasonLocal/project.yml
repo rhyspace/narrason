@@ -30,6 +30,11 @@ targets:
       - package: NarrasonTerminalCore
       - package: NarrasonLocalSettings
     postBuildScripts:
+      - name: Bundle private narration engine
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$PROJECT_DIR/../../.."
+          node scripts/prepare-local-app-engine.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/LocalEngine"
       - name: Copy optional local configuration baseline
         basedOnDependencyAnalysis: false
         script: |

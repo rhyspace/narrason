@@ -8,7 +8,10 @@ import UniformTypeIdentifiers
 final class LocalMacModel: ObservableObject {
     @Published var section: TerminalApplicationSection = .library
     @Published var message: String?
-    @Published var narrationStatus = "复制文字后，点击 Narrason 图标开始朗读。当前版本尚未接入新内容生成。"
+    @Published var narrationStatus = "复制文字后，点击 Narrason 图标开始朗读。"
+    @Published var liveTitle = "正在讲述"
+    @Published var liveIdentity = TerminalPlayerIdentity()
+    @Published var liveCounts = ""
     @Published var shortcutMessage: String?
     @Published private(set) var historyEntries: [TerminalHistoryEntry] = []
     @Published private(set) var selectedHistory: TerminalHistoryEntry?
@@ -30,7 +33,7 @@ final class LocalMacModel: ObservableObject {
     @Published private(set) var recording: ShortcutAction?
     let repository: LocalConfigurationRepository
     let readers: TerminalReaderEditorModel
-    private let backend = LocalEngineBackend()
+    private let engine = BundledNarrationEngine()
     private var monitor: GlobalShortcutMonitor?
     private var recordingMonitor: Any?
     private var request: Task<Void, Never>?
@@ -228,25 +231,71 @@ final class LocalMacModel: ObservableObject {
         player.togglePlayback()
     }
 
+    func stopNarration() { engine.cancel(); request?.cancel(); player.stop() }
+
     func narrateClipboard() {
         section = .library
         presentLibrary?()
-        guard !isRequestRunning else { return }
+        guard !isRequestRunning else { engine.cancel(); request?.cancel(); player.stop(); return }
         guard let input = NSPasteboard.general.string(forType: .string),
               !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             narrationStatus = "剪贴板中没有可朗读的文字，请先复制文字。"; return
         }
-        narrationStatus = "已收到朗读操作，正在检查本地引擎…"
+        narrationStatus = "正在准备本地讲述…"
         isRequestRunning = true
         request = Task {
             defer { isRequestRunning = false }
-            let snapshot = NarrationRequestSnapshot(libraryID: UUID(), configuration: .init(
-                revision: "settings-stage", defaultPersonaID: "fixture", personaCandidates: [],
-                textModelID: "unconfigured", speechModelID: "unconfigured", routing: .payAsYouGo, credentials: []),
-                input: input)
-            for await event in await backend.events(for: snapshot) {
-                guard !Task.isCancelled else { await backend.cancel(requestID: snapshot.requestID); return }
-                if case .error(let error) = event.payload { narrationStatus = error.message }
+            var audioStarted = false
+            let recording = TerminalHistoryRecording()
+            var resolvedPersona: String?
+            var resolvedSpeed: Double?
+            var resolvedCompression: Double?
+            do {
+                let configData = try await repository.exportConfiguration()
+                let envelope = try JSONSerialization.jsonObject(with: configData) as! [String: Any]
+                let credentials = credentials
+                let keys = try await Task.detached {
+                    var values: [String: String] = [:]
+                    for profile in LocalCredentialStore.Profile.allCases {
+                        values[profile.rawValue] = try credentials.read(profile, interactive: true) ?? ""
+                    }
+                    return values
+                }.value
+                let payload = try JSONSerialization.data(withJSONObject: ["config": envelope["config"]!, "text": input, "keys": keys])
+                selectedHistory = nil
+                liveCounts = "\(input.count) → — 字"
+                try await engine.run(payload: payload) { [self] value in
+                    switch value["type"] as? String {
+                    case "progress": narrationStatus = ["preparing": "正在准备", "oralizing": "正在改写口播稿", "synthesizing": "正在生成语音", "downloading": "正在接收音频", "merging": "正在完成讲述"][value["stage"] as? String ?? ""] ?? "正在讲述"
+                    case "identity":
+                        resolvedPersona = value["persona"] as? String
+                        resolvedSpeed = value["effective_speed"] as? Double
+                        resolvedCompression = value["effective_compression"] as? Double
+                        liveIdentity = TerminalPlayerIdentity(personaID: resolvedPersona, compression: resolvedCompression, speed: resolvedSpeed)
+                        narrationStatus = "讲述者：" + (resolvedPersona ?? "自动")
+                    case "script": recording.script += value["script"] as? String ?? ""
+                    case "title": recording.title = value["title"] as? String ?? ""; liveTitle = recording.title
+                    case "audio":
+                        guard let encoded = value["data"] as? String, let data = Data(base64Encoded: encoded) else { return }
+                        if !audioStarted { try player.beginPCMStream(sampleRate: value["sampleRate"] as? Int ?? 24000); audioStarted = true }
+                        recording.sampleRate = value["sampleRate"] as? Int ?? 24000
+                        recording.append(data)
+                        try player.appendPCM(data)
+                        narrationStatus = "正在播放"
+                    case "completed":
+                        guard audioStarted else { throw TerminalReaderError("未收到音频。") }
+                        player.finishPCMStream()
+                        liveCounts = "\(input.count) → \(recording.script.count) 字"
+                        let error = recording.finish(request: TerminalSpeechRequest(input: input, voice: "auto", oralizationRatio: nil, speed: nil, terminalId: "narrason-macos-local"), statistics: nil, resolvedPersonaID: resolvedPersona, effectiveSpeed: resolvedSpeed, effectiveCompression: resolvedCompression)
+                        narrationStatus = error.map { "音频已生成，历史保存失败：" + $0 } ?? "生成完成，正在播放"
+                        refreshHistory()
+                    case "error": throw TerminalReaderError(value["message"] as? String ?? "讲述失败")
+                    default: break
+                    }
+                }
+            } catch {
+                player.stop()
+                narrationStatus = Task.isCancelled ? "已取消讲述。" : error.localizedDescription
             }
         }
     }

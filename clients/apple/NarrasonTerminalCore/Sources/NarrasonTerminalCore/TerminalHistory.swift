@@ -848,18 +848,18 @@ public struct TerminalHistoryStore: Sendable {
     }
 }
 
-final class TerminalHistoryRecording {
+public final class TerminalHistoryRecording {
     let id = UUID()
     let store: TerminalHistoryStore
     let staging: URL
     var handle: FileHandle?
-    var sampleRate = 0
+    public var sampleRate = 0
     var byteCount = 0
-    var script = ""
-    var title = ""
+    public var script = ""
+    public var title = ""
     var failure: String?
 
-    init(store: TerminalHistoryStore = TerminalHistoryStore()) {
+    public init(store: TerminalHistoryStore = TerminalHistoryStore()) {
         self.store = store
         staging = store.stagingDirectory.appendingPathComponent(".pending-" + id.uuidString.lowercased())
         do {
@@ -873,12 +873,12 @@ final class TerminalHistoryRecording {
         try? handle?.close()
         if FileManager.default.fileExists(atPath: staging.path) { try? FileManager.default.removeItem(at: staging) }
     }
-    func append(_ data: Data) {
+    public func append(_ data: Data) {
         guard failure == nil else { return }
         do { try handle?.write(contentsOf: data); byteCount += data.count }
         catch { failure = error.localizedDescription }
     }
-    func finish(request: TerminalSpeechRequest, statistics: TerminalTextStatistics?, resolvedPersonaID: String? = nil, effectiveSpeed: Double? = nil, effectiveCompression: Double? = nil, iconName: String? = nil, isFavorite: Bool = false) -> String? {
+    public func finish(request: TerminalSpeechRequest, statistics: TerminalTextStatistics?, resolvedPersonaID: String? = nil, effectiveSpeed: Double? = nil, effectiveCompression: Double? = nil, iconName: String? = nil, isFavorite: Bool = false) -> String? {
         do {
             if let failure { return failure }
             guard sampleRate > 0, byteCount > 0, byteCount % 2 == 0 else { return "收到的音频不完整" }

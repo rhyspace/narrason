@@ -7,6 +7,11 @@ struct NarrasonLocalApp {
     static func main() {
         if let status = LocalCredentialCommand.runIfRequested() { exit(status) }
         let app = NSApplication.shared
+        if CommandLine.arguments.contains("--embedded-engine-self-test") || CommandLine.arguments.contains("--embedded-engine-live-test") {
+            Task { await EmbeddedEngineCheck.run() }
+            app.run()
+            return
+        }
         let delegate = LocalMacAppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
@@ -68,6 +73,8 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         lifecycle.request(.quit)
         return .terminateCancel
     }
+    func applicationWillTerminate(_ notification: Notification) { model.stopNarration() }
+
     private func prompt(_ intent: AppLifecycle.Intent, completion: @escaping @MainActor (AppLifecycle.Choice) -> Void) {
         showWindow()
         let alert = NSAlert()

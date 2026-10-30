@@ -469,3 +469,9 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 ## Mac Local playback entry (2026-10-30)
 - With no menu-bar popover in Narrason Local, the user requested a clickable narration icon on the podcast/history page. Keep an explicit on-screen entry alongside global shortcuts; both must surface operation results on the visible playback page rather than only in Settings.
 - History recordings may play directly through the existing native audio adapter, independently of the old Node service. Do not label the offline engine probe as successful narration or imply new audio generation works before the local pipeline is implemented. Failed global shortcut registration must not leave the enable switch reporting success; shortcut editing must remain possible while disabled.
+
+
+## Mac embedded narration implementation (2026-10-30)
+- The user explicitly requires persona routing, oralization and Qwen TTS inside Narrason Local, independent of the old Server; a probe/stub or only adding buttons does not satisfy this request.
+- The first complete Mac implementation bundles the existing pipeline and a self-contained Node runtime as a per-request private App child process, with stdin/stdout IPC and inherited sandbox. No listener or service registration, no runtime dependency on old Node or its directory, no old `.env` access. Keep this implementation boundary explicit: full Swift rewrite and iOS engine integration remain later work.
+- Reuse actual production pipeline semantics and native continuous PCM playback. Read App-owned keys only for an explicit narration or live check, through system authorization; never include them in args, environment, disk payloads or logs. Publish shared-format history only after successful complete synthesis. Preserve the old service and production targets.

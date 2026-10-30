@@ -38,7 +38,7 @@ struct LocalMacSettingsView: View {
                 if let status = model.shortcutMessage { Text(status).font(.caption).foregroundStyle(.secondary) }
                 shortcutSettings
                 Divider()
-                Text("本地讲述引擎正在接入，当前尚不能生成音频。").font(.caption).foregroundStyle(.secondary)
+                Text("讲述在本 App 内执行，直接连接阿里云百炼。").font(.caption).foregroundStyle(.secondary)
                 if let message = model.message { Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -79,7 +79,7 @@ struct LocalMacSettingsView: View {
                 shortcutRow("朗读剪贴板", shortcut: model.startShortcut, action: .startNarration)
                 shortcutRow("暂停 / 继续", shortcut: model.playbackShortcut, action: .togglePlayback)
             }
-            Text("朗读快捷键尚不能生成新音频；暂停 / 继续作用于当前历史录音。")
+            Text("朗读快捷键读取当前剪贴板；再次触发停止生成。暂停 / 继续控制播放。")
                 .font(.caption).foregroundStyle(.secondary)
         }.onDisappear { model.finishRecording() }
     }

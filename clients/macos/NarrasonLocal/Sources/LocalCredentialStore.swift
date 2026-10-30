@@ -22,13 +22,13 @@ struct LocalCredentialStore: Sendable {
         return true
     }
     func save(_ value: String, profile: Profile) throws { try save(value, account: profile.rawValue) }
-    func read(_ profile: Profile) throws -> String? { try read(account: profile.rawValue) }
+    func read(_ profile: Profile, interactive: Bool = false) throws -> String? { try read(account: profile.rawValue, interactive: interactive) }
 
-    private func read(account: String) throws -> String? {
+    private func read(account: String, interactive: Bool = false) throws -> String? {
         var fields = query(account)
         fields[kSecReturnData as String] = true
         fields[kSecMatchLimit as String] = kSecMatchLimitOne
-        fields[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        if !interactive { fields[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail }
         var result: CFTypeRef?
         let status = SecItemCopyMatching(fields as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }

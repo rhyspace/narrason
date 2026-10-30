@@ -14,12 +14,12 @@ struct LocalMacLibraryView: View {
                             Image("NarrasonMark").resizable().scaledToFit().frame(width: 56, height: 56)
                         }
                         .buttonStyle(.plain)
-                        .disabled(model.isRequestRunning)
+
                         .accessibilityLabel("朗读剪贴板")
                         .accessibilityIdentifier("narrate-clipboard")
                         .help("朗读剪贴板")
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("朗读剪贴板").font(.headline)
+                            Text(model.isRequestRunning ? "停止讲述" : "朗读剪贴板").font(.headline)
                             Text(model.narrationStatus).font(.callout).foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                         }
@@ -63,11 +63,12 @@ struct LocalMacLibraryView: View {
                     }
                 }.padding(24)
             }
-            if let entry = model.selectedHistory {
+            if player.isLoaded {
+                let entry = model.selectedHistory
                 Divider()
-                TerminalNarrationPlayer(title: entry.readableTitle, identity: entry.playerIdentity,
+                TerminalNarrationPlayer(title: entry?.readableTitle ?? model.liveTitle, identity: entry?.playerIdentity ?? model.liveIdentity,
                     configuration: nil,
-                    characterCounts: "\(entry.inputChars) → \(entry.statistics?.oralizedChars ?? entry.script.count) 字",
+                    characterCounts: entry.map { "\($0.inputChars) → \($0.statistics?.oralizedChars ?? $0.script.count) 字" } ?? model.liveCounts,
                     currentTime: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
                     duration: player.duration, isPlaying: player.isPlaying,
                     canPlay: player.isLoaded, canStop: player.isLoaded, canSeek: player.isLoaded,

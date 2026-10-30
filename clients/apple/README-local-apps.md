@@ -1,6 +1,6 @@
 # Narrason Local · 首轮骨架
 
-两套独立 App 的讲述后端仍为 `LocalEngineBackend` 骨架。Mac 已在 2026-10-30 接入原生设置和独立配置副本，iOS 保持首轮骨架。这里的“本地”是设备端编排；未来 LLM/TTS 仍使用云端模型。
+Mac 已在 2026-10-30 接入 App 内私有完整讲述引擎、原生设置和独立配置副本；iOS 与 `NarrasonEngineCore.LocalEngineBackend` 保持首轮骨架。下方较早章节为阶段记录，以文末最新实现为准。这里的“本地”是设备端编排；未来 LLM/TTS 仍使用云端模型。
 
 | 项目 | 独立工程 / scheme | Bundle ID |
 | --- | --- | --- |
@@ -95,3 +95,15 @@ xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj \
 - 新内容生成仍是明确失败的本地引擎骨架。当前可打开版本在 `build/device-local-apps/playback/Narrason Local.app`；构建通过不等于已完成真实快捷键/界面点击/扬声器验收。
 
 本次验证：Mac `xcodebuild` Debug 通过，`codesign --verify --deep --strict` 通过；更新后的 App 在 8 秒超时保护下完成两项密钥存在状态检查（不读取值），已启动新版进程。快捷键实按、历史音频听感与界面点击尚需实际验收。启动状态检查已改为异步元数据查询，避免签名变化后读取密钥值阻塞主界面。
+
+## Mac 内嵌完整讲述流水线（2026-10-30，最新实现）
+
+Mac 不再调用离线 stub。`BundledNarrationEngine` 按请求启动 App Resources/LocalEngine 内的私有运行时，通过 stdin 传入不可变配置、输入和内存密钥，stdout 返回人物身份、口播稿、阶段与 PCM 帧。没有 HTTP listener、launchd、服务安装、旧服务目录读取或远端服务回退；子引擎与宿主共享 App 沙箱，退出/取消时终止。旧 Node 服务、生产 targets 和 `.env` 未修改。
+
+本轮选择保留并复用已经验证的 `server/pipeline.ts` 执行逻辑，在构建时打包到 App，不包含 `server/index.ts` 或 HTTP 层。设备本地是执行位置；此实现使用随 App 携带的 Node 运行时，尚未把全部业务改写成 Swift。人物别名/标签分类、默认人物、完整规则/人格参数、Responses SSE、章节规划、连续 Qwen WS、富标签单次输入、明确配额回退逻辑来自同一流水线。Swift 原生播放器收到 PCM 立即播放，成功完成后通过共享历史写入器发布；失败/取消只清理暂存。iOS 未接入此引擎。
+
+构建时 `scripts/prepare-local-app-engine.mjs` 使用本机依赖里的 esbuild，并复制一个自包含 macOS Node。可通过 `NARRASON_NODE_BINARY` 指定构建运行时，当前机器默认取已安装的 `.narrason/server/bin/node` 作为构建素材；分发后的 App 无此依赖。不要复制 `.env` 或运行目录到 App。新 App 仍使用 `com.narrason.macos.local`；更新签名后 macOS 可能要求重新允许读取本 App 原先保存的钥匙串条目。
+
+当前产物：`build/device-local-apps/embedded-engine/Narrason Local.app`。使用前述 `xcodebuild` 命令即可构建包含引擎的 App。`--embedded-engine-self-test` 验证沙箱子进程与管道（假配置，无网络/密钥）；`--embedded-engine-live-test` 使用本 App 配置和钥匙串对固定短文本请求真实合成，只输出阶段与帧计数，不发布历史。真实调用可能产生少量计费。`--authorize-credentials` 仅用于显式允许系统钥匙串授权。
+
+自动验证：别名路由/标签分类 → 口播改写 → 连续 PCM → 完成顺序的桥接测试通过；原单次输入、恢复/回退测试通过；共享核心 62 项通过。打包 App 启动沙箱子引擎自检通过。真实生成和扬声器/快捷键实按验收须单独记录，不以构建结果代替。

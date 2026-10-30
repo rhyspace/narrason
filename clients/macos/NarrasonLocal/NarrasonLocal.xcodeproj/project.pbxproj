@@ -14,8 +14,10 @@
 		303771D584261235855F2C1F /* LocalCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13CB2A6E9D520C1421EA29CA /* LocalCredentialStore.swift */; };
 		44DBB15AC8E4CCD5A9C92D3A /* NarrasonEngineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 197EC5F4227224A8910516DC /* NarrasonEngineCore */; };
 		62A92EDDC089FE968A36EE8D /* LocalMacLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33367E4F3C5F917ACB8EA98 /* LocalMacLibraryView.swift */; };
+		6614AB69E7A0A0C7C2F582C5 /* BundledNarrationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10BEE06EBD31973CFA85599A /* BundledNarrationEngine.swift */; };
 		70B50BE8724BF71F0D2B4845 /* NarrasonLocal.icns in Resources */ = {isa = PBXBuildFile; fileRef = BD8A1DE8B1985D129BE00BAD /* NarrasonLocal.icns */; };
 		81FBCFC4D425B00EC59F1E3E /* NarrasonTerminalCore in Frameworks */ = {isa = PBXBuildFile; productRef = 707423B6404230E0BCDFF6D8 /* NarrasonTerminalCore */; };
+		86EC3164802C67CC6D585588 /* EmbeddedEngineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213A7F4385DF7CB85FA2BAFB /* EmbeddedEngineCheck.swift */; };
 		A0AB0FDBE6B509AB386084CD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 28978365A19BAEBAE670FD37 /* Assets.xcassets */; };
 		A443F188BC431DE600BAB4D6 /* AudioPlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59568C8D9B7DD6871434DEE8 /* AudioPlayerController.swift */; };
 		D7FE62854EEA1B2B54B98476 /* NarrasonLocalApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811261F2EE99F198F0025604 /* NarrasonLocalApp.swift */; };
@@ -24,8 +26,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		10BEE06EBD31973CFA85599A /* BundledNarrationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledNarrationEngine.swift; sourceTree = "<group>"; };
 		13CB2A6E9D520C1421EA29CA /* LocalCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCredentialStore.swift; sourceTree = "<group>"; };
 		1FB084D894EC9A39C0C945D3 /* GlobalShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcut.swift; sourceTree = "<group>"; };
+		213A7F4385DF7CB85FA2BAFB /* EmbeddedEngineCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedEngineCheck.swift; sourceTree = "<group>"; };
 		28978365A19BAEBAE670FD37 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		33326754B88E6B728CB0E569 /* NarrasonTerminalCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NarrasonTerminalCore; path = ../../apple/NarrasonTerminalCore; sourceTree = SOURCE_ROOT; };
 		51EB91869E2750AF0E69F7FF /* ReaderManagementModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderManagementModel.swift; sourceTree = "<group>"; };
@@ -86,6 +90,8 @@
 		C001D1449F8DE3B2C682E998 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				10BEE06EBD31973CFA85599A /* BundledNarrationEngine.swift */,
+				213A7F4385DF7CB85FA2BAFB /* EmbeddedEngineCheck.swift */,
 				13CB2A6E9D520C1421EA29CA /* LocalCredentialStore.swift */,
 				D33367E4F3C5F917ACB8EA98 /* LocalMacLibraryView.swift */,
 				5B56B83F2070262DCEEF8D17 /* LocalMacModel.swift */,
@@ -136,6 +142,7 @@
 				07BFC417063CE8BC08F34C40 /* Sources */,
 				E01DA14536746B36B160B7A1 /* Resources */,
 				79A660A7228028396781DC52 /* Frameworks */,
+				9362C3B9E188FC4C2513BDBB /* Bundle private narration engine */,
 				259B53DD5D2C95067F597FAF /* Copy optional local configuration baseline */,
 			);
 			buildRules = (
@@ -219,6 +226,25 @@
 			shellPath = /bin/sh;
 			shellScript = "baseline=\"$PROJECT_DIR/.local-state/server-config.snapshot.json\"\ndestination=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ServerBaseline.json\"\nif [ -f \"$baseline\" ]; then\n  /bin/cp \"$baseline\" \"$destination\"\nelse\n  /bin/rm -f \"$destination\"\nfi\n";
 		};
+		9362C3B9E188FC4C2513BDBB /* Bundle private narration engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle private narration engine";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "cd \"$PROJECT_DIR/../../..\"\nnode scripts/prepare-local-app-engine.mjs \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/LocalEngine\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -228,6 +254,8 @@
 			files = (
 				02C6686D587174BEE2053476 /* AppLifecycle.swift in Sources */,
 				A443F188BC431DE600BAB4D6 /* AudioPlayerController.swift in Sources */,
+				6614AB69E7A0A0C7C2F582C5 /* BundledNarrationEngine.swift in Sources */,
+				86EC3164802C67CC6D585588 /* EmbeddedEngineCheck.swift in Sources */,
 				D80D55F75A0300B6A5E62B37 /* GlobalShortcut.swift in Sources */,
 				303771D584261235855F2C1F /* LocalCredentialStore.swift in Sources */,
 				62A92EDDC089FE968A36EE8D /* LocalMacLibraryView.swift in Sources */,
