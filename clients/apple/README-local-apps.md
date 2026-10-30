@@ -107,3 +107,5 @@ Mac 不再调用离线 stub。`BundledNarrationEngine` 按请求启动 App Resou
 当前产物：`build/device-local-apps/embedded-engine/Narrason Local.app`。使用前述 `xcodebuild` 命令即可构建包含引擎的 App。`--embedded-engine-self-test` 验证沙箱子进程与管道（假配置，无网络/密钥）；`--embedded-engine-live-test` 使用本 App 配置和钥匙串对固定短文本请求真实合成，只输出阶段与帧计数，不发布历史。真实调用可能产生少量计费。`--authorize-credentials` 仅用于显式允许系统钥匙串授权。
 
 自动验证：别名路由/标签分类 → 口播改写 → 连续 PCM → 完成顺序的桥接测试通过；原单次输入、恢复/回退测试通过；共享核心 62 项通过。打包 App 启动沙箱子引擎自检通过。真实生成和扬声器/快捷键实按验收须单独记录，不以构建结果代替。
+
+真实验证结果（2026-10-30）：用户在 macOS 钥匙串窗口授权后，最终分发 App 的 `--embedded-engine-live-test --authorize-credentials` 退出码 0，完成真实人物解析、口播改写与云端 TTS，收到 16 个 PCM 音频帧并收到生成完成事件。过程中未读取旧服务配置/密钥目录，未调用其 HTTP 接口。新版正常窗口已打开；扬声器听感、界面实按和真实快捷键仍须用户验收。离线相关测试共 19 + 62 项通过。
