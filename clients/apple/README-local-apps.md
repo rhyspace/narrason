@@ -1,13 +1,13 @@
 # Narrason Local · 首轮骨架
 
-两套独立 App 默认注入 `LocalEngineBackend`，无需 Node、服务地址、API Key 或共享库授权。这里的“本地”是设备端编排；未来 LLM/TTS 仍使用云端模型。
+两套独立 App 的讲述后端仍为 `LocalEngineBackend` 骨架。Mac 已在 2026-10-30 接入原生设置和独立配置副本，iOS 保持首轮骨架。这里的“本地”是设备端编排；未来 LLM/TTS 仍使用云端模型。
 
 | 项目 | 独立工程 / scheme | Bundle ID |
 | --- | --- | --- |
 | iOS 18+ / iPadOS 18+ | `clients/ios/NarrasonLocal/NarrasonLocal.xcodeproj` / `NarrasonLocal` | `com.narrason.ios.local` |
 | macOS 14+ | `clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj` / `NarrasonLocal` | `com.narrason.macos.local` |
 
-两端显示名均为 **Narrason Local**，产物名 `NarrasonLocal.app`。Mac 本轮是普通窗口 App。旧 `clients/ios/Narrason`、Mac `NarrasonMenuBar` 及其 Actions/Controls、工程和默认产物保持原样；新 App 不管理旧服务，不读写旧配置、Keychain、剪贴板或共享历史。可以与旧 App 并存。
+两端显示名均为 **Narrason Local**，产物名 `NarrasonLocal.app`。Mac 是普通窗口 App。旧 `clients/ios/Narrason`、Mac `NarrasonMenuBar` 及其 Actions/Controls、工程和默认产物保持原样。Mac 可通过明确的操作只读获取旧服务公开配置、测试连接和打开原网页；不管理旧服务、不写回旧配置、不访问 Keychain。可以与旧 App 并存。
 
 ## 构建（仓库根目录）
 
@@ -58,3 +58,22 @@ Mac 可直接打开 `/tmp/narrason-local-macos-build/Build/Products/Debug/Narras
 ## 本轮验证（2026-10-29）
 
 Xcode 27.1 / Swift 6.4：上述 `swift build`、`swift test`（7 项）及三种 `xcodebuild` 均通过。Mac 临时签名产物通过 `codesign --verify --deep --strict`。旧 App/Actions/Controls/TerminalCore 与基线 `9a3ecb4` 无 diff。未安装 iOS 真机；Mac 产物已启动，但 Computer Use 未获该 App 的操作许可，未完成界面点击验收。
+
+## Mac 设置接入（2026-10-30）
+
+- 复用 `TerminalApplicationShell`、`TerminalReaderManagementView`、`TerminalReaderEditorModel`、`TerminalHistorySettingsView`，并直接引用旧 Mac 的 `GlobalShortcut.swift`、`ReaderManagementModel.swift`（原生文件选择）、`AppLifecycle.swift`。生产 Mac 源码未修改。
+- 新增 `NarrasonLocalSettings` 包作为共享人物编辑器的可注入数据源。旧客户端默认仍使用原 `TerminalReaderService`；新 Mac 只保存到自身沙箱的 `Library/Application Support/NarrasonLocal/Settings/`。
+- 保留人物增删、默认顺序、ID/名称/标签、头像、语言/表现参数、声音和已生成音色选择的原逻辑。上传模板、复刻、生成试听暂时停用；本地删除仅移除副本引用，不调用云端删除。
+- 客户端安装/卸载/开关、地址校验与连接测试、历史目录选择、保留策略、快捷键录制/校验/冲突检查、草稿恢复和退出/重启保存提示已接入。新客户端首次默认关闭，以免占用旧 App 快捷键。生成和播放仍未实现。
+- 网页独有设置整份保留服务器基线值，本轮不增加对应的 App 编辑页，不回写旧服务器。旧 Node 的生命周期操作保留在旧 App。
+- 当前机器的原始无密钥备份在 `build/device-local-migration-20261030/server-config.snapshot.json` 和 `.sha256`，没有加入 Git。构建时可选地从 `clients/macos/NarrasonLocal/.local-state/server-config.snapshot.json` 打包初始配置；首次启动导入，之后不覆盖已有配置。没有该文件的干净 checkout 仍可编译，通过 App 的“保存服务器配置副本”初始化。
+- 可直接打开 `build/device-local-apps/Narrason Local.app`。本轮验证：Mac `xcodebuild` 通过；设置仓库 4 项测试、TerminalCore 原有 62 项测试通过；签名校验通过；新 App 进程已启动，沙箱内配置含 8 位人物，配置与原始基线一致。未完成界面点击验收。
+
+```sh
+swift test --package-path clients/apple/NarrasonLocalSettings --scratch-path /tmp/narrason-local-settings-tests
+swift test --package-path clients/apple/NarrasonTerminalCore --scratch-path /tmp/narrason-local-terminal-tests
+xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj \
+  -scheme NarrasonLocal -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath /tmp/narrason-local-macos-settings-build \
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build
+```

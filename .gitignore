@@ -7,6 +7,8 @@ clients/macos/NarrasonMenuBar/.build/
 .narrason/
 build/history-icon-backfill-*/
 build/storage-layout-migration/
+build/device-local-migration-*/
+build/device-local-apps/
 .DS_Store
 design-qa-*.png
 implementation-*.png
