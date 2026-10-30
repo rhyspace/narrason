@@ -8,16 +8,21 @@
 
 /* Begin PBXBuildFile section */
 		02C6686D587174BEE2053476 /* AppLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93242350F9E61E137C51A0A3 /* AppLifecycle.swift */; };
+		0E931890D5E5B24C925645FB /* LucideArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AB53521AD555BA7DD6A5A29 /* LucideArtwork.swift */; };
 		1294B4C0551CDE749301D9D1 /* NarrasonLocalSettings in Frameworks */ = {isa = PBXBuildFile; productRef = B91CFBAA13DCB79B3B645646 /* NarrasonLocalSettings */; };
 		1AEFF91222AD2D09167E5E21 /* LocalMacSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F791D46161FD94726F3D4D /* LocalMacSettingsView.swift */; };
 		2CADDDE0427F736D6B90EBDF /* ReaderManagementModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51EB91869E2750AF0E69F7FF /* ReaderManagementModel.swift */; };
 		303771D584261235855F2C1F /* LocalCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13CB2A6E9D520C1421EA29CA /* LocalCredentialStore.swift */; };
 		44DBB15AC8E4CCD5A9C92D3A /* NarrasonEngineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 197EC5F4227224A8910516DC /* NarrasonEngineCore */; };
+		46103E9149654B302AFA14C6 /* lucide.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F1F7EAA524BC13473B6EDA7A /* lucide.ttf */; };
 		62A92EDDC089FE968A36EE8D /* LocalMacLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33367E4F3C5F917ACB8EA98 /* LocalMacLibraryView.swift */; };
 		6614AB69E7A0A0C7C2F582C5 /* BundledNarrationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10BEE06EBD31973CFA85599A /* BundledNarrationEngine.swift */; };
+		70853083F4B5A9F8F645344A /* LocalMacNarrationPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49671CFDA7EF62AD3331C5F3 /* LocalMacNarrationPlayer.swift */; };
 		70B50BE8724BF71F0D2B4845 /* NarrasonLocal.icns in Resources */ = {isa = PBXBuildFile; fileRef = BD8A1DE8B1985D129BE00BAD /* NarrasonLocal.icns */; };
 		81FBCFC4D425B00EC59F1E3E /* NarrasonTerminalCore in Frameworks */ = {isa = PBXBuildFile; productRef = 707423B6404230E0BCDFF6D8 /* NarrasonTerminalCore */; };
 		86EC3164802C67CC6D585588 /* EmbeddedEngineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213A7F4385DF7CB85FA2BAFB /* EmbeddedEngineCheck.swift */; };
+		8E30ACCFC76A8899AE698864 /* codepoints.json in Resources */ = {isa = PBXBuildFile; fileRef = 88E7FA57D5D63CBE4FCBFBAD /* codepoints.json */; };
+		9EA8452BB82BF0F047E22AF9 /* HistoryMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52668E99FD84A67D334E3032 /* HistoryMarkdown.swift */; };
 		A0AB0FDBE6B509AB386084CD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 28978365A19BAEBAE670FD37 /* Assets.xcassets */; };
 		A443F188BC431DE600BAB4D6 /* AudioPlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59568C8D9B7DD6871434DEE8 /* AudioPlayerController.swift */; };
 		D7FE62854EEA1B2B54B98476 /* NarrasonLocalApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 811261F2EE99F198F0025604 /* NarrasonLocalApp.swift */; };
@@ -32,17 +37,22 @@
 		213A7F4385DF7CB85FA2BAFB /* EmbeddedEngineCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedEngineCheck.swift; sourceTree = "<group>"; };
 		28978365A19BAEBAE670FD37 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		33326754B88E6B728CB0E569 /* NarrasonTerminalCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NarrasonTerminalCore; path = ../../apple/NarrasonTerminalCore; sourceTree = SOURCE_ROOT; };
+		49671CFDA7EF62AD3331C5F3 /* LocalMacNarrationPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMacNarrationPlayer.swift; sourceTree = "<group>"; };
 		51EB91869E2750AF0E69F7FF /* ReaderManagementModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderManagementModel.swift; sourceTree = "<group>"; };
+		52668E99FD84A67D334E3032 /* HistoryMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMarkdown.swift; sourceTree = "<group>"; };
 		59568C8D9B7DD6871434DEE8 /* AudioPlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioPlayerController.swift; sourceTree = "<group>"; };
 		5B56B83F2070262DCEEF8D17 /* LocalMacModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMacModel.swift; sourceTree = "<group>"; };
+		6AB53521AD555BA7DD6A5A29 /* LucideArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LucideArtwork.swift; sourceTree = "<group>"; };
 		7459FC0ECD304784E3825D76 /* NarrasonLocalSettings */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NarrasonLocalSettings; path = ../../apple/NarrasonLocalSettings; sourceTree = SOURCE_ROOT; };
 		811261F2EE99F198F0025604 /* NarrasonLocalApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NarrasonLocalApp.swift; sourceTree = "<group>"; };
+		88E7FA57D5D63CBE4FCBFBAD /* codepoints.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = codepoints.json; sourceTree = "<group>"; };
 		91A632FE81893F9FCF628DAF /* NarrasonLocal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NarrasonLocal.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		93242350F9E61E137C51A0A3 /* AppLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycle.swift; sourceTree = "<group>"; };
 		BD8A1DE8B1985D129BE00BAD /* NarrasonLocal.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = NarrasonLocal.icns; sourceTree = "<group>"; };
 		BEDD64B6C1EFB62D265B198C /* NarrasonEngineCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NarrasonEngineCore; path = ../../apple/NarrasonEngineCore; sourceTree = SOURCE_ROOT; };
 		C0F791D46161FD94726F3D4D /* LocalMacSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMacSettingsView.swift; sourceTree = "<group>"; };
 		D33367E4F3C5F917ACB8EA98 /* LocalMacLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMacLibraryView.swift; sourceTree = "<group>"; };
+		F1F7EAA524BC13473B6EDA7A /* lucide.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = lucide.ttf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -59,6 +69,16 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		318B4196B9726E295F620D98 /* Lucide */ = {
+			isa = PBXGroup;
+			children = (
+				88E7FA57D5D63CBE4FCBFBAD /* codepoints.json */,
+				F1F7EAA524BC13473B6EDA7A /* lucide.ttf */,
+			);
+			name = Lucide;
+			path = ../../ios/Narrason/Resources/Lucide;
+			sourceTree = "<group>";
+		};
 		691FD08079A09461DFC9C573 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -78,6 +98,7 @@
 		97BE27610939FCC0A43785BC = {
 			isa = PBXGroup;
 			children = (
+				318B4196B9726E295F620D98 /* Lucide */,
 				FF649A6B01E971B807B55DFB /* NarrasonLocalShared */,
 				D36C9D70D5453D19203CF92F /* NarrasonMenuBar */,
 				EFC1874A22DD59385DF87760 /* Packages */,
@@ -95,6 +116,7 @@
 				13CB2A6E9D520C1421EA29CA /* LocalCredentialStore.swift */,
 				D33367E4F3C5F917ACB8EA98 /* LocalMacLibraryView.swift */,
 				5B56B83F2070262DCEEF8D17 /* LocalMacModel.swift */,
+				49671CFDA7EF62AD3331C5F3 /* LocalMacNarrationPlayer.swift */,
 				C0F791D46161FD94726F3D4D /* LocalMacSettingsView.swift */,
 				811261F2EE99F198F0025604 /* NarrasonLocalApp.swift */,
 			);
@@ -107,6 +129,8 @@
 				93242350F9E61E137C51A0A3 /* AppLifecycle.swift */,
 				59568C8D9B7DD6871434DEE8 /* AudioPlayerController.swift */,
 				1FB084D894EC9A39C0C945D3 /* GlobalShortcut.swift */,
+				52668E99FD84A67D334E3032 /* HistoryMarkdown.swift */,
+				6AB53521AD555BA7DD6A5A29 /* LucideArtwork.swift */,
 				51EB91869E2750AF0E69F7FF /* ReaderManagementModel.swift */,
 			);
 			name = NarrasonMenuBar;
@@ -201,6 +225,8 @@
 			files = (
 				A0AB0FDBE6B509AB386084CD /* Assets.xcassets in Resources */,
 				70B50BE8724BF71F0D2B4845 /* NarrasonLocal.icns in Resources */,
+				8E30ACCFC76A8899AE698864 /* codepoints.json in Resources */,
+				46103E9149654B302AFA14C6 /* lucide.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -257,10 +283,13 @@
 				6614AB69E7A0A0C7C2F582C5 /* BundledNarrationEngine.swift in Sources */,
 				86EC3164802C67CC6D585588 /* EmbeddedEngineCheck.swift in Sources */,
 				D80D55F75A0300B6A5E62B37 /* GlobalShortcut.swift in Sources */,
+				9EA8452BB82BF0F047E22AF9 /* HistoryMarkdown.swift in Sources */,
 				303771D584261235855F2C1F /* LocalCredentialStore.swift in Sources */,
 				62A92EDDC089FE968A36EE8D /* LocalMacLibraryView.swift in Sources */,
 				DA3136859CD82DBECCAF0F5C /* LocalMacModel.swift in Sources */,
+				70853083F4B5A9F8F645344A /* LocalMacNarrationPlayer.swift in Sources */,
 				1AEFF91222AD2D09167E5E21 /* LocalMacSettingsView.swift in Sources */,
+				0E931890D5E5B24C925645FB /* LucideArtwork.swift in Sources */,
 				D7FE62854EEA1B2B54B98476 /* NarrasonLocalApp.swift in Sources */,
 				2CADDDE0427F736D6B90EBDF /* ReaderManagementModel.swift in Sources */,
 			);

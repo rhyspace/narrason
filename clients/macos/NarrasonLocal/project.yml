@@ -21,6 +21,10 @@ targets:
       - path: Sources
       - path: Resources
       - path: ../../apple/NarrasonLocalShared/Assets.xcassets
+      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/HistoryMarkdown.swift
+      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/LucideArtwork.swift
+      - path: ../../ios/Narrason/Resources/Lucide/lucide.ttf
+      - path: ../../ios/Narrason/Resources/Lucide/codepoints.json
       - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/AudioPlayerController.swift
       - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/GlobalShortcut.swift
       - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/AppLifecycle.swift

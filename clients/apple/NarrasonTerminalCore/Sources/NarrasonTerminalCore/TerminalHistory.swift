@@ -849,7 +849,7 @@ public struct TerminalHistoryStore: Sendable {
 }
 
 public final class TerminalHistoryRecording {
-    let id = UUID()
+    public let id = UUID()
     let store: TerminalHistoryStore
     let staging: URL
     var handle: FileHandle?

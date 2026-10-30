@@ -475,3 +475,9 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - The user explicitly requires persona routing, oralization and Qwen TTS inside Narrason Local, independent of the old Server; a probe/stub or only adding buttons does not satisfy this request.
 - The first complete Mac implementation bundles the existing pipeline and a self-contained Node runtime as a per-request private App child process, with stdin/stdout IPC and inherited sandbox. No listener or service registration, no runtime dependency on old Node or its directory, no old `.env` access. Keep this implementation boundary explicit: full Swift rewrite and iOS engine integration remain later work.
 - Reuse actual production pipeline semantics and native continuous PCM playback. Read App-owned keys only for an explicit narration or live check, through system authorization; never include them in args, environment, disk payloads or logs. Publish shared-format history only after successful complete synthesis. Preserve the old service and production targets.
+
+
+## Mac Local podcast and player parity (2026-10-30)
+- The user explicitly requires the original Mac podcast/library and player layout, styling and interactions to be fully reproduced in Local. Reuse the existing library source, Markdown reader, Lucide artwork/resources, shared history rows, and compact 320-point floating glass player. Do not replace them with a simplified list or a full-width bottom player.
+- Keep recent/favorites/listen-later scopes, search/sort, Continue Listening, independent text-detail/play actions, original/script reading, favorite and protected deletion behavior. Adapt only model/execution dependencies for the App-owned engine. Keep no server/address settings in Local.
+- Preserve the explicitly requested clickable Narrason mark for clipboard narration. Pause visibility follows the existing shared mini-player host; document any future behavioral change separately.

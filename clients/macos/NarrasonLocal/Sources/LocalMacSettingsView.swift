@@ -99,10 +99,12 @@ struct LocalMacSettingsView: View {
 
 struct LocalMacRootView: View {
     @ObservedObject var model: LocalMacModel
+    @ObservedObject private var player: AudioPlayerController
+    init(model: LocalMacModel) { self.model = model; self.player = model.player }
     var body: some View {
-        TerminalApplicationShell(section: $model.section, isPlaying: false) {
+        TerminalApplicationShell(section: $model.section, isPlaying: player.isPlaying) {
             HStack(spacing: 10) {
-                Image("NarrasonMark").resizable().scaledToFit().frame(width: 32, height: 32)
+                Button(action: model.narrateClipboard) { Image("NarrasonMark").resizable().scaledToFit().frame(width: 32, height: 32) }.buttonStyle(.plain).help("朗读剪贴板")
                 VStack(alignment: .leading) {
                     Text("Narrason Local").font(.headline)
                     Text(model.configurationReady ? "本地配置" : "等待导入配置").font(.caption).foregroundStyle(.secondary)
@@ -110,11 +112,14 @@ struct LocalMacRootView: View {
             }
         } actions: {
             HStack(spacing: 16) {
+                Button(action: model.narrateClipboard) {
+                    Label(model.isGenerating ? "取消讲述" : "朗读剪贴板", systemImage: model.isGenerating ? "stop.fill" : "waveform")
+                }
                 Button { model.lifecycle?(.restart) } label: { Image(systemName: "arrow.clockwise") }.help("重启 Narrason Local App")
                 Button { model.lifecycle?(.quit) } label: { Image(systemName: "power") }.help("退出 Narrason Local")
             }.buttonStyle(.borderless).disabled(model.readers.isBusy)
         } library: {
-            LocalMacLibraryView(model: model, player: model.player)
+            LocalMacLibraryView(model: model)
         } readers: {
             if model.configurationReady {
                 TerminalReaderManagementView(store: model.readers, chooseAvatar: model.readers.chooseAvatar,
@@ -123,7 +128,25 @@ struct LocalMacRootView: View {
                 ContentUnavailableView("尚未保存配置", systemImage: "person.2", description: Text("请在设置中导入配置。"))
             }
         } settings: { LocalMacSettingsView(model: model) }
-          player: { EmptyView() }
+          player: {
+            LocalMacNarrationPlayer(model: model, openApplication: { model.section = .library })
+                .frame(width: 320)
+                .modifier(NarrasonGlassSurface())
+                .shadow(color: .black.opacity(0.12), radius: 16, y: 5)
+                .padding(.bottom, 18)
+          }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .tint(LibraryTheme.accent)
         .task { await model.start() }
+        .onChange(of: model.section) { _, section in
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            if section != .settings { model.finishRecording() }
+            if section == .library { model.refreshHistory() }
+            Task { await model.refreshPresentationConfiguration() }
+        }
+        .onReceive(player.$isPlaying) { if $0 { model.readers.stopPreview() } }
+        .alert("讲述未完成", isPresented: Binding(get: { model.narrationError != nil }, set: { if !$0 { model.narrationError = nil } })) {
+            Button("好", role: .cancel) { model.narrationError = nil }
+        } message: { Text(model.narrationError ?? "") }
     }
 }

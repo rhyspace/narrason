@@ -19,6 +19,35 @@ final class LocalMacModel: ObservableObject {
     let player = AudioPlayerController()
     var presentLibrary: (() -> Void)?
     @Published var configurationReady = false
+    @Published var configuration: TerminalConfiguration?
+    @Published var historyError: String?
+    @Published var savedForLaterID: UUID?
+    @Published private var pendingFavorite = false
+    @Published var narrationError: String?
+    @Published private var completedHistoryID: UUID?
+    var isGenerating: Bool { isRequestRunning }
+    var selectedHistoryID: UUID? { selectedHistory?.id ?? completedHistoryID }
+    var hasActiveNarration: Bool { isGenerating || player.isLoaded }
+    var playerTitle: String { selectedHistory?.readableTitle ?? liveTitle }
+    var playerIdentity: TerminalPlayerIdentity { selectedHistory?.playerIdentity ?? liveIdentity }
+    var characterCountsText: String { selectedHistory.map { "\($0.inputChars) → \($0.statistics?.oralizedChars ?? $0.script.count) 字" } ?? liveCounts }
+    var connectionStatus: TerminalConnectionStatus { configurationReady ? .connected : .checking }
+    var connectionDescription: String { "本地讲述" }
+    var playerIsFavorite: Bool { historyEntries.first { $0.id == selectedHistoryID }?.isFavorite ?? pendingFavorite }
+    func togglePlayback() { player.togglePlayback() }
+    func stopPlayback() { stopNarration() }
+    func togglePlayerFavorite() { if let entry = historyEntries.first(where: { $0.id == selectedHistoryID }) { toggleFavorite(entry) } else if isGenerating { pendingFavorite.toggle() } }
+    func toggleFavorite(_ entry: TerminalHistoryEntry) {
+        do { try TerminalHistoryStore().setFavorite(entry, to: !entry.isFavorite); refreshHistory() }
+        catch { historyError = error.localizedDescription }
+    }
+    func deleteHistory(_ entry: TerminalHistoryEntry) {
+        do {
+            try TerminalHistoryStore().delete(entry)
+            if selectedHistoryID == entry.id { stopPlayback(); selectedHistory = nil; completedHistoryID = nil }
+            refreshHistory()
+        } catch { historyError = error.localizedDescription }
+    }
     @Published var historyRefreshID = UUID()
     @Published var historyFolderName = TerminalHistoryStore.selectedFolderName
     @Published var apiKeyInput = ""
@@ -62,7 +91,20 @@ final class LocalMacModel: ObservableObject {
                 try await repository.importBaseline(Data(contentsOf: url))
             }
             configurationReady = await repository.hasConfiguration()
+            if configurationReady {
+                let data = try await repository.exportConfiguration()
+                let envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+                configuration = try JSONDecoder().decode(TerminalConfiguration.self, from: JSONSerialization.data(withJSONObject: envelope["config"]!))
+            }
             if configurationReady, !readers.isDirty { await readers.reload() }
+        } catch { message = error.localizedDescription }
+    }
+
+    func refreshPresentationConfiguration() async {
+        do {
+            let data = try await repository.exportConfiguration()
+            let envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+            configuration = try JSONDecoder().decode(TerminalConfiguration.self, from: JSONSerialization.data(withJSONObject: envelope["config"]!))
         } catch { message = error.localizedDescription }
     }
 
@@ -241,6 +283,16 @@ final class LocalMacModel: ObservableObject {
               !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             narrationStatus = "剪贴板中没有可朗读的文字，请先复制文字。"; return
         }
+        narrateText(input)
+    }
+
+    func narrateText(_ input: String) {
+        guard !isRequestRunning else { return }
+        section = .library
+        player.stop()
+        completedHistoryID = nil
+        pendingFavorite = false
+        narrationError = nil
         narrationStatus = "正在准备本地讲述…"
         isRequestRunning = true
         request = Task {
@@ -273,7 +325,7 @@ final class LocalMacModel: ObservableObject {
                         resolvedCompression = value["effective_compression"] as? Double
                         liveIdentity = TerminalPlayerIdentity(personaID: resolvedPersona, compression: resolvedCompression, speed: resolvedSpeed)
                         narrationStatus = "讲述者：" + (resolvedPersona ?? "自动")
-                    case "script": recording.script += value["script"] as? String ?? ""
+                    case "script": recording.script += value["script"] as? String ?? ""; liveCounts = "\(input.count) → \(recording.script.count) 字"
                     case "title": recording.title = value["title"] as? String ?? ""; liveTitle = recording.title
                     case "audio":
                         guard let encoded = value["data"] as? String, let data = Data(base64Encoded: encoded) else { return }
@@ -285,8 +337,9 @@ final class LocalMacModel: ObservableObject {
                     case "completed":
                         guard audioStarted else { throw TerminalReaderError("未收到音频。") }
                         player.finishPCMStream()
+                        completedHistoryID = recording.id
                         liveCounts = "\(input.count) → \(recording.script.count) 字"
-                        let error = recording.finish(request: TerminalSpeechRequest(input: input, voice: "auto", oralizationRatio: nil, speed: nil, terminalId: "narrason-macos-local"), statistics: nil, resolvedPersonaID: resolvedPersona, effectiveSpeed: resolvedSpeed, effectiveCompression: resolvedCompression)
+                        let error = recording.finish(request: TerminalSpeechRequest(input: input, voice: "auto", oralizationRatio: nil, speed: nil, terminalId: "narrason-macos-local"), statistics: nil, resolvedPersonaID: resolvedPersona, effectiveSpeed: resolvedSpeed, effectiveCompression: resolvedCompression, isFavorite: pendingFavorite)
                         narrationStatus = error.map { "音频已生成，历史保存失败：" + $0 } ?? "生成完成，正在播放"
                         refreshHistory()
                     case "error": throw TerminalReaderError(value["message"] as? String ?? "讲述失败")
@@ -296,6 +349,7 @@ final class LocalMacModel: ObservableObject {
             } catch {
                 player.stop()
                 narrationStatus = Task.isCancelled ? "已取消讲述。" : error.localizedDescription
+                if !Task.isCancelled { narrationError = error.localizedDescription }
             }
         }
     }
