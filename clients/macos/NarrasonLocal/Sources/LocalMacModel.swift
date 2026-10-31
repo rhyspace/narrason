@@ -83,8 +83,9 @@ final class LocalMacModel: ObservableObject {
             .appendingPathComponent("NarrasonLocal/Settings", isDirectory: true)
         let repository = LocalConfigurationRepository(directory: root)
         self.repository = repository
+        let voiceService = LocalVoiceService(repository: repository)
         readers = TerminalReaderEditorModel(serviceURL: URL(string: "https://local-settings.invalid")!,
-            cacheRoot: root.appendingPathComponent("EditorCache"), serviceFactory: { _ in repository }, onSaved: {})
+            cacheRoot: root.appendingPathComponent("EditorCache"), serviceFactory: { _ in voiceService }, onSaved: {})
         if clientEnabled { installMonitor() }
     }
 
@@ -311,13 +312,26 @@ final class LocalMacModel: ObservableObject {
 
     func stopNarration() { engine.cancel(); request?.cancel(); player.stop() }
 
-    func narrateClipboard() {
+    func waitForNarrationToStop() async { await request?.value }
+
+    func saveForLaterFromControl(_ input: String) throws {
+        let entry = try TerminalHistoryStore().saveForLater(input)
+        savedForLaterID = entry.id
         section = .library
-        presentLibrary?()
+        historyRefreshID = UUID()
+    }
+
+    func narrateClipboard() { narrateClipboard(presentApplication: true) }
+
+    func narrateClipboard(presentApplication: Bool) {
+        section = .library
+        if presentApplication { presentLibrary?() }
         guard !isRequestRunning else { engine.cancel(); request?.cancel(); player.stop(); return }
         guard let input = NSPasteboard.general.string(forType: .string),
               !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            narrationStatus = "剪贴板中没有可朗读的文字，请先复制文字。"; return
+            narrationStatus = "剪贴板中没有可朗读的文字，请先复制文字。"
+            narrationError = narrationStatus
+            return
         }
         narrateText(input)
     }

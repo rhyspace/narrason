@@ -5,13 +5,14 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createDefaultConfig } from '../dist/node/config.js';
+import { createDefaultConfig } from '../dist/engine/config.js';
 
 for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag classification'} routes, rewrites and streams PCM without a listener`, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'narrason-app-engine-'));
   const originalDirectory = process.cwd();
   try {
-    await build({entryPoints:['clients/macos/NarrasonLocal/Engine/main.ts'],outfile:join(dir,'engine.mjs'),bundle:true,platform:'node',format:'esm',banner:{js:'import { createRequire } from "node:module"; const require=createRequire(import.meta.url);'}});
+    const bundle = await build({metafile:true,entryPoints:['clients/macos/NarrasonLocal/Engine/main.ts'],outfile:join(dir,'engine.mjs'),bundle:true,platform:'node',format:'esm',banner:{js:'import { createRequire } from "node:module"; const require=createRequire(import.meta.url);'}});
+    assert.equal(Object.keys(bundle.metafile.inputs).some(path=>/^(server|clients\/obsidian)\//.test(path)),false);
     const { run } = await import(pathToFileURL(join(dir,'engine.mjs')));
     const config = createDefaultConfig();
     config.provider.billingMode = 'payg';
@@ -83,4 +84,40 @@ for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag
     assert.equal(validated[0].type,'validated');
     await assert.rejects(()=>run({operation:'validate',config:{...config,output:{...config.output,realtimeSampleRate:12345}}},()=>{}));
   } finally { process.chdir(originalDirectory); await rm(dir,{recursive:true,force:true}); }
+});
+
+
+test('App audition uses the requested voice/model directly without oralization or a service', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'narrason-preview-'));
+  try {
+    await build({entryPoints:['clients/macos/NarrasonLocal/Engine/main.ts'],outfile:join(dir,'engine.mjs'),bundle:true,platform:'node',format:'esm',banner:{js:'import { createRequire } from "node:module"; const require=createRequire(import.meta.url);'}});
+    const {run} = await import(pathToFileURL(join(dir,'engine.mjs')));
+    const config = createDefaultConfig();
+    config.provider.billingMode = 'payg';
+    const reader = config.personas[0], sound = reader.voice.identities[0];
+    sound.flashVoiceId = 'requested-preview-voice';
+    const events = [], requests = [];
+    await run({operation:'voice-preview',config,readerID:reader.id,soundID:sound.id,
+      model:'qwen-audio-3.0-tts-flash',text:'试听声音。',keys:{payAsYouGo:'fixture-key'}},e=>events.push(e),{
+      fetchImpl:async(url,init)=> {
+        requests.push(url);
+        if (requests.length===1) {
+          assert.ok(url.endsWith('/audio/tts/SpeechSynthesizer'));
+          const body=JSON.parse(init.body);
+          assert.equal(body.input.voice,'requested-preview-voice');
+          assert.equal(body.input.text,'试听声音。');
+          assert.equal(body.input.format,'mp3');
+          assert.equal(body.model,'qwen-audio-3.0-tts-flash');
+          return Response.json({output:{audio:{url:'https://audio.example/preview.mp3'}}});
+        }
+        assert.equal(url,'https://audio.example/preview.mp3');
+        return new Response(Uint8Array.from([73,68,51]));
+      }
+    });
+    assert.equal(requests.length,2);
+    assert.deepEqual(Buffer.from(events[0].data,'base64'),Buffer.from([73,68,51]));
+    assert.equal(events.at(-1).type,'completed');
+    assert.equal(JSON.stringify(events).includes('fixture-key'),false);
+    await assert.rejects(()=>run({operation:'voice-preview',config,model:'bad',text:'x'},()=>{}));
+  } finally { await rm(dir,{recursive:true,force:true}); }
 });

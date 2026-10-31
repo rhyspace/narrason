@@ -6,7 +6,10 @@ import NarrasonTerminalCore
 /// partially downloaded iCloud files from replacing a last-known-good snapshot.
 public struct SharedConfigurationStore: Sendable {
     public let root: URL
-    public init(root: URL) { self.root = root }
+    private let coordinated: Bool
+    public init(root: URL) { self.root = root; coordinated = true }
+    // Deterministic filesystem tests cannot talk to the host's coordination daemon.
+    init(testRoot: URL) { root = testRoot; coordinated = false }
     private struct Head: Codable { let schema: Int; let revision: String; let sha256: String }
     public static func validated(_ data: Data) throws -> TerminalReaderConfiguration {
         guard data.count < 32 * 1024 * 1024 else { throw TerminalReaderError("配置文件过大。") }
@@ -69,11 +72,12 @@ public struct SharedConfigurationStore: Sendable {
         return try operation()
     }
     private func coordinate<T>(_ url: URL, writing: Bool, operation: (URL) throws -> T) throws -> T {
+        if !coordinated { return try operation(url) }
         var coordinationError: NSError?
         var result: Result<T, Error>?
         let body: (URL) -> Void = { coordinatedURL in result = Result { try operation(coordinatedURL) } }
         let coordinator = NSFileCoordinator()
-        if writing { coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError, byAccessor: body) }
+        if writing { coordinator.coordinate(writingItemAt: url, options: FileManager.default.fileExists(atPath: url.path) ? .forReplacing : [], error: &coordinationError, byAccessor: body) }
         else { coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError, byAccessor: body) }
         if let coordinationError { throw coordinationError }
         guard let result else { throw TerminalReaderError("无法访问共享配置。") }

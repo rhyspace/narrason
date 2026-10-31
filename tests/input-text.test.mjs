@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recoverClipboardText } from "../dist/node/input-text.js";
-import { createDefaultConfig } from "../dist/node/config.js";
-import { NarrationPipeline } from "../dist/node/pipeline.js";
+import { recoverClipboardText } from "../dist/engine/input-text.js";
+import { createDefaultConfig } from "../dist/engine/config.js";
+import { NarrationPipeline } from "../dist/engine/pipeline.js";
 
 const corrupt = (text) => new TextDecoder("windows-1252").decode(Buffer.from(text, "utf8"));
 

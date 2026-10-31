@@ -59,7 +59,9 @@ public enum NativeProviderFrame: Sendable { case audio(Data), event(TerminalConf
         var payload = ""
         func consume() async throws {
             guard !payload.isEmpty, payload != "[DONE]" else { payload = ""; return }
-            let value = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(payload.utf8))
+            let value: TerminalConfigurationValue
+            do { value = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(payload.utf8)) }
+            catch { throw NativeProviderFailure(code: "InvalidTextStreamEvent") }
             payload = ""
             switch value["type"].string {
             case "response.output_text.delta": try await onDelta(value["delta"].string)
@@ -73,12 +75,14 @@ public enum NativeProviderFrame: Sendable { case audio(Data), event(TerminalConf
             default: break
             }
         }
-        for try await line in bytes.lines {
+        // AsyncLineSequence drops empty lines, which are the SSE event delimiter.
+        // Parse bytes so events remain separate and deltas reach TTS immediately.
+        var events = NativeSSEParser()
+        for try await byte in bytes {
             try Task.checkCancellation()
-            if line.isEmpty { try await consume() }
-            else if line.hasPrefix("data:") { payload += (payload.isEmpty ? "" : "\n") + line.dropFirst(5).trimmingCharacters(in: .whitespaces) }
+            if let event = try events.append(byte) { payload = event; try await consume() }
         }
-        try await consume()
+        if let event = try events.finish() { payload = event; try await consume() }
         guard complete else { throw NativeProviderFailure(code: "IncompleteTextStream") }
         if body["tools"].array.contains(where: { $0["type"].string == "web_extractor" }), !extracted { throw NativeProviderFailure(code: "WebExtractionNotConfirmed") }
     }

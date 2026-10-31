@@ -1,12 +1,21 @@
-import { NarrationPipeline } from '../../../../server/pipeline.js';
-import { configSchema } from '../../../../server/config.js';
-import { RequestLogStore } from '../../../../server/request-log.js';
+import { NarrationPipeline } from '../../../../engine/pipeline.js';
+import { configSchema } from '../../../../engine/config.js';
+import { RequestLogStore } from '../../../../engine/request-log.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
 
 export async function run(input: any, emit: (event: any) => void, dependencies = {}) {
   const config = configSchema.parse(input.config);
   if (input.operation === 'validate') { emit({type:'validated'}); emit({type:'completed'}); return; }
+  if (input.operation === 'voice-preview') {
+    if (typeof input.text !== 'string' || !input.text.trim() || input.text.length > 240) throw Error('试听文案须为 1–240 字');
+    if (!['qwen-audio-3.1-tts-flash','qwen-audio-3.0-tts-flash','qwen-audio-3.0-tts-plus'].includes(input.model)) throw Error('无效试听模型');
+    const pipeline = new NarrationPipeline(process.cwd(), { ...dependencies, stateDirectory: process.cwd(), ttsTransport: 'websocket' });
+    const bytes = await pipeline.previewClonedVoice({personaId:input.readerID, identityId:input.soundID, model:input.model, text:input.text, config,
+      credentials:{dashscopeApiKey:input.keys.payAsYouGo || '',tokenPlanApiKey:input.keys.tokenPlan || ''}});
+    emit({type:'preview',data:bytes.toString('base64')}); emit({type:'completed'}); return;
+  }
+
   // Context only: user rules still decide first-person style and whether to add an introduction.
   // Keep production pipeline/source and saved persona prompts unchanged.
   config.personas = config.personas.map(persona => ({ ...persona, language: { ...persona.language, prompt: [
@@ -26,7 +35,7 @@ export async function run(input: any, emit: (event: any) => void, dependencies =
   const cancel = async () => { if(logs) await logs.finalize(id,{status:'cancelled',completedAt:new Date().toISOString(),cancellation:{reason:'user_cancelled'}}); process.exit(0); };
   if(logs) process.once('SIGTERM',cancel);
   try {
-  const result = await pipeline.synthesize({ input: input.text, voice: 'auto', model: ({'qwen-audio-3.1-tts-flash':'narrason-flash-3.1','qwen-audio-3.0-tts-flash':'narrason-flash','qwen-audio-3.0-tts-plus':'narrason-plus'} as Record<string, any>)[config.engine.defaultModel] ?? 'narrason-auto', response_format: 'pcm' }, config,
+  const result = await pipeline.synthesize({ input: input.text, voice: input.voice ?? 'auto', model: ({'qwen-audio-3.1-tts-flash':'narrason-flash-3.1','qwen-audio-3.0-tts-flash':'narrason-flash','qwen-audio-3.0-tts-plus':'narrason-plus'} as Record<string, any>)[config.engine.defaultModel] ?? 'narrason-auto', response_format: 'pcm' }, config,
     { dashscopeApiKey: input.keys.payAsYouGo || '', tokenPlanApiKey: input.keys.tokenPlan || '' }, {
       sampleRate: config.output.realtimeSampleRate,
       onProgress: progress => { logs?.recordProgress(id,progress); emit({ type: 'progress', stage: progress.stage }); },

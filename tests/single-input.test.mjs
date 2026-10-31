@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigStore, createDefaultConfig } from "../dist/node/config.js";
-import { NarrationPipeline } from "../dist/node/pipeline.js";
+import { ConfigStore, createDefaultConfig } from "../dist/engine/config.js";
+import { NarrationPipeline } from "../dist/engine/pipeline.js";
 
 const credentials = { dashscopeApiKey: "test", tokenPlanApiKey: "test-plan" };
 const request = { model: "narrason-flash", input: "测试原文。", voice: "default", response_format: "pcm" };
@@ -165,7 +165,7 @@ test("save/reload keeps the per-reader mode and leaves other readers unchanged",
 });
 
 test("rich-language rules are opt-in, legacy-compatible and keep the title envelope separate", async () => {
-  const { controlTags, effectTags } = await import("../dist/node/qwen-rich-language-rules.js");
+  const { controlTags, effectTags } = await import("../dist/engine/qwen-rich-language-rules.js");
   assert.equal(controlTags.length, 23);
   assert.equal(effectTags.length, 7);
   for (const [mode, enabled, tendency, expected] of [

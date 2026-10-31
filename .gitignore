@@ -13,3 +13,10 @@ build/device-local-apps/
 design-qa-*.png
 implementation-*.png
 *.log
+
+# Reproducible builds and private cutover backups are never source.
+build/
+outputs/
+**/.build/
+**/.swiftpm/
+**/__pycache__/

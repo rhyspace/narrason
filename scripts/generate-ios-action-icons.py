@@ -38,7 +38,7 @@ def export(symbol: str, catalog: str) -> None:
         mask = ImageChops.logical_xor(mask, layer)
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     image.putalpha(mask.convert("L"))
-    folder = ROOT / "clients/ios/NarrasonActions" / f"{catalog}.xcassets"
+    folder = ROOT / "clients/ios/NarrasonLocal/Actions" / f"{catalog}.xcassets"
     icons = folder / "AppIcon.appiconset"
     icons.mkdir(parents=True, exist_ok=True)
     info = {"author": "xcode", "version": 1}

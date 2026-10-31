@@ -3,6 +3,29 @@ import XCTest
 @testable import NarrasonTerminalCore
 
 final class TerminalHistoryTests: XCTestCase {
+    func testMigrationPreflightRejectsConflictingUUIDWithoutWriting() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = TerminalHistoryStore(directory: root.appendingPathComponent("destination/History"))
+        let recording = TerminalHistoryRecording(store: destination)
+        recording.sampleRate = 24000
+        recording.script = "完成的口播"
+        recording.append(Data([1, 2]))
+        XCTAssertNil(recording.finish(request: TerminalSpeechRequest(input: "原文", voice: "reader",
+            oralizationRatio: nil, speed: nil, terminalId: "test"), statistics: nil))
+        let incoming = root.appendingPathComponent("incoming/History")
+        try FileManager.default.createDirectory(at: incoming.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: destination.directory, to: incoming)
+        try destination.validateImportTree(incoming)
+        let package = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: incoming,
+            includingPropertiesForKeys: nil).first { !$0.lastPathComponent.hasPrefix(".") })
+        try Data([9, 9]).write(to: package.appendingPathComponent("audio.pcm"))
+        XCTAssertThrowsError(try destination.validateImportTree(incoming))
+        let original = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: destination.directory,
+            includingPropertiesForKeys: nil).first { !$0.lastPathComponent.hasPrefix(".") })
+        XCTAssertEqual(try Data(contentsOf: original.appendingPathComponent("audio.pcm")), Data([1, 2]))
+    }
+
     func testPersonaAvatarDecodesWithoutBreakingOlderConfigurations() throws {
         let old = Data(#"{"id":"alice","name":"Alice","language":{"targetRatio":0.6}}"#.utf8)
         let persona = try JSONDecoder().decode(TerminalPersona.self, from: old)

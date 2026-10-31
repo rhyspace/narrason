@@ -25,6 +25,8 @@ struct NarrasonLocalApp {
 final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
     private let model = LocalMacModel()
     private var window: NSWindow?
+    private var statusItem: NSStatusItem?
+    private let popover = NSPopover()
     private lazy var lifecycle = AppLifecycle(
         isDirty: { [weak self] in self?.hasUnsavedSettings ?? false },
         isBusy: { [weak self] in self?.settingsBusy ?? false },
@@ -78,10 +80,53 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         }
         let editItem = NSMenuItem(); editItem.submenu = edit; menu.addItem(editItem)
         NSApp.mainMenu = menu
+        configureMenuBar()
         showWindow()
     }
 
+    private func configureMenuBar() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = item
+        if let button = item.button {
+            if let url = Bundle.main.url(forResource: "NarrasonMenuBarTemplate", withExtension: "png"),
+               let image = NSImage(contentsOf: url) {
+                image.size = NSSize(width: 18, height: 18)
+                image.isTemplate = true
+                button.image = image
+            }
+            button.imagePosition = .imageOnly
+            button.toolTip = "Narrason Local"
+            button.target = self
+            button.action = #selector(toggleMenuBarPopover)
+        }
+        popover.behavior = .transient
+        popover.animates = true
+        popover.contentSize = NSSize(width: 320, height: 244)
+        let host = NSHostingController(rootView: LocalMenuBarContent(model: model,
+            openApplication: { [weak self] in self?.model.section = .library; self?.showWindow() },
+            saveForLater: { [weak self] in
+                guard let self else { return }
+                guard let text = NSPasteboard.general.string(forType: .string) else {
+                    throw NSError(domain: "NarrasonLocalControl", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "剪贴板中没有可保存的文字。"])
+                }
+                try self.model.saveForLaterFromControl(text)
+            }))
+        host.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = host
+    }
+
+    @objc private func toggleMenuBarPopover() {
+        if popover.isShown { popover.performClose(nil); return }
+        guard let button = statusItem?.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     private func showWindow() {
+        popover.performClose(nil)
         if window == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 780),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -95,6 +140,29 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
+    func narrateClipboardFromControl() async throws {
+        showWindow()
+        guard let input = NSPasteboard.general.string(forType: .string),
+              !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NSError(domain: "NarrasonLocalControl", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "剪贴板中没有可朗读的文字。"])
+        }
+        model.stopNarration()
+        // Let the cancelled request unwind before starting the replacement.
+        await model.waitForNarrationToStop()
+        model.narrateText(input)
+    }
+
+    func saveClipboardForLaterFromControl() throws {
+        guard let input = NSPasteboard.general.string(forType: .string),
+              !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NSError(domain: "NarrasonLocalControl", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "剪贴板中没有可保存的文字。"])
+        }
+        try model.saveForLaterFromControl(input)
+        showWindow()
+    }
+
     @objc private func openSettings() { model.section = .settings; showWindow() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

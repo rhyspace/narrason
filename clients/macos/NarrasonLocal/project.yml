@@ -19,17 +19,21 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+      - path: ../../apple/NarrasonControlAssets.xcassets
       - path: Resources
+      - path: ../../apple/NarrasonLocalShared/Resources/NarrasonMenuBarTemplate.png
       - path: ../../apple/NarrasonLocalShared/Assets.xcassets
-      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/HistoryMarkdown.swift
-      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/LucideArtwork.swift
-      - path: ../../ios/Narrason/Resources/Lucide/lucide.ttf
-      - path: ../../ios/Narrason/Resources/Lucide/codepoints.json
-      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/AudioPlayerController.swift
-      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/GlobalShortcut.swift
-      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/AppLifecycle.swift
-      - path: ../NarrasonMenuBar/Sources/NarrasonMenuBar/ReaderManagementModel.swift
+      - path: ../../apple/NarrasonLocalShared/Mac/HistoryMarkdown.swift
+      - path: ../../apple/NarrasonLocalShared/Mac/LucideArtwork.swift
+      - path: ../../apple/NarrasonLocalShared/Resources/Lucide/lucide.ttf
+      - path: ../../apple/NarrasonLocalShared/Resources/Lucide/codepoints.json
+      - path: ../../apple/NarrasonLocalShared/Mac/AudioPlayerController.swift
+      - path: ../../apple/NarrasonLocalShared/Mac/GlobalShortcut.swift
+      - path: ../../apple/NarrasonLocalShared/Mac/AppLifecycle.swift
+      - path: ../../apple/NarrasonLocalShared/Mac/ReaderManagementModel.swift
     dependencies:
+      - target: NarrasonLocalControls
+        embed: true
       - package: NarrasonEngineCore
       - package: NarrasonTerminalCore
       - package: NarrasonLocalSettings
@@ -37,6 +41,7 @@ targets:
       - name: Bundle private narration engine
         basedOnDependencyAnalysis: false
         script: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
           cd "$PROJECT_DIR/../../.."
           node scripts/prepare-local-app-engine.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/LocalEngine"
       - name: Copy optional local configuration baseline
@@ -67,6 +72,34 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         ENABLE_APP_SANDBOX: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+  NarrasonLocalControls:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Controls
+      - path: Sources/LocalControlIntents.swift
+      - path: ../../apple/NarrasonControlAssets.xcassets
+    info:
+      path: Controls/Info.plist
+      properties:
+        CFBundleDisplayName: Narrason Local
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "2"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.macos.local.controls
+        PRODUCT_NAME: NarrasonLocalControls
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_CONTROLS_EXTENSION"
+        ENABLE_APP_SANDBOX: YES
+    entitlements:
+      path: Controls/NarrasonLocalControls.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
 schemes:
   NarrasonLocal:
     build:

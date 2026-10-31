@@ -17,7 +17,7 @@ private func sharedFixture(revision: String = UUID().uuidString) throws -> Data 
 @Test func cloudPublicationIsImmutableAndHeadLast() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    let store = SharedConfigurationStore(root: root)
+    let store = SharedConfigurationStore(testRoot: root)
     let data = try sharedFixture()
     let revision = try store.publish(data)
     #expect(try store.read() == data)
@@ -34,7 +34,7 @@ private func sharedFixture(revision: String = UUID().uuidString) throws -> Data 
 @Test func partialCloudDownloadAndSecretsAreRejected() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    let store = SharedConfigurationStore(root: root)
+    let store = SharedConfigurationStore(testRoot: root)
     let data = try sharedFixture()
     let revision = try store.publish(data)
     try Data("{}".utf8).write(to: root.appendingPathComponent("Config/local-v1/revisions/" + revision + ".json"))

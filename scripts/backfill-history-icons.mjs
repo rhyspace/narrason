@@ -1,9 +1,9 @@
 import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { createHash } from "node:crypto";
-import { ConfigStore } from "../dist/node/config.js";
-import { NarrationPipeline } from "../dist/node/pipeline.js";
-import { lucideIconNames } from "../dist/node/lucide-icon-names.js";
+import { ConfigStore } from "../dist/engine/config.js";
+import { NarrationPipeline } from "../dist/engine/pipeline.js";
+import { lucideIconNames } from "../dist/engine/lucide-icon-names.js";
 
 // Prepare a repair plan only. Actual iCloud changes use NSFileCoordinator and
 // compare the original metadata hash before replacing exactly iconName.

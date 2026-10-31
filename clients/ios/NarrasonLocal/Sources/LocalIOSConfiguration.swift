@@ -94,6 +94,7 @@ import NarrasonEngineCore
                     "textStats": .object(["inputChars": .number(Double(result.statistics.inputChars)), "oralizedChars": .number(Double(result.statistics.oralizedChars)), "targetRatio": .number(result.compression)])])
             }
             if let error = failure as? NativeProviderFailure { record["errorCode"] = .string(error.code) }
+            else if failure is DecodingError { record["errorCode"] = .string("invalid_data_format") }
             else if failure != nil { record["errorCode"] = .string(status == "cancelled" ? "cancelled" : "local_error") }
             await LocalRunLogStore.shared.append(record)
         }

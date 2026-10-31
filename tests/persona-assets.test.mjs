@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ConfigStore, createDefaultConfig } from "../dist/node/config.js";
+import { ConfigStore, createDefaultConfig } from "../dist/engine/config.js";
 
 test("legacy assets migrate by persona ID, keep bytes and hydrate every client after restart", async () => {
   const root = await mkdtemp(join(tmpdir(), "narrason-persona-assets-"));

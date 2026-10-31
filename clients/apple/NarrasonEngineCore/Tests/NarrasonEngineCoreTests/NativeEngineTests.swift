@@ -157,3 +157,25 @@ private func nativeRequest(_ text: String = "【卓克】请用第一人称讲�
     let fallback = try await NativeNarrationEngine(transport: unmatched).synthesize(request: nativeRequest("没有匹配标签的内容。"), configuration: config, credentials: .init(payAsYouGo: "dummy", tokenPlan: ""), onAccepted: { _ in }, onAudio: { _ in })
     #expect(fallback.personaID == config.defaultReaderID)
 }
+
+@Test func ssePreservesBlankEventBoundariesAndUnicode() throws {
+    // This is the framing lost by URLSession.AsyncBytes.lines.
+    let source = ": keepalive\r\nevent: response.output_text.delta\r\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你好。\"}\r\n\r\ndata: {\"type\":\"response.completed\"}\n\ndata: [DONE]\n\n"
+    var parser = NativeSSEParser()
+    var events: [String] = []
+    for byte in source.utf8 { if let event = try parser.append(byte) { events.append(event) } }
+    #expect(try parser.finish() == nil)
+    #expect(events.count == 3)
+    #expect(try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(events[0].utf8))["delta"].string == "你好。")
+    #expect(try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(events[1].utf8))["type"].string == "response.completed")
+    #expect(events[2] == "[DONE]")
+}
+
+@Test func sseSupportsMultilineDataAndFinalEventWithoutDelimiter() throws {
+    var parser = NativeSSEParser()
+    for byte in "data: {\n: comment\ndata: \"type\": \"response.completed\"}".utf8 {
+        #expect(try parser.append(byte) == nil)
+    }
+    #expect(try parser.finish() == "{\n\"type\": \"response.completed\"}")
+    #expect(try parser.finish() == nil)
+}

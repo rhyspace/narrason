@@ -514,3 +514,29 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Mac is the sole shared-configuration writer. Publish credential-free immutable revisions and a last-written HEAD under the selected shared Narrason folder. iOS verifies schema, revision and digest, caches the last valid version, and snapshots it per new request. Incomplete/unavailable cloud files must not erase working cached configuration or alter an active narration.
 - API Key storage/synchronization redesign is deferred. Keep device-local Keychain storage; never put secrets in the iCloud configuration. iOS settings may accept its own API Keys until a separate approved cross-device credential solution exists.
 - iOS publishes privacy-safe request logs to the common RunLogs directory without adding a developer/log UI. Preserve old production targets, bundles, extensions, installs and service behavior.
+
+## Local Control Center parity (2026-10-31)
+- Both Narrason Local apps retain the original 现在听 / 稍后听 Control Center actions using the supplied Narrason symbol assets. Embed Local-owned WidgetKit extensions with distinct Local bundle IDs and control kinds; do not redirect to the production apps or service.
+- 现在听 invokes the App-owned clipboard narration pipeline; 稍后听 saves to the existing shared library without generating or playing audio. Preserve the independent text-input Shortcut action.
+
+## Local Mac menu-bar restoration (2026-10-31)
+- Restore Narrason Local's persistent AppKit NSStatusItem with the existing template waveform artwork and one click to toggle a narrow popover. Keep the App window available independently; closing it does not quit the utility.
+- The popover contains only a larger primary 现在就读 action, compact 稍后读 and 打开 APP actions, and the original shared mini-player. Retain persona artwork, identity, character/time metadata and existing playback behavior; reuse the player rather than simplifying away its avatar or controls.
+- Now-read and save-for-later execute within the popover without opening the main window. Only the explicit open-app action (including player artwork) brings up the library. Keep configuration and service-management controls outside this popover.
+
+## Authorized Local mainline cutover (2026-10-31)
+- The user now explicitly authorizes promoting the device-local branch to the sole production mainline, replacing the legacy central-service product and consolidating existing history/settings. This supersedes the earlier separate-experiment/no-production-migration boundaries. Preserve rollback backups before replacement; never discard user records or overwrite newer Local settings with a stale server snapshot.
+- Audit feature parity before retiring old implementations. Mac's bundled per-request engine still imports server pipeline/schema/log modules; separate reusable engine code from HTTP/listener/lifecycle code before deleting service sources. Obsidian still uses the old service and must be accounted for before service shutdown.
+- Keep current Local persona/global settings authoritative, retain secret-free legacy snapshots, and merge completed history by UUID plus content verification with favorite preservation. Same-ID content conflicts must stop a merge. Do not treat an offline staging copy as an activated iCloud migration.
+
+## Complete Local product consolidation (2026-10-31)
+- The user explicitly authorizes finishing the Local cutover: embed voice template upload/playback, direct provider cloning and clone audition in Mac; package the reusable narration engine and runtime inside the App without a listener or managed service.
+- Keep shared configuration, reusable voice masters, persona assets, clone metadata and completed library data in the selected Narrason iCloud folder. Keep API Keys in device Keychain under the existing credential policy; never include secrets in JSON/configuration sync.
+- Obsidian is retired from the active product scope; do not block Apple consolidation on porting its engine. Preserve recoverable source/history before cleanup.
+- Validate iCloud packages and merge existing libraries without loss; consolidate Git into the Local mainline with a rollback backup and a normal fast-forward when ancestry permits. Never claim a Git update or data activation that the environment prevented.
+
+## App-only production mainline (2026-10-31)
+- The user reconfirmed that the mature local Apple Apps are the sole mainline and explicitly requested cleanup of the old Server strategy and final branch merge on GitHub. This supersedes earlier service/companion requirements and preservation of production service targets.
+- Active projects are clients/macos/NarrasonLocal and clients/ios/NarrasonLocal; shared platform implementations/assets live in clients/apple/NarrasonLocalShared. Do not restore the old service listeners, launchd installer, service-address settings, Obsidian client, or server-dependent Apple targets.
+- Keep engine/ independent of service adapters. The App bundles its runtime; build-time Node comes from NARRASON_NODE_BINARY or the invoking Node, and must be self-contained. Do not depend on an installed old Server for building or running.
+- Keep Sites source and its required handoff files as isolated compatibility artifacts. npm run build/check/test validate the App engine; native App builds use build:mac/build:ios. Completed library data and active installations are separate from a Git branch merge; do not modify or claim migration of them implicitly.

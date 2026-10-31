@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDefaultConfig } from '../dist/node/config.js';
-import { NarrationPipeline } from '../dist/node/pipeline.js';
+import { createDefaultConfig } from '../dist/engine/config.js';
+import { NarrationPipeline } from '../dist/engine/pipeline.js';
 
 const source = '太阳的能量来自核聚变。这是一篇科学文章。';
 const credentials = { dashscopeApiKey: 'test', tokenPlanApiKey: '' };
@@ -107,41 +107,4 @@ test('caller cancellation never starts a standalone retry', async () => {
   await assert.rejects(h.run({ signal: controller.signal }));
   assert.equal(h.bodies.length, 2);
   assert.equal(h.audio.length, 0);
-});
-
-test('failed automatic requests retain the resolved persona rather than the default', async () => {
-  const { mkdtemp, rm } = await import('node:fs/promises');
-  const { join } = await import('node:path');
-  const { tmpdir } = await import('node:os');
-  const { createNarrasonRuntime, createNarrasonServer } = await import('../dist/node/http.js');
-  const { RequestError } = await import('../dist/node/pipeline.js');
-  const root = await mkdtemp(join(tmpdir(), 'narrason-failed-persona-'));
-  let server;
-  try {
-    const { runtime } = await createNarrasonRuntime(root);
-    const config = runtime.store.config;
-    const specialist = structuredClone(config.personas[0]);
-    specialist.id = 'science'; specialist.name = '科学讲述者'; specialist.aliases = []; specialist.tags = ['科学'];
-    config.personas.push(specialist);
-    await runtime.store.saveConfig(config);
-    runtime.pipeline.synthesize = async (_request, _config, _secrets, options) => {
-      assert.equal(runtime.requestLogs.list()[0].request.personaId, 'auto');
-      options.onIdentity({ persona: 'science', effective_speed: 1, effective_compression: specialist.language.targetRatio });
-      throw new RequestError('test upstream failure', 502, 'provider_error');
-    };
-    server = createNarrasonServer(runtime);
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/v1/audio/speech`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) });
-    assert.equal(response.status, 502);
-    await response.json();
-    const entry = runtime.requestLogs.list()[0];
-    assert.equal(entry.status, 'failed');
-    assert.equal(entry.request.personaId, 'science');
-    assert.equal(entry.request.personaName, '科学讲述者');
-    assert.equal(entry.request.inputChars, source.length);
-    assert.match(entry.request.inputSha256, /^[a-f0-9]{64}$/);
-  } finally {
-    if (server) await new Promise((resolve) => server.close(resolve));
-    await rm(root, { recursive: true, force: true });
-  }
 });

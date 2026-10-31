@@ -20,12 +20,12 @@ struct LocalMacNarrationPlayer: View {
             canSeek: player.isLoaded, density: .compact,
             togglePlayback: {
                 if player.isLoaded { model.togglePlayback() }
-                else { model.narrateClipboard() }
+                else { model.narrateClipboard(presentApplication: openApplication == nil) }
             },
             stop: model.stopPlayback, skip: { player.skip(by: $0) },
             artwork: model.playerIdentity.avatar(in: model.configuration, isNarrating: model.hasActiveNarration),
-            artworkAction: model.narrateClipboard,
-            artworkActionLabel: "朗读剪贴板",
+            artworkAction: openApplication ?? { model.narrateClipboard() },
+            artworkActionLabel: openApplication == nil ? "朗读剪贴板" : "打开 Narrason App",
             identityLine: model.hasActiveNarration ? nil : model.configurationReady ? (model.message ?? "播放按钮朗读剪贴板") : "尚未导入配置",
             artworkConnectionStatus: model.connectionStatus,
             playbackActionLabel: player.isLoaded ? (player.isPlaying ? "暂停播放" : "继续播放") : model.isGenerating ? "正在生成讲述" : "朗读最近复制的文字",

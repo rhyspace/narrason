@@ -1,9 +1,0 @@
-{
-  "id": "narrason",
-  "name": "Narrason",
-  "version": "0.1.0",
-  "minAppVersion": "1.5.0",
-  "description": "Send the current note through your Narrason service and play the narration in Obsidian.",
-  "author": "Narrason",
-  "isDesktopOnly": false
-}
