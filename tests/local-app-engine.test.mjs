@@ -19,7 +19,10 @@ for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag
     config.personas[0].tags = ['science'];
     config.personas[0].voice.identities[0].flash31VoiceId = 'fixture31';
     config.personas[0].voice.identities[0].flashVoiceId = 'fixture';
-    const sent = [], events = [];
+    const firstPersonRule = '以第一人称来朗读，你就是讲述人；使用路由人物的第一名字。';
+    config.oralization.rules.push({id:'first-person',subject:'人称和开场白',handling:firstPersonRule});
+    config.oralization.prompt += '\n8. 人称和开场白\n处理：'+firstPersonRule;
+    const sent = [], events = [], textRequests = [];
     class Socket extends EventTarget {
       readyState = 0;
       constructor() { super(); queueMicrotask(() => { this.readyState=1; this.dispatchEvent(new Event('open')); }); }
@@ -33,10 +36,14 @@ for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag
       close() { this.readyState=3; this.dispatchEvent(new Event('close')); }
     }
     process.chdir(dir);
-    await run({track:true,text:alias ? `【${config.personas[0].name}】测试正文。` : "测试正文。",config,keys:{payAsYouGo:'dummy'}}, e=>events.push(e),{
+    await run({track:true,configRevision:'fixture-v1',text:alias ? `【${config.personas[0].name}】测试正文。` : "测试正文。",config,keys:{payAsYouGo:'dummy'}}, e=>events.push(e),{
       webSocketFactory:()=>new Socket(),
-      fetchImpl:async(_url, init)=> !JSON.parse(init.body).stream ? new Response(JSON.stringify({id:'classifier-fixture',output:[{content:[{type:'output_text',text:'{\"tag\":\"science\"}'}]}]}),{headers:{'content-type':'application/json'}}) : new Response('data: '+JSON.stringify({type:'response.output_text.delta',delta:'<narrason-title>测试</narrason-title>口播第一句。口播第二句。'})+'\n\ndata: '+JSON.stringify({type:'response.completed'})+'\n\n',{headers:{'content-type':'text/event-stream'}}),
+      fetchImpl:async(_url, init)=> { const body=JSON.parse(init.body); textRequests.push(body); return !body.stream ? new Response(JSON.stringify({id:'classifier-fixture',output:[{content:[{type:'output_text',text:'{\"tag\":\"science\"}'}]}]}),{headers:{'content-type':'application/json'}}) : new Response('data: '+JSON.stringify({type:'response.output_text.delta',delta:'<narrason-title>测试</narrason-title>口播第一句。口播第二句。'})+'\n\ndata: '+JSON.stringify({type:'response.completed'})+'\n\n',{headers:{'content-type':'text/event-stream'}}); },
     });
+    const rewrite = textRequests.find(body=>body.stream).input.find(item=>item.role==='developer').content;
+    assert.ok(rewrite.includes(firstPersonRule));
+    assert.ok(rewrite.includes(`主显示名字是“${config.personas[0].name}”`));
+    assert.ok(rewrite.includes('Narrason 只是软件平台与编辑器名称'));
     assert.ok(events.some(e=>e.type==='identity'&&e.persona===config.personas[0].id));
     assert.ok(events.some(e=>e.type==='script'&&e.script.includes('口播')));
     assert.ok(events.findIndex(e=>e.type==='audio')<events.findIndex(e=>e.type==='completed'));
@@ -49,8 +56,28 @@ for (const alias of [true, false]) test(`bundled engine ${alias ? 'alias' : 'tag
     assert.equal(raw.includes('dummy'),false);
     const logs=JSON.parse(raw);
     assert.equal(logs[0].status,'succeeded');
+    assert.equal(logs[0].service.localConfiguration.revision,'fixture-v1');
+    assert.equal(logs[0].service.localConfiguration.rulesCount,config.oralization.rules.length);
+    assert.equal(logs[0].service.localConfiguration.ruleIDs.at(-1),'first-person');
+    assert.equal(logs[0].service.localConfiguration.promptSha256.length,64);
     assert.equal(logs[0].request.personaId,config.personas[0].id);
     assert.equal(logs[0].result.audioBytes,8);
+    // A second request in the same engine module receives fresh rules; no restart/cache reset.
+    const replacement = '新规则：正文按第一人称讲述；如需自我介绍使用当前讲述者名字。';
+    const changed = structuredClone(config);
+    changed.oralization.prompt = replacement;
+    let nextPrompt = '';
+    await run({text:'下一次新的讲述。',config:changed,keys:{payAsYouGo:'dummy'}},()=>{}, {
+      webSocketFactory:()=>new Socket(),
+      fetchImpl:async(_url, init)=> {
+        const body=JSON.parse(init.body);
+        if(!body.stream) return new Response(JSON.stringify({id:'classifier-next',output:[{content:[{type:'output_text',text:'{"tag":"science"}'}]}]}),{headers:{'content-type':'application/json'}});
+        nextPrompt=body.input.find(item=>item.role==='developer').content;
+        return new Response('data: '+JSON.stringify({type:'response.output_text.delta',delta:'新口播。'})+'\n\ndata: '+JSON.stringify({type:'response.completed'})+'\n\n',{headers:{'content-type':'text/event-stream'}});
+      },
+    });
+    assert.ok(nextPrompt.includes(replacement));
+    assert.equal(nextPrompt.includes(firstPersonRule),false);
     const validated=[];
     await run({operation:'validate',config},e=>validated.push(e),{fetchImpl:()=>{throw Error('validation must not call provider');}});
     assert.equal(validated[0].type,'validated');

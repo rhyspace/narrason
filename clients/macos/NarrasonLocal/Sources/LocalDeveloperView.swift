@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import NarrasonTerminalCore
+import NarrasonLocalSettings
 
 struct LocalDeveloperView: View {
     @ObservedObject var model: LocalMacModel
@@ -59,7 +60,6 @@ struct LocalDeveloperView: View {
         }
         .onChange(of: dirty) { _, value in model.developerDirty = value }
         .onChange(of: busy) { _, value in model.developerBusy = value }
-        .onChange(of: draft["oralization", "rules"]) { _, _ in derivePrompt() }
         .confirmationDialog("导入配置会替换本 App 的配置和人物，继续？", isPresented: $importPending, titleVisibility: .visible) {
             Button("保存导入配置") { Task { await save(replacePeople: true) } }
             Button("取消", role: .cancel) {}
@@ -115,6 +115,8 @@ struct LocalDeveloperView: View {
     private var oralization: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("处理流程与逻辑").font(.headline)
+            Text("排序后需点击顶部保存；保存后的新生成请求立即使用新规则，无需重启。历史重播与正在进行的请求保持原稿。基本规则固定置顶，其余规则按列表顺序发送，排序不代表规则之间具有强制优先级。")
+                .font(.caption).foregroundStyle(.secondary)
             Text("原文 → 一次集成的 LLM 改写 → Qwen Audio TTS → 连续播放")
             Text("12,000 字符以内提交全文；超长文档优先按标题、自然段组织章节。每个单元使用一次 SSE 请求，完整句持续提交到同一 Qwen WebSocket 任务，收到 PCM 后立即播放。章节之间携带上一单元的衔接结尾，不按固定 500 字拆分改写。")
                 .font(.callout).foregroundStyle(.secondary)
@@ -123,16 +125,26 @@ struct LocalDeveloperView: View {
                 let id = "rule_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
                 var rules = draft["oralization", "rules"].array
                 rules.append(.object(["id": .string(id), "subject": .string("新规则"), "handling": .string("请填写处理方式")]))
-                draft["oralization", "rules"] = .array(rules); editingRule = id
+                setRules(rules); editingRule = id
             } }
-            ForEach(Array(draft["oralization", "rules"].array.enumerated()), id: \.offset) { index, rule in
+            ForEach(draft["oralization", "rules"].array.map { $0["id"].string }, id: \.self) { ruleID in
+                if let index = draft["oralization", "rules"].array.firstIndex(where: { $0["id"].string == ruleID }) {
+                let rule = draft["oralization", "rules"].array[index]
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text(rule["id"].string == "basics" ? "基本规则" : "规则 \(index)").font(.headline)
                             Spacer()
+                            if ruleID != "basics" {
+                                Button { moveRule(ruleID, offset: -1) } label: { Image(systemName: "arrow.up") }
+                                    .help("上移规则").accessibilityLabel("上移：" + rule["subject"].string)
+                                    .disabled(index == 0 || draft["oralization", "rules"].array[index - 1]["id"].string == "basics")
+                                Button { moveRule(ruleID, offset: 1) } label: { Image(systemName: "arrow.down") }
+                                    .help("下移规则").accessibilityLabel("下移：" + rule["subject"].string)
+                                    .disabled(index == draft["oralization", "rules"].array.count - 1)
+                            }
                             Button(editingRule == rule["id"].string ? "完成" : "编辑") { editingRule = editingRule == rule["id"].string ? nil : rule["id"].string }
-                            Button("删除", role: .destructive) { var rules = draft["oralization", "rules"].array; rules.remove(at: index); draft["oralization", "rules"] = .array(rules) }
+                            Button("删除", role: .destructive) { var rules = draft["oralization", "rules"].array; rules.remove(at: index); setRules(rules) }
                         }
                         if editingRule == rule["id"].string {
                             TextField("内容", text: ruleText(index, "subject"))
@@ -143,9 +155,10 @@ struct LocalDeveloperView: View {
                         }
                     }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                }
             }
             Text("统一口语化文档 · 实时同步").font(.headline)
-            Text(draft["oralization", "prompt"].string).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+            Text(LocalOralizationRules.prompt(draft["oralization", "rules"].array)).id(LocalOralizationRules.prompt(draft["oralization", "rules"].array)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
         }
     }
@@ -182,14 +195,16 @@ struct LocalDeveloperView: View {
     private func sampleRate(_ title: String, _ key: String) -> some View {
         Picker(title, selection: Binding(get: { Int(draft["output", key].number ?? 24000) }, set: { draft["output", key] = .number(Double($0)) })) { ForEach([8000, 16000, 22050, 24000, 44100, 48000], id: \.self) { Text("\($0) Hz").tag($0) } }
     }
-    private func ruleText(_ index: Int, _ field: String) -> Binding<String> { Binding(get: { draft["oralization", "rules"].array.indices.contains(index) ? draft["oralization", "rules"].array[index][field].string : "" }, set: { value in var rules = draft["oralization", "rules"].array; guard rules.indices.contains(index) else { return }; rules[index][field] = .string(value); draft["oralization", "rules"] = .array(rules) }) }
+    private func ruleText(_ index: Int, _ field: String) -> Binding<String> { Binding(get: { draft["oralization", "rules"].array.indices.contains(index) ? draft["oralization", "rules"].array[index][field].string : "" }, set: { value in var rules = draft["oralization", "rules"].array; guard rules.indices.contains(index) else { return }; rules[index][field] = .string(value); setRules(rules) }) }
+    private func moveRule(_ id: String, offset: Int) {
+        setRules(LocalOralizationRules.moved(draft["oralization", "rules"].array, id: id, offset: offset))
+    }
+    private func setRules(_ rules: [TerminalConfigurationValue]) {
+        draft["oralization", "rules"] = .array(rules)
+        draft["oralization", "prompt"] = .string(LocalOralizationRules.prompt(rules))
+    }
     private func derivePrompt() {
-        var n = 0
-        let rules = draft["oralization", "rules"].array.map { rule in
-            if rule["id"].string == "basics" { return "基本规则\n处理：" + rule["handling"].string }
-            n += 1; return "\(n). \(rule["subject"].string)\n处理：\(rule["handling"].string)"
-        }.joined(separator: "\n\n")
-        draft["oralization", "prompt"] = .string("你是 Narrason 的口播稿编辑器。只输出可以直接朗读的中文口播稿，不解释任务，不使用 Markdown 标记。\n\n## 口语化规则\n" + (rules.isEmpty ? "暂无规则；只对不适合直接朗读的书面结构做必要转换，并保留原意与关键信息。" : rules))
+        draft["oralization", "prompt"] = .string(LocalOralizationRules.prompt(draft["oralization", "rules"].array))
     }
     private func load() async {
         do { let data = try await model.repository.exportConfiguration(); let envelope = try JSONDecoder().decode(TerminalConfigurationValue.self, from: data); draft = envelope["config"]; revision = envelope["configRevision"].string; baselineDraft = draft; loaded = true; notice = nil }

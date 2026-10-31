@@ -134,3 +134,16 @@ xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj \
   -scheme NarrasonLocal -configuration Debug -destination 'platform=macOS' \
   -derivedDataPath /tmp/narrason-local-engine-app-build CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES build
 ```
+
+
+## Mac 规则排序与生效检查（2026-10-31）
+
+开发者 → 口语化改造中，每条非基本规则有上移/下移按钮，基本规则固定置顶。排序和文本修改同样需点击顶部“保存”；统一文档实时按当前顺序生成。排序只改变传入顺序，不表示模型具有程序式的覆盖优先级。保存后下一次点击品牌图标/快捷键生成新口播即生效，不需重启；旧历史重播和已开始请求不重新改写。人物关闭改写时跳过这些规则。
+
+Local 引擎现在在每个人物的请求副本里补充讲述者主显示名字，解决自动路由虽选中人物却没有将姓名明确传给改写模型的问题。别名标记可提供请求称呼。平台名与人物名明确区分；不改用户规则，不强行给所有内容加开场。是否必须自我介绍需要规则明确规定。新记录的 service.localConfiguration 包含 revision、rulesCount、ruleIDs（顺序）和 promptSha256；老记录不追补这些证据。
+
+本轮证据：用户第 8 条已在保存的规则数组和统一提示中；保存后那次请求已取消，之前成功记录早于规则保存。使用旧分发引擎和当前配置的无网络请求检查确认第 8 条进入 developer prompt，但自动人物名字未出现；同样检查新引擎确认规则和人物名字均出现。未用模拟结果冒充真实云端改写结果，也未读取真实 Key。
+
+验证：Swift 设置包六项测试（含排序、边界、保存重读、执行文档顺序）；两项桥接测试（别名/自动路由、真实发出提示内容、新旧规则跨请求切换、记录指纹）；Mac xcodebuild 与严格签名。当前产物路径继续为 build/device-local-apps/developer/Narrason Local.app。
+
+实际界面验收：第 8 条上移后列表及底部可选择文本预览均变为第 7 条，移回后恢复原顺序并确认保存按钮禁用；没有改写用户规则或留下测试草稿。预览按生成文档身份重建，避免 macOS 可选择文本保留旧显示。

@@ -7,6 +7,12 @@ import { createInterface } from 'node:readline';
 export async function run(input: any, emit: (event: any) => void, dependencies = {}) {
   const config = configSchema.parse(input.config);
   if (input.operation === 'validate') { emit({type:'validated'}); emit({type:'completed'}); return; }
+  // Context only: user rules still decide first-person style and whether to add an introduction.
+  // Keep production pipeline/source and saved persona prompts unchanged.
+  config.personas = config.personas.map(persona => ({ ...persona, language: { ...persona.language, prompt: [
+    persona.language.prompt,
+    `【本次讲述者身份】已选人物的主显示名字是“${persona.name}”（人物 ID：${persona.id}）。规则中“路由人物”“讲述人”“第一名字”均指这个人物，默认自称使用“${persona.name}”。若人物选择标记指定了别名称呼，使用该标记称呼。Narrason 只是软件平台与编辑器名称，不是讲述者姓名，不要将自我介绍写成“我是 Narrason”。是否使用第一人称、是否需要自我介绍以及开场方式，仍按用户口语化规则和原文要求执行，不要仅因这段身份信息额外添加开场白。`,
+  ].filter(Boolean).join('\n') } }));
   const pipeline = new NarrationPipeline(process.cwd(), { ...dependencies, stateDirectory: process.cwd(), ttsTransport: 'websocket' });
   const logs = input.track ? new RequestLogStore(process.cwd()) : null;
   const id = randomUUID(), started = performance.now();
@@ -15,7 +21,7 @@ export async function run(input: any, emit: (event: any) => void, dependencies =
   if (logs) {
     await logs.init();
     await logs.create({id,requestedAt:new Date().toISOString(),startedAt:new Date().toISOString(),status:'running',endpoint:'app-internal',transport:'websocket',protocol:'app-local-v1',source:'Mac Local',terminalId:'narrason-macos-local',
-      request:{model:config.engine.defaultModel,personaId:'auto',personaName:'自动',voiceIdentityId:'',voiceIdentityName:'',format:'pcm',sampleRate:config.output.realtimeSampleRate,speed:1,speedSource:'persona',oralizationRatio:1,instructionsChars:0,inputChars:input.text.length,inputSha256:createHash('sha256').update(input.text).digest('hex')},service:{billingMode:config.provider.billingMode,languageModel:config.provider.llmModel,thinkingEnabled:config.provider.llmThinking},stages:[]});
+      request:{model:config.engine.defaultModel,personaId:'auto',personaName:'自动',voiceIdentityId:'',voiceIdentityName:'',format:'pcm',sampleRate:config.output.realtimeSampleRate,speed:1,speedSource:'persona',oralizationRatio:1,instructionsChars:0,inputChars:input.text.length,inputSha256:createHash('sha256').update(input.text).digest('hex')},service:{billingMode:config.provider.billingMode,languageModel:config.provider.llmModel,thinkingEnabled:config.provider.llmThinking,localConfiguration:{revision:input.configRevision??null,rulesCount:config.oralization.rules.length,ruleIDs:config.oralization.rules.map(rule=>rule.id),promptSha256:createHash('sha256').update(config.oralization.prompt).digest('hex')}} as any,stages:[]});
   }
   const cancel = async () => { if(logs) await logs.finalize(id,{status:'cancelled',completedAt:new Date().toISOString(),cancellation:{reason:'user_cancelled'}}); process.exit(0); };
   if(logs) process.once('SIGTERM',cancel);

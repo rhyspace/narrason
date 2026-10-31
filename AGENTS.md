@@ -488,3 +488,10 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Preserve legacy listening host/port only as compatibility fields; no listener is enabled and Local UI has no server/address concept. Reuse the current configuration values.
 - Run logs belong to the new App's requests and synchronize through the user's selected Narrason iCloud Drive folder. Use immutable per-request metadata files at RunLogs/<deviceUUID>/<requestUUID>.json, allowing clients to publish independently and query all devices without overwriting one aggregate file. Never include keys, input text or full oralized text. The existing recording History directory remains separate.
 - Distinguish the common file contract from delivered client support: new Mac implements read/write; production Mac/iOS and Local iOS are not silently changed. Verify another device separately before claiming cross-device delivery.
+
+
+## Mac Local oralization rule order and narrator identity (2026-10-31)
+- Global oralization rules support explicit up/down sorting with the basic prerequisites fixed first. Preserve each rule's stable ID and text while moving; derive and persist the unified prompt in the same order. Sorting is prompt order, not a deterministic conflict-precedence mechanism.
+- Saved rules apply to the next newly generated narration with an immutable per-request configuration snapshot, without an App restart. Existing history replay and already-running narration keep their original script. Do not silently edit user-authored rule text.
+- Local's rewrite context must explicitly name the resolved persona even for automatic routing; Narrason identifies the platform/editor, not the speaker. Leading alias markers retain their selected alias. Whether to introduce the narrator or use first person remains governed by user rules, not a hidden universal opening template. Preserve production pipeline source.
+- Include configuration revision, ordered rule IDs/count and prompt hash (no prompt text) in new Local run logs so future rule-application investigations can identify the actual snapshot.

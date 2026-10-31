@@ -317,7 +317,7 @@ final class LocalMacModel: ObservableObject {
                     }
                     return values
                 }.value
-                let payload = try JSONSerialization.data(withJSONObject: ["config": envelope["config"]!, "text": input, "keys": keys, "track": true])
+                let payload = try JSONSerialization.data(withJSONObject: ["config": envelope["config"]!, "configRevision": envelope["configRevision"] ?? NSNull(), "text": input, "keys": keys, "track": true])
                 selectedHistory = nil
                 liveCounts = "\(input.count) → — 字"
                 try await engine.run(payload: payload) { [self] value in

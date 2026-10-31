@@ -111,3 +111,26 @@ private func repository() throws -> (LocalConfigurationRepository, URL) {
     config["apiKey"] = .string("dummy")
     await #expect(throws: (any Error).self) { try await store.saveGlobalConfiguration(config, baselineRevision: updated["configRevision"].string) }
 }
+
+@Test func orderedRulesPersistWithMatchingExecutionPrompt() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let repository = LocalConfigurationRepository(directory: directory)
+    try await repository.importBaseline(fixture())
+    let initial = try JSONDecoder().decode(TerminalConfigurationValue.self, from: await repository.exportConfiguration())
+    func rule(_ id: String) -> TerminalConfigurationValue { .object(["id": .string(id), "subject": .string(id), "handling": .string("执行" + id)]) }
+    let rules = [rule("basics"), rule("structure"), rule("first-person")]
+    let reordered = LocalOralizationRules.moved(rules, id: "first-person", offset: -1)
+    #expect(reordered.map { $0["id"].string } == ["basics", "first-person", "structure"])
+    #expect(LocalOralizationRules.moved(reordered, id: "first-person", offset: -1) == reordered)
+    #expect(LocalOralizationRules.moved(rules, id: "basics", offset: 1) == rules)
+    #expect(LocalOralizationRules.moved(rules, id: "first-person", offset: 1) == rules)
+    #expect(LocalOralizationRules.moved(reordered, id: "first-person", offset: 1) == rules)
+    var config = initial["config"]
+    config["oralization", "rules"] = .array(reordered)
+    config["oralization", "prompt"] = .string(LocalOralizationRules.prompt(reordered))
+    try await repository.saveGlobalConfiguration(config, baselineRevision: initial["configRevision"].string)
+    let saved = try JSONDecoder().decode(TerminalConfigurationValue.self, from: await repository.exportConfiguration())
+    #expect(saved["config", "oralization", "rules"] == .array(reordered))
+    #expect(saved["config", "oralization", "prompt"].string.contains("1. first-person\n处理：执行first-person\n\n2. structure"))
+}
