@@ -108,10 +108,20 @@ final class LocalMacModel: ObservableObject {
 
     private var publishingConfiguration = false
     private var publishAgain = false
+    private var publicationWaiters: [CheckedContinuation<Void, Never>] = []
     func publishSharedConfiguration() async {
-        if publishingConfiguration { publishAgain = true; return }
+        if publishingConfiguration {
+            publishAgain = true
+            await withCheckedContinuation { publicationWaiters.append($0) }
+            return
+        }
         publishingConfiguration = true
-        defer { publishingConfiguration = false }
+        defer {
+            publishingConfiguration = false
+            let waiters = publicationWaiters
+            publicationWaiters.removeAll()
+            for waiter in waiters { waiter.resume() }
+        }
         repeat {
         publishAgain = false
         do {

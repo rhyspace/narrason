@@ -54,11 +54,13 @@ private func nativeFixture(single: Bool = false, automatic: Bool = false) -> Ter
     var routes: [Bool] = []
     var failFirst: NativeProviderFailure?
     var failAfterFirstDelta: NativeProviderFailure?
+    var classification: String?
     var textFinished = false
     var suspended = false
     func connect(key: String, tokenPlan: Bool) -> any NativeSynthesisConnection { let socket = FakeSocket(); sockets.append(socket); return socket }
     func text(body: TerminalConfigurationValue, key: String, tokenPlan: Bool, onDelta: @MainActor (String) async throws -> Void) async throws {
         bodies.append(body); routes.append(tokenPlan)
+        if body["input"].array[0]["content"].string.contains("根据全文内容仅使用"), let classification { try await onDelta(classification); return }
         if suspended { try await Task.sleep(for: .seconds(60)) }
         if bodies.count == 1, let failFirst { throw failFirst }
         try await onDelta("我是卓克。")
@@ -130,4 +132,28 @@ private func nativeRequest(_ text: String = "【卓克】请用第一人称讲�
     #expect(parser.title == "文章标题")
     #expect(parser.append("继续讲述。") == "继续讲述。")
     #expect(parser.finish().isEmpty)
+}
+
+
+@Test func explicitProviderSignalsAreRequiredForFallback() throws {
+    let unpurchased = Data(#"{"code":"403","message":"AccessDenied.Unpurchased"}"#.utf8)
+    #expect(NativeProviderFailure.parse(unpurchased).allowsPaidFallback)
+    let rateLimit = Data(#"{"code":"Throttling","message":"Too many requests"}"#.utf8)
+    #expect(!NativeProviderFailure.parse(rateLimit, status: 429).allowsPaidFallback)
+    let invalidKey = Data(#"{"code":"InvalidApiKey","message":"AccessDenied.Unpurchased"}"#.utf8)
+    #expect(!NativeProviderFailure.parse(invalidKey, status: 401).allowsPaidFallback)
+}
+@Test @MainActor func tagClassificationAndNoMatchUseConfiguredPersonas() async throws {
+    var config = nativeFixture()
+    var readers = config.value["personas"].array
+    readers[0]["tags"] = .array([.string("科技")])
+    var other = readers[0]
+    other["id"] = .string("other-reader"); other["name"] = .string("小Lin"); other["tags"] = .array([.string("财经")])
+    readers.append(other); config.value["personas"] = .array(readers)
+    let transport = FakeTransport(); transport.classification = "other-reader"
+    let selected = try await NativeNarrationEngine(transport: transport).synthesize(request: nativeRequest("财经文章，正文提到【卓克】但这不是开头人物标记。"), configuration: config, credentials: .init(payAsYouGo: "dummy", tokenPlan: ""), onAccepted: { _ in }, onAudio: { _ in })
+    #expect(selected.personaID == "other-reader")
+    let unmatched = FakeTransport(); unmatched.classification = "none"
+    let fallback = try await NativeNarrationEngine(transport: unmatched).synthesize(request: nativeRequest("没有匹配标签的内容。"), configuration: config, credentials: .init(payAsYouGo: "dummy", tokenPlan: ""), onAccepted: { _ in }, onAudio: { _ in })
+    #expect(fallback.personaID == config.defaultReaderID)
 }

@@ -13,7 +13,7 @@ public struct NativeProviderFailure: LocalizedError, Sendable {
         let json = (try? JSONDecoder().decode(TerminalConfigurationValue.self, from: data)) ?? .null
         let code = json["code"].string.isEmpty ? json["error", "code"].string : json["code"].string
         let message = json["message"].string.isEmpty ? json["error", "message"].string : json["message"].string
-        if code == "AccessDenied.Unpurchased" { return .init(code: code, status: status == 0 ? 403 : status) }
+        if (code == "AccessDenied.Unpurchased" || message.contains("AccessDenied.Unpurchased")) && (status == 0 || status == 403) { return .init(code: "AccessDenied.Unpurchased", status: status == 0 ? 403 : status) }
         if message.localizedCaseInsensitiveContains("Allocated quota exceeded") && (status == 0 || status == 429) {
             return .init(code: "Allocated quota exceeded", status: status == 0 ? 429 : status)
         }
