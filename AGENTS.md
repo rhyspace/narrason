@@ -501,3 +501,9 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - The user rejected per-rule up/down/edit buttons. Use one 编辑/完成编辑 control above the full rule list. Outside edit mode show only compact read-only content; inside edit mode expose all subject/handling fields together, a drag handle and a delete control per row. Adding rules belongs to edit mode.
 - Combine the number and subject on one line, e.g. 规则一：标题、章节与普通段落; omit the redundant 内容 row. Use compact content-sized multiline fields instead of tall per-rule editors.
 - Every rule can be dragged by its handle, including the basic rule; this supersedes the earlier fixed-first restriction. Preserve stable IDs/text, update the derived prompt in the same order, and require the existing global 保存 to persist. Completing edit mode does not imply saving.
+
+
+## Mac Local edit/save and full-document import (2026-10-31, supersedes separate save/import/export)
+- Use one primary developer edit/save control: 编辑 when read-only; 完成编辑 while editing an unchanged draft; 保存 only after actual changes. Successful save returns to read-only; failure retains the draft. Remove separate rule edit and top-level JSON import/export controls from this page.
+- Put 批量导入 beside the bottom full oralization document. It opens that document for direct Markdown editing/paste. Save parses into the same ordered rule list and regenerates the execution prompt; no parallel saved prompt source. During bulk editing the card list is read-only. Track unsaved raw text in quit/restart protection.
+- Accept the existing copied full document, Markdown headings, or one plain rule. Preserve matched rule identities and all imported processing text; reject empty documents/sections. This user request explicitly supersedes the former prohibition on directly editing the full document. Keep unrelated personas/provider/credentials intact.

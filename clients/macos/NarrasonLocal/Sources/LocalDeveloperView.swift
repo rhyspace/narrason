@@ -11,12 +11,13 @@ struct LocalDeveloperView: View {
     @State private var revision = ""
     @State private var loaded = false
     @State private var baselineDraft: TerminalConfigurationValue = .object([:])
-    private var dirty: Bool { draft != baselineDraft }
+    private var dirty: Bool { draft != baselineDraft || (bulkEditing && bulkText != LocalOralizationRules.prompt(draft["oralization", "rules"].array)) }
     @State private var busy = false
     @State private var notice: String?
     @State private var editingRules = false
     @State private var draggingRule: String?
-    @State private var importPending = false
+    @State private var bulkEditing = false
+    @State private var bulkText = ""
     private let pages = ["模型与引擎", "口语化改造", "输出与合成", "运行记录"]
     var body: some View {
         VStack(spacing: 0) {
@@ -25,9 +26,12 @@ struct LocalDeveloperView: View {
                 Spacer()
                 if dirty { Text("未保存").font(.caption).foregroundStyle(.orange) }
                 Button("重新载入") { Task { await load() } }.disabled(dirty || busy)
-                Button("导入…", action: importFile).disabled(busy)
-                Button("导出…", action: model.exportConfiguration)
-                Button("保存") { Task { await save() } }.buttonStyle(.borderedProminent).disabled(!dirty || busy || model.readers.isDirty)
+                Button(dirty ? "保存" : editingRules ? "完成编辑" : "编辑") {
+                    if dirty { Task { await save() } }
+                    else { editingRules.toggle(); bulkEditing = false; draggingRule = nil }
+                }.buttonStyle(.borderedProminent)
+                    .disabled(busy || (dirty && model.readers.isDirty))
+                    .accessibilityIdentifier("edit-save-developer")
             }.padding(20)
             if model.readers.isDirty { Text("请先保存或放弃人物页草稿，再保存全局配置。").font(.caption).foregroundStyle(.orange) }
             if let notice { Text(notice).font(.caption).textSelection(.enabled).padding(.horizontal, 20).padding(.bottom, 10) }
@@ -46,9 +50,9 @@ struct LocalDeveloperView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         switch tab {
-                        case "模型与引擎": engine
+                        case "模型与引擎": engine.disabled(!editingRules || busy)
                         case "口语化改造": oralization
-                        case "输出与合成": delivery
+                        case "输出与合成": delivery.disabled(!editingRules || busy)
                         default: LocalRunLogView()
                         }
                     }.padding(24).padding(.bottom, 150).frame(maxWidth: .infinity, alignment: .leading)
@@ -58,14 +62,10 @@ struct LocalDeveloperView: View {
         .task {
             if !loaded { await load() }
             model.saveDeveloper = { await save(); return !dirty }
-            model.discardDeveloper = { draft = baselineDraft; model.developerDirty = false }
+            model.discardDeveloper = { draft = baselineDraft; bulkEditing = false; editingRules = false; bulkText = ""; model.developerDirty = false }
         }
         .onChange(of: dirty) { _, value in model.developerDirty = value }
         .onChange(of: busy) { _, value in model.developerBusy = value }
-        .confirmationDialog("导入配置会替换本 App 的配置和人物，继续？", isPresented: $importPending, titleVisibility: .visible) {
-            Button("保存导入配置") { Task { await save(replacePeople: true) } }
-            Button("取消", role: .cancel) {}
-        } message: { Text("旧版本会保存在本机备份中；旧 App 与旧服务不受影响。API Key 不从 JSON 导入。") }
     }
     private var engine: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -126,29 +126,46 @@ struct LocalDeveloperView: View {
             HStack {
                 Text("纯口语化规则").font(.headline)
                 Spacer()
-                if editingRules {
+                if editingRules && !bulkEditing {
                     Button("添加规则") {
                         var rules = draft["oralization", "rules"].array
                         rules.append(.object(["id": .string("rule_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")), "subject": .string("新规则"), "handling": .string("请填写处理方式")]))
                         setRules(rules)
                     }
                 }
-                Button(editingRules ? "完成编辑" : "编辑") { editingRules.toggle(); draggingRule = nil }
-                    .accessibilityIdentifier("edit-oralization-rules")
             }
             VStack(spacing: 8) {
                 ForEach(draft["oralization", "rules"].array.map { $0["id"].string }, id: \.self) { ruleID in
                     if let index = draft["oralization", "rules"].array.firstIndex(where: { $0["id"].string == ruleID }) {
                         ruleRow(ruleID, index: index)
-                            .onDrop(of: [UTType.utf8PlainText], delegate: LocalRuleDropDelegate(targetID: ruleID, enabled: editingRules, draggingID: $draggingRule) { source, target in
+                            .onDrop(of: [UTType.utf8PlainText], delegate: LocalRuleDropDelegate(targetID: ruleID, enabled: editingRules && !bulkEditing, draggingID: $draggingRule) { source, target in
                                 setRules(LocalOralizationRules.reordered(draft["oralization", "rules"].array, id: source, to: target))
                             })
                     }
                 }
             }
-            Text("统一口语化文档 · 实时同步").font(.headline)
-            Text(LocalOralizationRules.prompt(draft["oralization", "rules"].array)).id(LocalOralizationRules.prompt(draft["oralization", "rules"].array)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            HStack {
+                Text("统一口语化文档").font(.headline)
+                Spacer()
+                if !bulkEditing {
+                    Button("批量导入") {
+                        bulkText = LocalOralizationRules.prompt(draft["oralization", "rules"].array)
+                        bulkEditing = true; editingRules = true; draggingRule = nil
+                    }.disabled(busy).accessibilityIdentifier("bulk-import-rules")
+                }
+            }
+            if bulkEditing {
+                Text("粘贴或直接编辑整段 Markdown，点击上方保存后同步为规则列表。每条规则使用标题和处理文字；普通全文也可作为一条规则导入。")
+                    .font(.caption).foregroundStyle(.secondary)
+                TextEditor(text: $bulkText).font(.system(.callout, design: .monospaced))
+                    .frame(minHeight: 360).padding(8)
+                    .overlay { RoundedRectangle(cornerRadius: 8).stroke(LibraryTheme.accent.opacity(0.2)) }
+                    .accessibilityLabel("批量规则 Markdown")
+            } else {
+                Text(LocalOralizationRules.prompt(draft["oralization", "rules"].array)).id(LocalOralizationRules.prompt(draft["oralization", "rules"].array)).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            }
+
         }
     }
     private func ruleRow(_ id: String, index: Int) -> some View {
@@ -159,14 +176,14 @@ struct LocalDeveloperView: View {
         let numeral = formatter.string(from: NSNumber(value: index + 1)) ?? String(index + 1)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                if editingRules {
+                if editingRules && !bulkEditing {
                     Image(systemName: "line.3.horizontal")
                         .foregroundStyle(.secondary).padding(5).contentShape(Rectangle())
                         .help("拖动排序").accessibilityLabel("拖动规则：" + rule["subject"].string)
                         .onDrag { draggingRule = id; return NSItemProvider(object: id as NSString) }
                 }
                 Text("规则\(numeral)：").fontWeight(.semibold)
-                if editingRules {
+                if editingRules && !bulkEditing {
                     TextField("规则内容", text: ruleText(index, "subject")).textFieldStyle(.roundedBorder)
                     Button(role: .destructive) {
                         var rules = draft["oralization", "rules"].array
@@ -178,7 +195,7 @@ struct LocalDeveloperView: View {
                     Spacer(minLength: 0)
                 }
             }
-            if editingRules {
+            if editingRules && !bulkEditing {
                 TextField("处理方式", text: ruleText(index, "handling"), axis: .vertical)
                     .lineLimit(2...12).textFieldStyle(.roundedBorder)
             } else {
@@ -235,27 +252,23 @@ struct LocalDeveloperView: View {
         do { let data = try await model.repository.exportConfiguration(); let envelope = try JSONDecoder().decode(TerminalConfigurationValue.self, from: data); draft = envelope["config"]; revision = envelope["configRevision"].string; baselineDraft = draft; loaded = true; notice = nil }
         catch { notice = error.localizedDescription }
     }
-    private func save(replacePeople: Bool = false) async {
+    private func save() async {
         guard !model.readers.isDirty else { notice = "请先保存或放弃人物页草稿，再保存全局配置。"; return }
         busy = true; defer { busy = false }
         do {
+            if bulkEditing { setRules(try LocalOralizationRules.parse(bulkText, existing: draft["oralization", "rules"].array)) }
             derivePrompt()
             try await BundledNarrationEngine().run(payload: JSONEncoder().encode(TerminalConfigurationValue.object(["operation": .string("validate"), "config": draft]))) { event in
                 if event["type"] as? String == "error" { throw TerminalReaderError(event["message"] as? String ?? "配置校验失败") }
             }
-            try await model.repository.saveGlobalConfiguration(draft, baselineRevision: revision, replacePeople: replacePeople)
+            try await model.repository.saveGlobalConfiguration(draft, baselineRevision: revision)
+            bulkEditing = false; editingRules = false; bulkText = ""
             await load(); await model.refreshPresentationConfiguration()
             if !model.readers.isDirty { await model.readers.reload() }
             notice = "配置已保存。下一次讲述使用新设置。"
         } catch { notice = error.localizedDescription }
     }
-    private func importFile() {
-        let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]; panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-        do { let value = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(contentsOf: url)); draft = value["config"] == .null ? value : value["config"]; importPending = true }
-        catch { notice = error.localizedDescription }
-    }
+
 }
 
 private struct LocalRuleDropDelegate: DropDelegate {

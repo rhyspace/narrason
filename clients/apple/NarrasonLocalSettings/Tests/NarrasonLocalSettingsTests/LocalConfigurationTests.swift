@@ -135,3 +135,26 @@ private func repository() throws -> (LocalConfigurationRepository, URL) {
     #expect(saved["config", "oralization", "rules"] == .array(reordered))
     #expect(saved["config", "oralization", "prompt"].string.contains("1. first-person\n处理：执行first-person\n\n2. structure"))
 }
+
+@Test func bulkMarkdownRoundTripAndValidation() throws {
+    func rule(_ id: String, _ name: String, _ body: String) -> TerminalConfigurationValue { .object(["id": .string(id), "subject": .string(name), "handling": .string(body)]) }
+    let original = [rule("basics", "基本规则", "保留事实。"), rule("first-person", "人称和开场白", "用讲述者姓名自我介绍。")]
+    let document = LocalOralizationRules.prompt(original)
+    #expect(try LocalOralizationRules.parse(document, existing: original) == original)
+    let changed = try LocalOralizationRules.parse(document.replacingOccurrences(of: "用讲述者姓名自我介绍。", with: "全文使用第一人称。"), existing: original)
+    #expect(changed[1]["id"].string == "first-person")
+    #expect(changed[1]["handling"].string == "全文使用第一人称。")
+    let markdown = "## 人称和开场白\n全文第一人称。\n\n## 基本规则\n处理：保留数字。"
+    let reordered = try LocalOralizationRules.parse(markdown, existing: original)
+    #expect(reordered.map { $0["id"].string } == ["first-person", "basics"])
+    #expect(reordered[1]["handling"].string == "保留数字。")
+    let plain = "直接处理整段规则。\n不要丢失这句话。"
+    #expect(try LocalOralizationRules.parse(plain, existing: [])[0]["handling"].string == plain)
+    let bodyWithList = "## 规则一：列表处理\n处理：保留以下内容：\n1. 先保留数字\n2. 再转换格式\n```\n# 代码示例\n```"
+    let list = try LocalOralizationRules.parse(bodyWithList, existing: [])
+    #expect(list.count == 1)
+    #expect(list[0]["handling"].string.contains("2. 再转换格式\n```\n# 代码示例"))
+    #expect(throws: (any Error).self) { try LocalOralizationRules.parse("   ", existing: original) }
+    #expect(throws: (any Error).self) { try LocalOralizationRules.parse("## 空规则", existing: original) }
+    #expect(throws: (any Error).self) { try LocalOralizationRules.parse("基本规则\n处理：", existing: original) }
+}
