@@ -1,6 +1,6 @@
-# Narrason Local · 首轮骨架
+# Narrason Local · 独立 Apple 客户端
 
-Mac 已在 2026-10-30 接入 App 内私有完整讲述引擎、原生设置和独立配置副本；iOS 与 `NarrasonEngineCore.LocalEngineBackend` 保持首轮骨架。下方较早章节为阶段记录，以文末最新实现为准。这里的“本地”是设备端编排；未来 LLM/TTS 仍使用云端模型。
+Mac 内嵌完整讲述引擎；iOS 已于 2026-10-31 接入原生 Swift 本地编排，直接请求阿里云 Responses SSE 与 Qwen TTS WebSocket。两端均不需要旧 Narrason Server 或 Mac 中转。“本地”指设备端编排，语言模型与语音模型仍使用阿里云。文末为最新实现与验证，较早章节保留阶段记录。
 
 | 项目 | 独立工程 / scheme | Bundle ID |
 | --- | --- | --- |
@@ -163,3 +163,29 @@ Local 引擎现在在每个人物的请求副本里补充讲述者主显示名�
 全文区保留可复制的执行文档，并增加“批量导入”，点击后直接编辑/粘贴全文 Markdown。保存时解析为上方同一份规则并生成提示；编辑全文时卡片只读以避免两份草稿冲突。支持原文档的基本规则/编号/处理格式、Markdown 标题、普通全文作为一条补充规则。空全文或无处理文字的空章节拒绝保存。导入只触及规则，不替换人物和其他全局配置；原始全文草稿同样受退出提示保护。
 
 验证：Mac xcodebuild/严格签名通过，设置包 7 项测试通过。真实界面验证默认编辑、无修改完成编辑、全文改动后保存、空全文错误保护，以及全文解析保存成功回到只读。以原文追加空白作为保存验证，保存前后配置内容指纹一致，规则文字/顺序/其他设置均未改变；仅本 App 配置版本按正常保存更新。旧 App、旧服务与真实密钥未改动。
+
+
+## iOS 本地执行与 Mac 单向发布配置（2026-10-31）
+
+- iOS 保留原播客列表、详情 Markdown/口播阅读、历史播放、稍后听/收藏、悬浮播放器、Now Playing 与文本输入 App Intent。复用原音频系统桥接代码，不修改生产 iOS 源码。独立的 `Narrate with Narrason Local` 快捷指令动作接收“获取剪贴板”的文字；新旧 App 的动作并存。
+- iOS 没有开发者页，没有访问地址、连接测试或打开旧网页。人物页只读；设置只负责授权同一共享目录、读取配置、本设备 Key 和历史管理。
+- Mac 保存人物/开发者配置后发布至选定的共享 Narrason 根目录：`Config/local-v1/revisions/<revision>.json`（不可变）与 `Config/local-v1/HEAD.json`（schema/revision/SHA-256，最后写入）。Mac 设置也提供“发布到 iCloud”和发布结果。共享目录优先沿用运行记录授权，其次历史目录授权；两端必须选中同一个 Narrason 文件夹。
+- iOS 每次新朗读、前台恢复和前台定期刷新读取共享配置，检查 revision/schema/digest 与人物约束，成功后原子更新独立缓存。缺失、损坏、下载未完成均保留上次有效版本；第一次还没有有效配置时明确阻止生成。正在运行的请求持有固定快照。Mac 可以关机，iOS 无需连接它。
+- 配置不包含 Key。iOS 的两种 API Key 分别存入 `com.narrason.ios.local.alibaba` 的本设备钥匙串；不会自动读取 Mac 钥匙串或云端明文。密钥同步/存储方案调整按用户要求暂缓。
+- `NativeNarrationEngine` 在 iOS 内执行别名/ID/用户标签分类、人格提示和规则派生、章节规划、Responses SSE 改写、句级提交、单条 Qwen WebSocket 连续 PCM 播放。富语言标签或单向模式只提交一次文本，保留段落并设 `enable_ssml: true`，上限 20,000 字；不生成 SSML、不转码或合并音频。首个音频帧即可播放，只有完整音频进入历史。
+- 自动回退仅适用于自动计费/自动模型，明确的 `Allocated quota exceeded` 或 `AccessDenied.Unpurchased` 且尚未向播放桥交付音频时才重新执行完整管线。普通限流/网络/鉴权失败不付费回退。取消会关闭原生任务和 socket，生命周期保留 Latest Request Wins 与旧回调过滤。
+- 网页直接通过阿里云 web_extractor 提取并验证工具执行；文字/PDF 文本层本地读取，扫描页和图片改用 Apple Vision 本机 OCR。iOS 完成/失败/取消的脱敏运行记录先保存在独立 outbox，再发布 `RunLogs/<deviceUUID>/<requestUUID>.json`，Mac 开发者页可以聚合读取；没有 iOS 日志编辑界面。
+
+验证命令：前文的 iOS 模拟器/真机架构与 Mac `xcodebuild` 命令继续适用；另运行：
+
+```sh
+swift test --package-path clients/apple/NarrasonEngineCore
+swift test --package-path clients/apple/NarrasonLocalSettings
+```
+
+当前验证范围：虚拟 provider 验证流式首帧、人物身份/规则提示、单次富语言提交、限定回退、取消、长文及标题流解析；临时目录验证共享发布、不可变版本、冲突、损坏与凭据拒绝。真机架构的无签名 build 不等于安装；iPhone 真正 iCloud 下载、真实阿里云音频、快捷指令后台持续生成仍需已签名真机验收。暂未为 Local 添加独立 Actions/Controls/Live Activity 扩展；旧 App 的扩展保持原样。完整 Config/v2 迁移/多写端冲突图、音色复刻/试听和自动密钥同步继续后置。
+
+
+本次结果：`swift build` 成功；EngineCore 15 项、LocalSettings 9 项测试通过；iOS 模拟器、iOS 真机架构和 Mac 的 `xcodebuild` 均成功，最终模拟器构建无警告。Mac 产物严格签名校验通过，并已实际向当前 iCloud Drive / Narrason 发布 8 位人物、9 条规则的配置，版本 `C1176C1B-C637-405E-9687-600EBB9D3C9E`，HEAD 与正文 SHA-256 一致。这证明 Mac 本机发布成功，不代表 iPhone 已完成下载。
+
+本机产物：`build/device-local-apps/developer/Narrason Local.app`（已更新、可打开）；`build/device-local-apps/ios-simulator/Narrason Local.app`；`build/device-local-apps/ios-device/Narrason Local.app`（无签名，仅真机架构编译验证）。初始 `LocalEngineBackend` 的离线探针保留供契约测试，新的实际 Mac/iOS 讲述路径均不经过它。

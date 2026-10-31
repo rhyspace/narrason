@@ -9,6 +9,10 @@ settings:
 packages:
   NarrasonEngineCore:
     path: ../../apple/NarrasonEngineCore
+  NarrasonTerminalCore:
+    path: ../../apple/NarrasonTerminalCore
+  NarrasonLocalSettings:
+    path: ../../apple/NarrasonLocalSettings
 targets:
   NarrasonLocal:
     type: application
@@ -16,14 +20,22 @@ targets:
     sources:
       - path: Sources
       - path: Resources
-      - path: ../../apple/NarrasonLocalShared
+      - path: ../../apple/NarrasonLocalShared/Assets.xcassets
+      - path: ../Narrason/Playback/AudioPlaybackManager.swift
+      - path: ../Narrason/Resources/Assets.xcassets
     dependencies:
       - package: NarrasonEngineCore
+      - package: NarrasonTerminalCore
+      - package: NarrasonLocalSettings
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: Narrason Local
         UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "2"
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:
@@ -37,6 +49,7 @@ targets:
         PRODUCT_NAME: NarrasonLocal
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 schemes:
   NarrasonLocal:
     build:
