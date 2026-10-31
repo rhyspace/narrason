@@ -52,7 +52,9 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
             guard let save = model.saveDeveloper else { return false }
             return await save()
         }
-        return await model.readers.save()
+        let saved = await model.readers.save()
+        if saved { await model.publishSharedConfiguration() }
+        return saved
     }
     private func discardSettings() {
         model.readers.discardChanges()

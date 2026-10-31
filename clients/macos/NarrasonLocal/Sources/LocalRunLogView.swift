@@ -45,7 +45,7 @@ final class LocalRunLogSync: ObservableObject {
         panel.message = "选择 iCloud Drive 中供各客户端共同使用的 Narrason 文件夹，记录会保存在其中的 RunLogs 子目录。"
         panel.directoryURL = TerminalHistoryStore.historyFolderPickerStartDirectory
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { UserDefaults.standard.set(try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil), forKey: bookmarkKey); refresh() }
+        do { UserDefaults.standard.set(try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil), forKey: bookmarkKey); refresh(); NotificationCenter.default.post(name: .init("NarrasonLocalSharedFolderChanged"), object: nil) }
         catch { status = error.localizedDescription }
     }
     func refresh() {

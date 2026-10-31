@@ -18,8 +18,13 @@ struct LocalMacSettingsView: View {
                     if !model.configurationReady { Button("导入配置…", action: model.importConfiguration) }
                     Button("导出配置…", action: model.exportConfiguration).disabled(!model.configurationReady)
                 }
-                Text("人物、模型、口语化规则和输出参数保存在本 App 中；模型与规则编辑界面稍后接入。")
+                Text("人物、模型、口语化规则和输出参数由本 App 编辑，并发布到 iCloud，供 iOS 只读使用。")
                     .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(model.configurationSyncStatus).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("发布到 iCloud") { Task { await model.publishSharedConfiguration() } }.disabled(!model.configurationReady)
+                }
                 Divider()
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
@@ -144,6 +149,12 @@ struct LocalMacRootView: View {
             if section != .settings { model.finishRecording() }
             if section == .library { model.refreshHistory() }
             Task { await model.refreshPresentationConfiguration() }
+        }
+        .onChange(of: model.readers.isDirty) { _, dirty in
+            if !dirty { Task { await model.refreshPresentationConfiguration() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .init("NarrasonLocalSharedFolderChanged"))) { _ in
+            Task { await model.publishSharedConfiguration() }
         }
         .onReceive(player.$isPlaying) { if $0 { model.readers.stopPreview() } }
         .alert("讲述未完成", isPresented: Binding(get: { model.narrationError != nil }, set: { if !$0 { model.narrationError = nil } })) {

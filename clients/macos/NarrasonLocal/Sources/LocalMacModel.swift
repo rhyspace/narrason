@@ -11,6 +11,7 @@ final class LocalMacModel: ObservableObject {
     var saveDeveloper: (() async -> Bool)?
     var discardDeveloper: (() -> Void)?
     @Published var section: LocalApplicationSection = .library
+    @Published var configurationSyncStatus = "尚未发布配置"
     @Published var message: String?
     @Published var narrationStatus = "复制文字后，点击 Narrason 图标开始朗读。"
     @Published var liveTitle = "正在讲述"
@@ -100,11 +101,30 @@ final class LocalMacModel: ObservableObject {
                 let envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
                 configuration = try JSONDecoder().decode(TerminalConfiguration.self, from: JSONSerialization.data(withJSONObject: envelope["config"]!))
             }
+            await publishSharedConfiguration()
             if configurationReady, !readers.isDirty { await readers.reload() }
         } catch { message = error.localizedDescription }
     }
 
+    private var publishingConfiguration = false
+    private var publishAgain = false
+    func publishSharedConfiguration() async {
+        if publishingConfiguration { publishAgain = true; return }
+        publishingConfiguration = true
+        defer { publishingConfiguration = false }
+        repeat {
+        publishAgain = false
+        do {
+            let data = try await repository.exportConfiguration()
+            let root = try LocalSharedFolder.selected()
+            let revision = try await Task.detached { try SharedConfigurationStore(root: root).publish(data) }.value
+            configurationSyncStatus = "已发布 iCloud 配置 · " + String(revision.prefix(8))
+        } catch { configurationSyncStatus = "配置未发布：" + error.localizedDescription }
+        } while publishAgain
+    }
+
     func refreshPresentationConfiguration() async {
+        await publishSharedConfiguration()
         do {
             let data = try await repository.exportConfiguration()
             let envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
@@ -148,6 +168,7 @@ final class LocalMacModel: ObservableObject {
                 try await repository.importBaseline(Data(contentsOf: url))
                 configurationReady = true
                 await readers.reload()
+                await refreshPresentationConfiguration()
                 message = "配置已导入。"
             } catch { message = error.localizedDescription }
         }
@@ -245,6 +266,7 @@ final class LocalMacModel: ObservableObject {
                 try TerminalHistoryStore.selectFolder(folder)
                 try TerminalHistoryStore().importLocalHistory()
             }
+            Task { await publishSharedConfiguration() }
             historyFolderName = TerminalHistoryStore.selectedFolderName
             historyRefreshID = UUID()
             refreshHistory()
