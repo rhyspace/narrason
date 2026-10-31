@@ -495,3 +495,9 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Saved rules apply to the next newly generated narration with an immutable per-request configuration snapshot, without an App restart. Existing history replay and already-running narration keep their original script. Do not silently edit user-authored rule text.
 - Local's rewrite context must explicitly name the resolved persona even for automatic routing; Narrason identifies the platform/editor, not the speaker. Leading alias markers retain their selected alias. Whether to introduce the narrator or use first person remains governed by user rules, not a hidden universal opening template. Preserve production pipeline source.
 - Include configuration revision, ordered rule IDs/count and prompt hash (no prompt text) in new Local run logs so future rule-application investigations can identify the actual snapshot.
+
+
+## Mac Local compact rule editor (2026-10-31, supersedes per-rule editing/arrows)
+- The user rejected per-rule up/down/edit buttons. Use one 编辑/完成编辑 control above the full rule list. Outside edit mode show only compact read-only content; inside edit mode expose all subject/handling fields together, a drag handle and a delete control per row. Adding rules belongs to edit mode.
+- Combine the number and subject on one line, e.g. 规则一：标题、章节与普通段落; omit the redundant 内容 row. Use compact content-sized multiline fields instead of tall per-rule editors.
+- Every rule can be dragged by its handle, including the basic rule; this supersedes the earlier fixed-first restriction. Preserve stable IDs/text, update the derived prompt in the same order, and require the existing global 保存 to persist. Completing edit mode does not imply saving.

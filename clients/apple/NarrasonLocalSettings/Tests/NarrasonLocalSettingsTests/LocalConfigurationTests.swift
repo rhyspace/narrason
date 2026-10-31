@@ -120,12 +120,13 @@ private func repository() throws -> (LocalConfigurationRepository, URL) {
     let initial = try JSONDecoder().decode(TerminalConfigurationValue.self, from: await repository.exportConfiguration())
     func rule(_ id: String) -> TerminalConfigurationValue { .object(["id": .string(id), "subject": .string(id), "handling": .string("执行" + id)]) }
     let rules = [rule("basics"), rule("structure"), rule("first-person")]
-    let reordered = LocalOralizationRules.moved(rules, id: "first-person", offset: -1)
+    #expect(LocalOralizationRules.reordered(rules, id: "basics", to: "first-person").map { $0["id"].string } == ["structure", "first-person", "basics"])
+    let reordered = LocalOralizationRules.reordered(rules, id: "first-person", to: "structure")
     #expect(reordered.map { $0["id"].string } == ["basics", "first-person", "structure"])
-    #expect(LocalOralizationRules.moved(reordered, id: "first-person", offset: -1) == reordered)
-    #expect(LocalOralizationRules.moved(rules, id: "basics", offset: 1) == rules)
-    #expect(LocalOralizationRules.moved(rules, id: "first-person", offset: 1) == rules)
-    #expect(LocalOralizationRules.moved(reordered, id: "first-person", offset: 1) == rules)
+    #expect(LocalOralizationRules.reordered(reordered, id: "first-person", to: "first-person") == reordered)
+    #expect(LocalOralizationRules.reordered(rules, id: "missing", to: "basics") == rules)
+    #expect(LocalOralizationRules.reordered(rules, id: "first-person", to: "missing") == rules)
+    #expect(LocalOralizationRules.reordered(reordered, id: "first-person", to: "structure") == rules)
     var config = initial["config"]
     config["oralization", "rules"] = .array(reordered)
     config["oralization", "prompt"] = .string(LocalOralizationRules.prompt(reordered))

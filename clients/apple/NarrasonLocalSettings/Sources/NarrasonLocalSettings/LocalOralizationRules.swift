@@ -1,14 +1,14 @@
 import NarrasonTerminalCore
 
 public enum LocalOralizationRules {
-    /// Basic prerequisites remain first; all other rules can move within their saved order.
-    public static func moved(_ rules: [TerminalConfigurationValue], id: String, offset: Int) -> [TerminalConfigurationValue] {
-        guard offset == -1 || offset == 1,
-              let source = rules.firstIndex(where: { $0["id"].string == id }), id != "basics" else { return rules }
-        let destination = source + offset
-        guard rules.indices.contains(destination), rules[destination]["id"].string != "basics" else { return rules }
+    /// Move an existing rule to another row, retaining its stable identity and text.
+    public static func reordered(_ rules: [TerminalConfigurationValue], id: String, to targetID: String) -> [TerminalConfigurationValue] {
+        guard id != targetID,
+              let source = rules.firstIndex(where: { $0["id"].string == id }),
+              let destination = rules.firstIndex(where: { $0["id"].string == targetID }) else { return rules }
         var result = rules
-        result.swapAt(source, destination)
+        let rule = result.remove(at: source)
+        result.insert(rule, at: destination)
         return result
     }
 

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import NarrasonTerminalCore
 import NarrasonLocalSettings
+import UniformTypeIdentifiers
 
 struct LocalDeveloperView: View {
     @ObservedObject var model: LocalMacModel
@@ -13,7 +14,8 @@ struct LocalDeveloperView: View {
     private var dirty: Bool { draft != baselineDraft }
     @State private var busy = false
     @State private var notice: String?
-    @State private var editingRule: String?
+    @State private var editingRules = false
+    @State private var draggingRule: String?
     @State private var importPending = false
     private let pages = ["模型与引擎", "口语化改造", "输出与合成", "运行记录"]
     var body: some View {
@@ -115,46 +117,33 @@ struct LocalDeveloperView: View {
     private var oralization: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("处理流程与逻辑").font(.headline)
-            Text("排序后需点击顶部保存；保存后的新生成请求立即使用新规则，无需重启。历史重播与正在进行的请求保持原稿。基本规则固定置顶，其余规则按列表顺序发送，排序不代表规则之间具有强制优先级。")
+            Text("排序后需点击顶部保存；保存后的新生成请求立即使用新规则，无需重启。历史重播与正在进行的请求保持原稿。规则按列表顺序发送，排序不代表规则之间具有强制优先级。")
                 .font(.caption).foregroundStyle(.secondary)
             Text("原文 → 一次集成的 LLM 改写 → Qwen Audio TTS → 连续播放")
             Text("12,000 字符以内提交全文；超长文档优先按标题、自然段组织章节。每个单元使用一次 SSE 请求，完整句持续提交到同一 Qwen WebSocket 任务，收到 PCM 后立即播放。章节之间携带上一单元的衔接结尾，不按固定 500 字拆分改写。")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            HStack { Text("纯口语化规则").font(.headline); Spacer(); Button("添加规则") {
-                let id = "rule_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-                var rules = draft["oralization", "rules"].array
-                rules.append(.object(["id": .string(id), "subject": .string("新规则"), "handling": .string("请填写处理方式")]))
-                setRules(rules); editingRule = id
-            } }
-            ForEach(draft["oralization", "rules"].array.map { $0["id"].string }, id: \.self) { ruleID in
-                if let index = draft["oralization", "rules"].array.firstIndex(where: { $0["id"].string == ruleID }) {
-                let rule = draft["oralization", "rules"].array[index]
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(rule["id"].string == "basics" ? "基本规则" : "规则 \(index)").font(.headline)
-                            Spacer()
-                            if ruleID != "basics" {
-                                Button { moveRule(ruleID, offset: -1) } label: { Image(systemName: "arrow.up") }
-                                    .help("上移规则").accessibilityLabel("上移：" + rule["subject"].string)
-                                    .disabled(index == 0 || draft["oralization", "rules"].array[index - 1]["id"].string == "basics")
-                                Button { moveRule(ruleID, offset: 1) } label: { Image(systemName: "arrow.down") }
-                                    .help("下移规则").accessibilityLabel("下移：" + rule["subject"].string)
-                                    .disabled(index == draft["oralization", "rules"].array.count - 1)
-                            }
-                            Button(editingRule == rule["id"].string ? "完成" : "编辑") { editingRule = editingRule == rule["id"].string ? nil : rule["id"].string }
-                            Button("删除", role: .destructive) { var rules = draft["oralization", "rules"].array; rules.remove(at: index); setRules(rules) }
-                        }
-                        if editingRule == rule["id"].string {
-                            TextField("内容", text: ruleText(index, "subject"))
-                            TextEditor(text: ruleText(index, "handling")).frame(minHeight: 100)
-                        } else {
-                            Text("内容：" + rule["subject"].string).bold()
-                            Text("处理：" + rule["handling"].string).textSelection(.enabled)
-                        }
-                    }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Text("纯口语化规则").font(.headline)
+                Spacer()
+                if editingRules {
+                    Button("添加规则") {
+                        var rules = draft["oralization", "rules"].array
+                        rules.append(.object(["id": .string("rule_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")), "subject": .string("新规则"), "handling": .string("请填写处理方式")]))
+                        setRules(rules)
+                    }
                 }
+                Button(editingRules ? "完成编辑" : "编辑") { editingRules.toggle(); draggingRule = nil }
+                    .accessibilityIdentifier("edit-oralization-rules")
+            }
+            VStack(spacing: 8) {
+                ForEach(draft["oralization", "rules"].array.map { $0["id"].string }, id: \.self) { ruleID in
+                    if let index = draft["oralization", "rules"].array.firstIndex(where: { $0["id"].string == ruleID }) {
+                        ruleRow(ruleID, index: index)
+                            .onDrop(of: [UTType.utf8PlainText], delegate: LocalRuleDropDelegate(targetID: ruleID, enabled: editingRules, draggingID: $draggingRule) { source, target in
+                                setRules(LocalOralizationRules.reordered(draft["oralization", "rules"].array, id: source, to: target))
+                            })
+                    }
                 }
             }
             Text("统一口语化文档 · 实时同步").font(.headline)
@@ -162,6 +151,45 @@ struct LocalDeveloperView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
         }
     }
+    private func ruleRow(_ id: String, index: Int) -> some View {
+        let rule = draft["oralization", "rules"].array[index]
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "zh_Hans")
+        formatter.numberStyle = .spellOut
+        let numeral = formatter.string(from: NSNumber(value: index + 1)) ?? String(index + 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if editingRules {
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundStyle(.secondary).padding(5).contentShape(Rectangle())
+                        .help("拖动排序").accessibilityLabel("拖动规则：" + rule["subject"].string)
+                        .onDrag { draggingRule = id; return NSItemProvider(object: id as NSString) }
+                }
+                Text("规则\(numeral)：").fontWeight(.semibold)
+                if editingRules {
+                    TextField("规则内容", text: ruleText(index, "subject")).textFieldStyle(.roundedBorder)
+                    Button(role: .destructive) {
+                        var rules = draft["oralization", "rules"].array
+                        rules.removeAll { $0["id"].string == id }; setRules(rules)
+                    } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless).help("删除规则").accessibilityLabel("删除规则：" + rule["subject"].string)
+                } else {
+                    Text(rule["subject"].string).fontWeight(.semibold)
+                    Spacer(minLength: 0)
+                }
+            }
+            if editingRules {
+                TextField("处理方式", text: ruleText(index, "handling"), axis: .vertical)
+                    .lineLimit(2...12).textFieldStyle(.roundedBorder)
+            } else {
+                Text(rule["handling"].string).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(LibraryTheme.accent.opacity(draggingRule == id ? 0.10 : 0.025), in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).stroke(LibraryTheme.accent.opacity(0.14), lineWidth: 1) }
+    }
+
     private var delivery: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("实时播放协议").font(.headline)
@@ -196,9 +224,6 @@ struct LocalDeveloperView: View {
         Picker(title, selection: Binding(get: { Int(draft["output", key].number ?? 24000) }, set: { draft["output", key] = .number(Double($0)) })) { ForEach([8000, 16000, 22050, 24000, 44100, 48000], id: \.self) { Text("\($0) Hz").tag($0) } }
     }
     private func ruleText(_ index: Int, _ field: String) -> Binding<String> { Binding(get: { draft["oralization", "rules"].array.indices.contains(index) ? draft["oralization", "rules"].array[index][field].string : "" }, set: { value in var rules = draft["oralization", "rules"].array; guard rules.indices.contains(index) else { return }; rules[index][field] = .string(value); setRules(rules) }) }
-    private func moveRule(_ id: String, offset: Int) {
-        setRules(LocalOralizationRules.moved(draft["oralization", "rules"].array, id: id, offset: offset))
-    }
     private func setRules(_ rules: [TerminalConfigurationValue]) {
         draft["oralization", "rules"] = .array(rules)
         draft["oralization", "prompt"] = .string(LocalOralizationRules.prompt(rules))
@@ -230,5 +255,23 @@ struct LocalDeveloperView: View {
         let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
         do { let value = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(contentsOf: url)); draft = value["config"] == .null ? value : value["config"]; importPending = true }
         catch { notice = error.localizedDescription }
+    }
+}
+
+private struct LocalRuleDropDelegate: DropDelegate {
+    let targetID: String
+    let enabled: Bool
+    @Binding var draggingID: String?
+    let move: (String, String) -> Void
+    func validateDrop(info: DropInfo) -> Bool { enabled && draggingID != nil }
+    func dropEntered(info: DropInfo) {
+        guard enabled, let source = draggingID, source != targetID else { return }
+        withAnimation(.easeInOut(duration: 0.15)) { move(source, targetID) }
+    }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: enabled && draggingID != nil ? .move : .forbidden) }
+    func performDrop(info: DropInfo) -> Bool {
+        guard enabled, draggingID != nil else { return false }
+        draggingID = nil
+        return true
     }
 }
