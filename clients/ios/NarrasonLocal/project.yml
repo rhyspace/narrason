@@ -1,0 +1,131 @@
+name: NarrasonLocal
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: "S79N36J3FG"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_LANGUAGE: zh_CN
+packages:
+  NarrasonEngineCore:
+    path: ../../apple/NarrasonEngineCore
+  NarrasonTerminalCore:
+    path: ../../apple/NarrasonTerminalCore
+  NarrasonLocalSettings:
+    path: ../../apple/NarrasonLocalSettings
+targets:
+  NarrasonLocal:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: ../../apple/NarrasonControlAssets.xcassets
+      - path: Resources
+      - path: ../../apple/NarrasonLocalShared/Assets.xcassets
+      - path: ../../apple/NarrasonLocalShared/IOS/AudioPlaybackManager.swift
+      - path: ../../apple/NarrasonLocalShared/IOS/Assets.xcassets
+    dependencies:
+      - target: NarrasonLocalControls
+        embed: true
+      - target: NarrasonNarrateAction
+        embed: true
+      - target: NarrasonListenLaterAction
+        embed: true
+      - package: NarrasonEngineCore
+      - package: NarrasonTerminalCore
+      - package: NarrasonLocalSettings
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Narrason Local
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "2"
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.local
+        PRODUCT_NAME: NarrasonLocal
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  NarrasonLocalControls:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Controls
+      - path: Sources/NarrateClipboardIntent.swift
+      - path: ../../apple/NarrasonControlAssets.xcassets
+    info:
+      path: Controls/Info.plist
+      properties:
+        CFBundleDisplayName: Narrason Local
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "2"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.local.controls
+        PRODUCT_NAME: NarrasonLocalControls
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_CONTROLS_EXTENSION"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+  NarrasonNarrateAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../../apple/NarrasonLocalShared/IOS/ActionViewController.swift
+      - path: ../../apple/NarrasonLocalShared/IOS/SharedTextInput.swift
+      - path: Sources/SharedTextActionError.swift
+      - path: Sources/SharedTextIntent.swift
+      - path: ../../apple/NarrasonControlAssets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.local.narrate-action
+        PRODUCT_NAME: NarrasonNarrateAction
+        INFOPLIST_FILE: Actions/Narrate-Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_ACTION_EXTENSION"
+  NarrasonListenLaterAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../../apple/NarrasonLocalShared/IOS/ActionViewController.swift
+      - path: ../../apple/NarrasonLocalShared/IOS/SharedTextInput.swift
+      - path: Sources/SharedTextActionError.swift
+      - path: Sources/SharedTextIntent.swift
+      - path: ../../apple/NarrasonControlAssets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.narrason.ios.local.listen-later-action
+        PRODUCT_NAME: NarrasonListenLaterAction
+        INFOPLIST_FILE: Actions/ListenLater-Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NARRASON_ACTION_EXTENSION NARRASON_LISTEN_LATER_ACTION"
+schemes:
+  NarrasonLocal:
+    build:
+      targets:
+        NarrasonLocal: all
+    run:
+      config: Debug

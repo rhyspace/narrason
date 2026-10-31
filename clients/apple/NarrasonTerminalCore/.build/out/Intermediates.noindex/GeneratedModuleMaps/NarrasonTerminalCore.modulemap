@@ -1,4 +1,0 @@
-module NarrasonTerminalCore {
-header "NarrasonTerminalCore-Swift.h"
-export *
-}

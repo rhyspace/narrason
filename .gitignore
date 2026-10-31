@@ -7,7 +7,16 @@ clients/macos/NarrasonMenuBar/.build/
 .narrason/
 build/history-icon-backfill-*/
 build/storage-layout-migration/
+build/device-local-migration-*/
+build/device-local-apps/
 .DS_Store
 design-qa-*.png
 implementation-*.png
 *.log
+
+# Reproducible builds and private cutover backups are never source.
+build/
+outputs/
+**/.build/
+**/.swiftpm/
+**/__pycache__/

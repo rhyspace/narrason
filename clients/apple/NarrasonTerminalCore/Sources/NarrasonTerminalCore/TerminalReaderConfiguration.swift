@@ -345,7 +345,19 @@ public struct TerminalReaderError: LocalizedError, Sendable {
 }
 
 /// Shared native editor APIs. Configuration editing does not depend on any HTML or platform view.
-public struct TerminalReaderService: Sendable {
+public protocol TerminalReaderConfigurationService: Sendable {
+    func configuration() async throws -> TerminalReaderConfiguration
+    func availableConfiguration() async throws -> TerminalReaderConfiguration
+    func save(_ draft: TerminalReaderConfiguration, baseline: TerminalReaderConfiguration) async throws -> TerminalReaderConfiguration
+    func retryCloudVoiceDeletion() async throws -> TerminalCloudVoiceDeletion
+    func upload(readerID: String, soundID: String, name: String, mimeType: String, data: Data) async throws -> TerminalReaderConfiguration
+    func clone(readerID: String, soundID: String, model: TerminalReaderVoiceModel, normalizeVolume: Bool) async throws -> TerminalReaderConfiguration
+    func master(readerID: String, soundID: String) async throws -> Data
+    func preview(readerID: String, soundID: String, model: TerminalReaderVoiceModel, text: String) async throws -> Data
+    func previewReader(_ readerID: String) async throws -> Data
+}
+
+public struct TerminalReaderService: TerminalReaderConfigurationService {
     private let transport: TerminalConfigurationTransport
     private let session: URLSession
     private let resources: TerminalReaderResourceStore

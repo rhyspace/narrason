@@ -101,4 +101,4 @@ export function choiceLabel(value: number, options: readonly TerminalChoice[]): 
 await writeFile(resolve(root, "../apple/NarrasonTerminalCore/Sources/NarrasonTerminalCore/TerminalContract.generated.swift"), swift);
 await writeFile(resolve(root, "typescript/terminal-contract.generated.ts"), typescript);
 
-await writeFile(resolve(root, "../../server/terminal-avatar-contract.generated.ts"), `// Generated from clients/terminal-core/terminal-contract.json. Do not edit.\nexport const PERSONA_AVATAR_CONTRACT = ${JSON.stringify(contract.personaAvatar, null, 2)} as const;\n`);
+await writeFile(resolve(root, "../../engine/terminal-avatar-contract.generated.ts"), `// Generated from clients/terminal-core/terminal-contract.json. Do not edit.\nexport const PERSONA_AVATAR_CONTRACT = ${JSON.stringify(contract.personaAvatar, null, 2)} as const;\n`);

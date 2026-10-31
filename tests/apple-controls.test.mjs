@@ -13,7 +13,7 @@ for (const [platform, variable, action] of [
   const app = process.env[variable];
   test(`${platform} embeds both controls, matching host actions and brand symbols`, { skip: !app }, () => {
     const host = platform === 'macOS' ? join(app, 'Contents') : app;
-    const extension = join(host, 'PlugIns', 'NarrasonControls.appex');
+    const extension = join(host, 'PlugIns', 'NarrasonLocalControls.appex');
     const content = platform === 'macOS' ? join(extension, 'Contents') : extension;
     const plist = path => JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', join(path, 'Info.plist')], { encoding: 'utf8' }));
     const hostInfo = plist(host), extensionInfo = plist(content);

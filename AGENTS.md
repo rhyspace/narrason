@@ -131,6 +131,7 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Tags are unique across personas; “自动” is reserved. Direct persona IDs still bypass classification. The initial classifier uses the configured LLM; Jev is a candidate for a later measured comparison, not an implicit provider switch.
 - All terminal request controls default to “自动” for persona, compression, and speed. Explicit compression or speed applies only to that request, whether the persona is automatic or selected directly. Completed history records the resolved persona and actual numeric settings.
 - Use Alibaba's Responses API for text generation. Automatic persona selection sends the complete original once, stores the classification response, then streams persona-specific oralization with `previous_response_id`, without resending the original. Keep the top-level instructions stable so session caching can reuse the prior context; add persona rules in the second round and set that persona's temperature on the second request. Record actual cached input tokens and do not assume a cache hit for short input. Jev remains a later measured alternative.
+- Continuation recovery (2026-10-28): keep that normal cached path. If its oralization continuation ends prematurely before any text, or produces no text within 12 seconds, cancel it and retry the current unit once with its source text and without `previous_response_id`. Keep the resolved persona, model, billing route and instructions. Never regenerate after any text/audio, retry explicit provider rejections this way, or retry after client cancellation. Failure logs must retain the resolved persona; before resolution show 自动 rather than the default persona.
 
 ## Persona alias selection (2026-10-08)
 - Identity editors keep the avatar, vertically stacked change/remove actions, and protected ID in three adjacent columns (in that order). Center the avatar and stacked actions vertically as one group in the left half of the header; the ID fills the right half. Distribute the header evenly with balanced gaps. Mac App and iOS App are the primary use surfaces; judge spacing and alignment in native layouts, including narrow iPhone widths, rather than relying on web screenshots. The avatar is enlarged (at least 1.5× its original size on narrow screens). Locked IDs have a visibly gray background. Keep the “API 的 Voice 值” explanation beside the ID and omit the trailing ID paragraph. Tag help explains article-based tag matching and automatic persona selection. Name help briefly explains the leading 【name or alias】 marker and direct whole-document selection. Below, “名字和别称” on the left and “自动分类标签” on the right stay parallel with vertically stacked chips. Mark the first name with the same checkmark as persona selection, without a “显示名” text badge.
@@ -442,3 +443,100 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 ## Apple document intake (2026-10-22)
 - The user approved Apple PDFKit for both iOS and macOS: extract usable PDF text layers locally; render only scanned pages to images and use the configured Qwen3.7 Flash vision model. Do not require a separate OCR provider or manual conversion. Keep thinking off for image recognition; only Alibaba webpage extraction enables thinking.
 - Keep conversion in NarrasonTerminalCore. Initial iOS share intake accepts one PDF, UTF-8 TXT/Markdown or static image, up to 10 MB, 50 PDF pages and 200,000 extracted characters. DOCX is deferred. Preserve source page order, fail rather than save partial conversion, and process scanned pages sequentially. Save-only never starts playback.
+
+## Device-local narration architecture direction (2026-10-28)
+- The user approved designing away the requirement for an always-on central Mac Service: each device should run the same narration pipeline locally and connect directly to Qwen LLM/TTS, with iCloud or an authorized shared folder synchronizing configuration and completed library data. Local means device-owned orchestration, not on-device model inference.
+- Move substantive routing, oralization, TTS, credential access and master-resource ownership toward shared native/terminal-core modules rather than introducing another mandatory central Node service. Preserve streaming, persona semantics and existing terminal triggers throughout a versioned migration.
+- Current authorization is architecture design, not implementation or production migration. See `docs/architecture/device-local-narration-2026-10-28.md` for proposed boundaries, phases and unresolved decisions. Do not remove the existing service, read/export secrets, change shared data ownership or claim iOS background / third-party-client independence based on the design alone.
+
+## Independent Apple Local skeletons (2026-10-29)
+- The first implementation slice is authorized on `feat/apple-device-local-apps`: add `clients/apple/NarrasonEngineCore` and independent iOS/macOS Local projects, with an offline local-backend stub. This does not authorize production migration or full P1/P2 completion.
+- Display both new apps as Narrason Local; use `com.narrason.ios.local` and `com.narrason.macos.local`. Keep their projects, schemes and products separate from the production iOS app, Mac menu-bar utility, Actions and Controls; never overwrite their installed apps or change their identifiers/products.
+- Keep the old Node service and real credentials untouched. No `.env` access, shared-library migration, provider calls or push in this slice. Config v2, full narration/TTS and real-device background acceptance remain deferred.
+
+## Local app settings reuse (2026-10-30)
+- The user confirmed that Narrason Local opens on Mac and requested reuse of the existing settings system. Preserve existing settings organization, fields and interaction behavior rather than designing a separate Local settings system.
+- Reuse the existing native persona/player/library surfaces where applicable. Adapt configuration read/write and execution dependencies to the local backend; reusing settings must not make the old Node service mandatory again. Preserve the separate production targets and installed apps throughout this work.
+- Implement Mac settings first. Preserve the current server configuration as a secret-free baseline, retaining web-only model/oralization/output settings verbatim. Move their UI into the App only in a later step, after the Mac path works. The current implementation stages persona edits in a Local-only copy and does not write production config or call provider operations.
+
+
+## Mac Local has no server UI (2026-10-30)
+- The user clarified that Narrason Local is a self-contained App: do not expose server/client tabs, server addresses, connection tests, server lifecycle or links to the old web settings. Keep native settings/persona behavior and the preserved local configuration copy; migrate web-only settings UI later.
+- Provide Alibaba pay-as-you-go and optional Token Plan API Key inputs backed by the new App's own Keychain namespace. The user explicitly authorized one-time read-only migration of existing Alibaba keys; this narrowly supersedes the earlier no-secret-read rule for that migration only. Never modify the old `.env`, print keys, or put them in JSON exports, git, logs or build resources. Normal App startup must not read the old runtime or require Node.
+- Preserve the old App and service. Configuration/credential independence does not mean narration is complete: full local orchestration, TTS and playback remain deferred until implemented and verified.
+
+
+## Mac Local playback entry (2026-10-30)
+- With no menu-bar popover in Narrason Local, the user requested a clickable narration icon on the podcast/history page. Keep an explicit on-screen entry alongside global shortcuts; both must surface operation results on the visible playback page rather than only in Settings.
+- History recordings may play directly through the existing native audio adapter, independently of the old Node service. Do not label the offline engine probe as successful narration or imply new audio generation works before the local pipeline is implemented. Failed global shortcut registration must not leave the enable switch reporting success; shortcut editing must remain possible while disabled.
+
+
+## Mac embedded narration implementation (2026-10-30)
+- The user explicitly requires persona routing, oralization and Qwen TTS inside Narrason Local, independent of the old Server; a probe/stub or only adding buttons does not satisfy this request.
+- The first complete Mac implementation bundles the existing pipeline and a self-contained Node runtime as a per-request private App child process, with stdin/stdout IPC and inherited sandbox. No listener or service registration, no runtime dependency on old Node or its directory, no old `.env` access. Keep this implementation boundary explicit: full Swift rewrite and iOS engine integration remain later work.
+- Reuse actual production pipeline semantics and native continuous PCM playback. Read App-owned keys only for an explicit narration or live check, through system authorization; never include them in args, environment, disk payloads or logs. Publish shared-format history only after successful complete synthesis. Preserve the old service and production targets.
+
+
+## Mac Local podcast and player parity (2026-10-30)
+- The user explicitly requires the original Mac podcast/library and player layout, styling and interactions to be fully reproduced in Local. Reuse the existing library source, Markdown reader, Lucide artwork/resources, shared history rows, and compact 320-point floating glass player. Do not replace them with a simplified list or a full-width bottom player.
+- Keep recent/favorites/listen-later scopes, search/sort, Continue Listening, independent text-detail/play actions, original/script reading, favorite and protected deletion behavior. Adapt only model/execution dependencies for the App-owned engine. Keep no server/address settings in Local.
+- Preserve the explicitly requested clickable Narrason mark for clipboard narration. Pause visibility follows the existing shared mini-player host; document any future behavioral change separately.
+
+
+## Mac Local developer settings and shared run logs (2026-10-30)
+- Narrason Local has a fourth 开发者 page containing the original Web global engine/provider, oralization-rule, output/chunking and scheduling settings. Keep persona-owned settings on the existing persona page. Persist the App's independent configuration with validation/revision checks and backups; never write the old service configuration.
+- Preserve legacy listening host/port only as compatibility fields; no listener is enabled and Local UI has no server/address concept. Reuse the current configuration values.
+- Run logs belong to the new App's requests and synchronize through the user's selected Narrason iCloud Drive folder. Use immutable per-request metadata files at RunLogs/<deviceUUID>/<requestUUID>.json, allowing clients to publish independently and query all devices without overwriting one aggregate file. Never include keys, input text or full oralized text. The existing recording History directory remains separate.
+- Distinguish the common file contract from delivered client support: new Mac implements read/write; production Mac/iOS and Local iOS are not silently changed. Verify another device separately before claiming cross-device delivery.
+
+
+## Mac Local oralization rule order and narrator identity (2026-10-31)
+- Global oralization rules support explicit up/down sorting with the basic prerequisites fixed first. Preserve each rule's stable ID and text while moving; derive and persist the unified prompt in the same order. Sorting is prompt order, not a deterministic conflict-precedence mechanism.
+- Saved rules apply to the next newly generated narration with an immutable per-request configuration snapshot, without an App restart. Existing history replay and already-running narration keep their original script. Do not silently edit user-authored rule text.
+- Local's rewrite context must explicitly name the resolved persona even for automatic routing; Narrason identifies the platform/editor, not the speaker. Leading alias markers retain their selected alias. Whether to introduce the narrator or use first person remains governed by user rules, not a hidden universal opening template. Preserve production pipeline source.
+- Include configuration revision, ordered rule IDs/count and prompt hash (no prompt text) in new Local run logs so future rule-application investigations can identify the actual snapshot.
+
+
+## Mac Local compact rule editor (2026-10-31, supersedes per-rule editing/arrows)
+- The user rejected per-rule up/down/edit buttons. Use one 编辑/完成编辑 control above the full rule list. Outside edit mode show only compact read-only content; inside edit mode expose all subject/handling fields together, a drag handle and a delete control per row. Adding rules belongs to edit mode.
+- Combine the number and subject on one line, e.g. 规则一：标题、章节与普通段落; omit the redundant 内容 row. Use compact content-sized multiline fields instead of tall per-rule editors.
+- Every rule can be dragged by its handle, including the basic rule; this supersedes the earlier fixed-first restriction. Preserve stable IDs/text, update the derived prompt in the same order, and require the existing global 保存 to persist. Completing edit mode does not imply saving.
+
+
+## Mac Local edit/save and full-document import (2026-10-31, supersedes separate save/import/export)
+- Use one primary developer edit/save control: 编辑 when read-only; 完成编辑 while editing an unchanged draft; 保存 only after actual changes. Successful save returns to read-only; failure retains the draft. Remove separate rule edit and top-level JSON import/export controls from this page.
+- Put 批量导入 beside the bottom full oralization document. It opens that document for direct Markdown editing/paste. Save parses into the same ordered rule list and regenerates the execution prompt; no parallel saved prompt source. During bulk editing the card list is read-only. Track unsaved raw text in quit/restart protection.
+- Accept the existing copied full document, Markdown headings, or one plain rule. Preserve matched rule identities and all imported processing text; reject empty documents/sections. This user request explicitly supersedes the former prohibition on directly editing the full document. Keep unrelated personas/provider/credentials intact.
+
+## Device-local iOS configuration ownership (2026-10-31)
+- Narrason Local iOS preserves the existing podcast library, detail reading, floating player and text-input Shortcut flow. Remove service-address/connection/web-configuration controls; never require the old Narrason Server or a Mac relay at runtime.
+- Developer configuration editing exists only in Mac Local. iOS has a read-only persona catalog and consumes the Mac-published iCloud snapshot; it does not expose model, rule, voice or provider configuration editors.
+- Mac is the sole shared-configuration writer. Publish credential-free immutable revisions and a last-written HEAD under the selected shared Narrason folder. iOS verifies schema, revision and digest, caches the last valid version, and snapshots it per new request. Incomplete/unavailable cloud files must not erase working cached configuration or alter an active narration.
+- API Key storage/synchronization redesign is deferred. Keep device-local Keychain storage; never put secrets in the iCloud configuration. iOS settings may accept its own API Keys until a separate approved cross-device credential solution exists.
+- iOS publishes privacy-safe request logs to the common RunLogs directory without adding a developer/log UI. Preserve old production targets, bundles, extensions, installs and service behavior.
+
+## Local Control Center parity (2026-10-31)
+- Both Narrason Local apps retain the original 现在听 / 稍后听 Control Center actions using the supplied Narrason symbol assets. Embed Local-owned WidgetKit extensions with distinct Local bundle IDs and control kinds; do not redirect to the production apps or service.
+- 现在听 invokes the App-owned clipboard narration pipeline; 稍后听 saves to the existing shared library without generating or playing audio. Preserve the independent text-input Shortcut action.
+
+## Local Mac menu-bar restoration (2026-10-31)
+- Restore Narrason Local's persistent AppKit NSStatusItem with the existing template waveform artwork and one click to toggle a narrow popover. Keep the App window available independently; closing it does not quit the utility.
+- The popover contains only a larger primary 现在就读 action, compact 稍后读 and 打开 APP actions, and the original shared mini-player. Retain persona artwork, identity, character/time metadata and existing playback behavior; reuse the player rather than simplifying away its avatar or controls.
+- Now-read and save-for-later execute within the popover without opening the main window. Only the explicit open-app action (including player artwork) brings up the library. Keep configuration and service-management controls outside this popover.
+
+## Authorized Local mainline cutover (2026-10-31)
+- The user now explicitly authorizes promoting the device-local branch to the sole production mainline, replacing the legacy central-service product and consolidating existing history/settings. This supersedes the earlier separate-experiment/no-production-migration boundaries. Preserve rollback backups before replacement; never discard user records or overwrite newer Local settings with a stale server snapshot.
+- Audit feature parity before retiring old implementations. Mac's bundled per-request engine still imports server pipeline/schema/log modules; separate reusable engine code from HTTP/listener/lifecycle code before deleting service sources. Obsidian still uses the old service and must be accounted for before service shutdown.
+- Keep current Local persona/global settings authoritative, retain secret-free legacy snapshots, and merge completed history by UUID plus content verification with favorite preservation. Same-ID content conflicts must stop a merge. Do not treat an offline staging copy as an activated iCloud migration.
+
+## Complete Local product consolidation (2026-10-31)
+- The user explicitly authorizes finishing the Local cutover: embed voice template upload/playback, direct provider cloning and clone audition in Mac; package the reusable narration engine and runtime inside the App without a listener or managed service.
+- Keep shared configuration, reusable voice masters, persona assets, clone metadata and completed library data in the selected Narrason iCloud folder. Keep API Keys in device Keychain under the existing credential policy; never include secrets in JSON/configuration sync.
+- Obsidian is retired from the active product scope; do not block Apple consolidation on porting its engine. Preserve recoverable source/history before cleanup.
+- Validate iCloud packages and merge existing libraries without loss; consolidate Git into the Local mainline with a rollback backup and a normal fast-forward when ancestry permits. Never claim a Git update or data activation that the environment prevented.
+
+## App-only production mainline (2026-10-31)
+- The user reconfirmed that the mature local Apple Apps are the sole mainline and explicitly requested cleanup of the old Server strategy and final branch merge on GitHub. This supersedes earlier service/companion requirements and preservation of production service targets.
+- Active projects are clients/macos/NarrasonLocal and clients/ios/NarrasonLocal; shared platform implementations/assets live in clients/apple/NarrasonLocalShared. Do not restore the old service listeners, launchd installer, service-address settings, Obsidian client, or server-dependent Apple targets.
+- Keep engine/ independent of service adapters. The App bundles its runtime; build-time Node comes from NARRASON_NODE_BINARY or the invoking Node, and must be self-contained. Do not depend on an installed old Server for building or running.
+- Keep Sites source and its required handoff files as isolated compatibility artifacts. npm run build/check/test validate the App engine; native App builds use build:mac/build:ios. Completed library data and active installations are separate from a Git branch merge; do not modify or claim migration of them implicitly.

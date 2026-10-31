@@ -1,7 +1,7 @@
 // Run on macOS without a simulator:
 // swiftc -parse-as-library -module-cache-path /tmp/narrason-action-module-cache \
-//   clients/ios/Narrason/Shared/SharedTextActionError.swift \
-//   clients/ios/NarrasonActions/SharedTextInput.swift tests/ios-action-input.swift \
+//   clients/ios/NarrasonLocal/Sources/SharedTextActionError.swift \
+//   clients/apple/NarrasonLocalShared/IOS/SharedTextInput.swift tests/ios-action-input.swift \
 //   -o /tmp/narrason-action-input-tests && /tmp/narrason-action-input-tests
 import Foundation
 import UniformTypeIdentifiers

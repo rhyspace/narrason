@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 public struct TerminalHistoryEntry: Codable, Identifiable, Sendable {
     public let id: UUID
@@ -294,6 +295,8 @@ public struct TerminalHistoryStore: Sendable {
 
     private func importPackages(from source: URL, favorite: Bool = false) throws {
         guard source.standardizedFileURL != directory.standardizedFileURL else { return }
+        // Preflight the whole incoming tree before importing even the first package.
+        if !favorite { try validateImportTree(source) }
         if !favorite {
             let incoming = try readListenLater(at: source.appendingPathComponent(Self.listenLaterFile))
             if !incoming.isEmpty {
@@ -309,8 +312,10 @@ public struct TerminalHistoryStore: Sendable {
             }
         }
         guard FileManager.default.fileExists(atPath: source.path) else { return }
-        let legacy = source.appendingPathComponent("v1", isDirectory: true)
-        if FileManager.default.fileExists(atPath: legacy.path) { try importPackages(from: legacy, favorite: favorite) }
+        for name in ["v1", "History"] {
+            let legacy = source.appendingPathComponent(name, isDirectory: true)
+            if FileManager.default.fileExists(atPath: legacy.path) { try importPackages(from: legacy, favorite: favorite) }
+        }
         let packages = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -324,7 +329,14 @@ public struct TerminalHistoryStore: Sendable {
                 try coordinateWriting(coordinationRoot) { _ in
                     let root = favorite ? favoritesDirectory : directory
                     let destination = root.appendingPathComponent(Self.packageDirectoryName(for: entry), isDirectory: true)
-                    if (try? packageURL(for: entry)) != nil { return }
+                    if let existing = try? packageURL(for: entry) {
+                        try verifyIdenticalPackages(package, existing)
+                        if favorite, existing.deletingLastPathComponent() != favoritesDirectory {
+                            try FileManager.default.createDirectory(at: favoritesDirectory, withIntermediateDirectories: true)
+                            try FileManager.default.moveItem(at: existing, to: destination)
+                        }
+                        return
+                    }
                     if FileManager.default.fileExists(atPath: destination.appendingPathComponent("record.json").path) { return }
                     if FileManager.default.fileExists(atPath: destination.path) {
                         try FileManager.default.removeItem(at: destination)
@@ -339,6 +351,72 @@ public struct TerminalHistoryStore: Sendable {
                     try FileManager.default.copyItem(at: package.appendingPathComponent("record.json"), to: destination.appendingPathComponent("record.json"))
                 }
             }
+        }
+    }
+
+    /// Validate duplicates before publication. Reading an unavailable cloud file fails
+    /// the migration instead of silently treating it as an absent recording.
+    func validateImportTree(_ source: URL) throws {
+        guard FileManager.default.fileExists(atPath: source.path) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        var seen: [UUID: URL] = [:]
+        func walk(_ folder: URL) throws {
+            let children = try FileManager.default.contentsOfDirectory(at: folder,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            for child in children where !child.lastPathComponent.hasPrefix(".") {
+                let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard values.isSymbolicLink != true else { throw NarrasonTerminalError.service("历史迁移不接受符号链接。") }
+                guard values.isDirectory == true else { continue }
+                let marker = child.appendingPathComponent("record.json")
+                if FileManager.default.fileExists(atPath: marker.path) {
+                    let entry = try decoder.decode(TerminalHistoryEntry.self, from: Data(contentsOf: marker))
+                    for name in ["audio.pcm", "script.txt"] {
+                        guard FileManager.default.fileExists(atPath: child.appendingPathComponent(name).path) else {
+                            throw NarrasonTerminalError.service("历史录音尚未完整同步，未执行合并。")
+                        }
+                    }
+                    if let duplicate = seen[entry.id] { try verifyIdenticalPackages(child, duplicate) }
+                    seen[entry.id] = child
+                    if let existing = try? packageURL(for: entry) { try verifyIdenticalPackages(child, existing) }
+                } else if ["v1", "History", "Favorites"].contains(child.lastPathComponent) {
+                    try walk(child)
+                }
+            }
+        }
+        try withSelectedFolderAccess {
+            try walk(source)
+            if source.lastPathComponent == "History" {
+                let favorites = source.deletingLastPathComponent().appendingPathComponent("Favorites")
+                if FileManager.default.fileExists(atPath: favorites.path) { try walk(favorites) }
+            }
+        }
+    }
+
+    private func verifyIdenticalPackages(_ first: URL, _ second: URL) throws {
+        if first.standardizedFileURL == second.standardizedFileURL { return }
+        func hashes(_ package: URL) throws -> [String: String] {
+            var result: [String: String] = [:]
+            let canonical = package.resolvingSymlinksInPath()
+            guard let files = FileManager.default.enumerator(at: canonical,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else {
+                throw NarrasonTerminalError.service("无法读取历史录音。")
+            }
+            for case let file as URL in files {
+                let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values.isSymbolicLink != true else { throw NarrasonTerminalError.service("历史录音包含符号链接。") }
+                guard values.isRegularFile == true else { continue }
+                let handle = try FileHandle(forReadingFrom: file)
+                defer { try? handle.close() }
+                var hash = SHA256()
+                while let bytes = try handle.read(upToCount: 1024 * 1024), !bytes.isEmpty { hash.update(data: bytes) }
+                result[file.resolvingSymlinksInPath().pathComponents.dropFirst(canonical.pathComponents.count).joined(separator: "/")] = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            }
+            return result
+        }
+        let a = try hashes(first), b = try hashes(second)
+        guard a == b else {
+            throw NarrasonTerminalError.service("同一历史 UUID 的录音内容冲突，未覆盖任何已有记录。")
         }
     }
 
@@ -848,18 +926,18 @@ public struct TerminalHistoryStore: Sendable {
     }
 }
 
-final class TerminalHistoryRecording {
-    let id = UUID()
+public final class TerminalHistoryRecording {
+    public let id = UUID()
     let store: TerminalHistoryStore
     let staging: URL
     var handle: FileHandle?
-    var sampleRate = 0
+    public var sampleRate = 0
     var byteCount = 0
-    var script = ""
-    var title = ""
+    public var script = ""
+    public var title = ""
     var failure: String?
 
-    init(store: TerminalHistoryStore = TerminalHistoryStore()) {
+    public init(store: TerminalHistoryStore = TerminalHistoryStore()) {
         self.store = store
         staging = store.stagingDirectory.appendingPathComponent(".pending-" + id.uuidString.lowercased())
         do {
@@ -873,12 +951,12 @@ final class TerminalHistoryRecording {
         try? handle?.close()
         if FileManager.default.fileExists(atPath: staging.path) { try? FileManager.default.removeItem(at: staging) }
     }
-    func append(_ data: Data) {
+    public func append(_ data: Data) {
         guard failure == nil else { return }
         do { try handle?.write(contentsOf: data); byteCount += data.count }
         catch { failure = error.localizedDescription }
     }
-    func finish(request: TerminalSpeechRequest, statistics: TerminalTextStatistics?, resolvedPersonaID: String? = nil, effectiveSpeed: Double? = nil, effectiveCompression: Double? = nil, iconName: String? = nil, isFavorite: Bool = false) -> String? {
+    public func finish(request: TerminalSpeechRequest, statistics: TerminalTextStatistics?, resolvedPersonaID: String? = nil, effectiveSpeed: Double? = nil, effectiveCompression: Double? = nil, iconName: String? = nil, isFavorite: Bool = false) -> String? {
         do {
             if let failure { return failure }
             guard sampleRate > 0, byteCount > 0, byteCount % 2 == 0 else { return "收到的音频不完整" }

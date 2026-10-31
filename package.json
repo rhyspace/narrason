@@ -6,14 +6,17 @@
   "scripts": {
     "generate:terminal-core": "node clients/terminal-core/scripts/generate.mjs",
     "dev": "vite",
-    "dev:api": "tsx server/index.ts",
-    "start": "node dist/node/index.js",
-    "build": "npm run generate:terminal-core && vite build && tsc -p tsconfig.server.json && node scripts/prepare-sites-build.mjs",
-    "check": "npm run generate:terminal-core && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
-    "test": "npm run generate:terminal-core && tsc -p tsconfig.server.json && node --test tests/narrason.test.mjs tests/input-text.test.mjs tests/single-input.test.mjs tests/voice-deletion.test.mjs tests/persona-assets.test.mjs tests/server-installation.test.mjs",
+    "build": "npm run generate:terminal-core && node scripts/build-engine.mjs && npm run build:sites",
+    "check": "npm run generate:terminal-core && tsc -p tsconfig.engine.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs && python3 tests/local-cutover-test.py",
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
-    "build:menubar": "npm run generate:terminal-core && ./scripts/build-menubar-app.sh"
+    "build:app-engine": "node scripts/prepare-local-app-engine.mjs",
+    "check:local": "tsc -p tsconfig.engine.json --noEmit",
+    "test:local": "node scripts/build-engine.mjs --local-only && node --test tests/local-app-engine.test.mjs",
+    "build:sites": "vite build && node scripts/prepare-sites-build.mjs",
+    "build:mac": "xcodebuild -project clients/macos/NarrasonLocal/NarrasonLocal.xcodeproj -scheme NarrasonLocal -configuration Release -derivedDataPath build/macos build",
+    "build:ios": "xcodebuild -project clients/ios/NarrasonLocal/NarrasonLocal.xcodeproj -scheme NarrasonLocal -configuration Release -destination generic/platform=iOS -derivedDataPath build/ios build"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

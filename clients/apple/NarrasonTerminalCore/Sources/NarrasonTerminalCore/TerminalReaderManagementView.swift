@@ -38,12 +38,15 @@ public struct TerminalReaderManagementView: View {
     private let chooseAvatar: () -> Void
     private let chooseMaster: (String) -> Void
     private let beforeAudition: () -> Void
+    private let localSettingsOnly: Bool
     @State private var editing = false
 
     public init(store: TerminalReaderEditorModel, chooseAvatar: @escaping () -> Void,
-                chooseMaster: @escaping (String) -> Void, beforeAudition: @escaping () -> Void) {
+                chooseMaster: @escaping (String) -> Void, beforeAudition: @escaping () -> Void,
+                localSettingsOnly: Bool = false) {
         self.store = store; self.chooseAvatar = chooseAvatar
         self.chooseMaster = chooseMaster; self.beforeAudition = beforeAudition
+        self.localSettingsOnly = localSettingsOnly
     }
     @State private var search = ""
     @State private var editor = 0
@@ -63,6 +66,15 @@ public struct TerminalReaderManagementView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            if localSettingsOnly {
+                Text("人物配置保存在本机；模板资源、复刻和试听稍后接入。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+                Divider()
+            }
             if store.cloudVoiceDeletion.pendingCount > 0 {
                 HStack(alignment: .top, spacing: 12) {
                     Text(store.cloudVoiceDeletion.message).font(.caption).foregroundStyle(.orange)
@@ -90,17 +102,17 @@ public struct TerminalReaderManagementView: View {
         } message: { Text(store.error ?? "") }
         .confirmationDialog("删除这位朗读者？", isPresented: $removeReader) {
             Button("删除朗读者", role: .destructive) { store.deleteReader() }
-        } message: { Text("保存后会同步删除此人物不再被其他人物使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。至少保留一位朗读者；第一位为默认朗读者。") }
+        } message: { Text(localSettingsOnly ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后会同步删除此人物不再被其他人物使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。至少保留一位朗读者；第一位为默认朗读者。") }
         .confirmationDialog("删除这个音色？", isPresented: Binding(get: { removeClone != nil }, set: { if !$0 { removeClone = nil } })) {
             Button("删除音色", role: .destructive) {
                 if let item = removeClone { store.updateSound(item.soundID) { $0.removeClone(item.voiceID, model: item.model) } }
                 removeClone = nil
             }
             Button("取消", role: .cancel) { removeClone = nil }
-        } message: { Text("保存后删除云端音色，无法撤销。本地模板录音会保留；仍被其他人物使用的音色不会从云端删除。") }
+        } message: { Text(localSettingsOnly ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后删除云端音色，无法撤销。本地模板录音会保留；仍被其他人物使用的音色不会从云端删除。") }
         .confirmationDialog("删除这组声音？", isPresented: Binding(get: { removeSound != nil }, set: { if !$0 { removeSound = nil } })) {
             Button("删除声音", role: .destructive) { if let id = removeSound { store.deleteSound(id) }; removeSound = nil }
-        } message: { Text("保存后会同步删除这组声音不再被其他人物或声音使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。删除当前声音后使用剩余的第一组；至少保留一组。") }
+        } message: { Text(localSettingsOnly ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后会同步删除这组声音不再被其他人物或声音使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。删除当前声音后使用剩余的第一组；至少保留一组。") }
         .confirmationDialog("放弃未保存的修改并重新载入？", isPresented: $confirmReload) {
             Button("放弃修改并载入", role: .destructive) { Task { await store.reload() } }
         }
@@ -300,14 +312,14 @@ public struct TerminalReaderManagementView: View {
                 }
                 Spacer(minLength: 6)
                 #if os(macOS)
-                Button("完整预览", systemImage: "play.circle") { audition { await store.previewReader() } }.disabled(store.isBusy)
+                Button("完整预览", systemImage: "play.circle") { audition { await store.previewReader() } }.disabled(store.isBusy || localSettingsOnly)
                 #endif
                 Button(store.isDirty ? "保存修改" : "已保存") { Task { await store.save() } }
                     .buttonStyle(.borderedProminent).disabled(!store.isDirty || store.isBusy)
                     .keyboardShortcut("s", modifiers: .command)
                 Menu {
                     #if os(iOS)
-                    Button("完整预览", systemImage: "play.circle") { audition { await store.previewReader() } }
+                    Button("完整预览", systemImage: "play.circle") { audition { await store.previewReader() } }.disabled(localSettingsOnly)
                     #endif
                     Button("删除朗读者", role: .destructive) { removeReader = true }.disabled(store.readers.count <= 1)
                 } label: { Image(systemName: "ellipsis") }.fixedSize().disabled(store.isBusy)
@@ -473,9 +485,9 @@ public struct TerminalReaderManagementView: View {
                             }
                         }
                         HStack {
-                            Button(sound.hasMaster ? "替换录音" : "上传录音") { chooseMaster(sound.id) }
+                            Button(sound.hasMaster ? "替换录音" : "上传录音") { chooseMaster(sound.id) }.disabled(localSettingsOnly)
                             Spacer()
-                            Button("试听模板", systemImage: "play.fill") { audition { await store.playMaster(sound.id) } }.disabled(!sound.hasMaster)
+                            Button("试听模板", systemImage: "play.fill") { audition { await store.playMaster(sound.id) } }.disabled(!sound.hasMaster || localSettingsOnly)
                         }
                         Text("支持 WAV、MP3、M4A，最大 20 MB。模板独立保留，每组声音分别复刻 3.1 Flash、3.0 Flash 与 3.0 Plus。") .font(.caption).foregroundStyle(.secondary)
                         readerSwitch("复刻时归一化模板音量", isOn: Binding(get: { sound.normalizeVolume }, set: { value in store.updateSound(sound.id) { $0.normalizeVolume = value } }))
@@ -511,10 +523,10 @@ public struct TerminalReaderManagementView: View {
                                 }
                                 HStack {
                                     Button(voices.isEmpty ? "生成音色" : "再次生成") { Task { await store.clone(sound.id, model: voiceModel) } }
-                                        .disabled(!sound.hasMaster)
+                                        .disabled(!sound.hasMaster || localSettingsOnly)
                                     Spacer()
                                     Button("试听", systemImage: "play.fill") { audition { await store.previewSound(sound.id, model: voiceModel) } }
-                                        .disabled(sound.voiceID(voiceModel).isEmpty)
+                                        .disabled(sound.voiceID(voiceModel).isEmpty || localSettingsOnly)
                                     if voices.count == 1, let voice = voices.first {
                                         Button { removeClone = (sound.id, voiceModel, voice.id) } label: { Image(systemName: "trash").foregroundStyle(.secondary) }
                                             .help("删除这个音色")
