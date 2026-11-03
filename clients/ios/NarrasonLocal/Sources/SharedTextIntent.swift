@@ -5,13 +5,13 @@ import Foundation
 /// to the containing app, which owns the existing streaming task and player.
 struct NarrateSharedTextIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "朗读"
-    static let openAppWhenRun = true
+    static let openAppWhenRun = false
     static let isDiscoverable = false
 
     @Parameter(title: "文字") var text: String
 
     @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .foreground }
+    static var supportedModes: IntentModes { .background }
 
     init() {}
     init(text: String) { self.text = text }
@@ -64,10 +64,10 @@ struct SaveSharedTextForLaterIntent: AppIntent {
 
 struct NarrateSharedFileIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "朗读文件"
-    static let openAppWhenRun = true
+    static let openAppWhenRun = false
     static let isDiscoverable = false
     @Parameter(title: "文件") var file: IntentFile
-    @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+    @available(iOS 26.0, *) static var supportedModes: IntentModes { .background }
     init() {}
     init(file: IntentFile) { self.file = file }
     @MainActor func perform() async throws -> some IntentResult {

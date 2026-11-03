@@ -81,7 +81,7 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         let editItem = NSMenuItem(); editItem.submenu = edit; menu.addItem(editItem)
         NSApp.mainMenu = menu
         configureMenuBar()
-        showWindow()
+        // An intent may launch the app in the background; present UI only on user action.
     }
 
     private func configureMenuBar() {

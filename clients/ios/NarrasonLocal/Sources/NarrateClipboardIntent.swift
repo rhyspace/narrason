@@ -1,15 +1,15 @@
 import AppIntents
 import Foundation
 
-/// A separate, explicitly user-triggered clipboard action. The original text
-/// intent remains non-opening for Get Clipboard -> Narrate with Narrason.
+/// User-triggered background playback. Clipboard access remains subject to
+/// system paste authorization; Get Clipboard -> Narrate remains available.
 struct NarrateClipboardIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "现在听"
-    static let description = IntentDescription("打开 Narrason，读取刚复制的文字并立即开始朗读。首次使用可能需要允许粘贴。")
-    static let openAppWhenRun = true
+    static let description = IntentDescription("读取刚复制的文字并在后台开始朗读。首次使用可能需要允许粘贴。")
+    static let openAppWhenRun = false
 
     @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .foreground }
+    static var supportedModes: IntentModes { .background }
 
     @MainActor
     func perform() async throws -> some IntentResult {

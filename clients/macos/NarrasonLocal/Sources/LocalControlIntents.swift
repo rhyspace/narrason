@@ -4,9 +4,9 @@ import AppKit
 @available(macOS 26.0, *)
 struct NarrateClipboardControlIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "现在听"
-    static let description = IntentDescription("打开 Narrason，读取刚复制的文字并立即开始朗读。")
-    static let openAppWhenRun = true
-    static var supportedModes: IntentModes { .foreground }
+    static let description = IntentDescription("读取刚复制的文字并在后台开始朗读。")
+    static let openAppWhenRun = false
+    static var supportedModes: IntentModes { .background }
 
     @MainActor
     func perform() async throws -> some IntentResult {
