@@ -423,8 +423,8 @@ final class NarrationManager: ObservableObject {
             guard let self, !self.player.isPlaying, self.generationTask != nil else { return }
             self.cancelGeneration(reason: .pauseTimeout)
             self.currentRequest = nil
-            self.player.stop(notify: false)
-            self.state = .idle
+            // Release the idle synthesis task, but retain received audio for resume.
+            self.player.finishPCMStream()
             self.connectionState = .disconnected
         }
     }

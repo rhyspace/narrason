@@ -1,25 +1,25 @@
 import SwiftUI
 
-/// Apple mini-players follow actual playback, independently of loaded audio or generation.
+/// Keep the player visible while audio is loaded, including while paused.
 /// Playback managers remain owned by the platform adapter when this view hides its player.
 public struct TerminalMiniPlayerHost<Player: View, Idle: View>: View {
-    private let isPlaying: Bool
+    private let isPlayerVisible: Bool
     private let player: Player
     private let idle: Idle
 
-    public init(isPlaying: Bool, @ViewBuilder player: () -> Player, @ViewBuilder idle: () -> Idle) {
-        self.isPlaying = isPlaying
+    public init(isPlayerVisible: Bool, @ViewBuilder player: () -> Player, @ViewBuilder idle: () -> Idle) {
+        self.isPlayerVisible = isPlayerVisible
         self.player = player()
         self.idle = idle()
     }
 
     public var body: some View {
-        if isPlaying { player } else { idle }
+        if isPlayerVisible { player } else { idle }
     }
 }
 
 extension TerminalMiniPlayerHost where Idle == EmptyView {
-    public init(isPlaying: Bool, @ViewBuilder player: () -> Player) {
-        self.init(isPlaying: isPlaying, player: player, idle: { EmptyView() })
+    public init(isPlayerVisible: Bool, @ViewBuilder player: () -> Player) {
+        self.init(isPlayerVisible: isPlayerVisible, player: player, idle: { EmptyView() })
     }
 }

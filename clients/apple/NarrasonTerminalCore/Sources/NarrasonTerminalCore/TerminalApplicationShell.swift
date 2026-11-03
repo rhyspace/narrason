@@ -13,15 +13,15 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
     private let readers: Readers
     private let settings: Settings
     private let player: Player
-    private let isPlaying: Bool
+    private let isPlayerVisible: Bool
     public static var accent: Color { Color(red: 103 / 255, green: 86 / 255, blue: 232 / 255) }
 
-    public init(section: Binding<TerminalApplicationSection>, isPlaying: Bool, @ViewBuilder brand: () -> Brand,
+    public init(section: Binding<TerminalApplicationSection>, isPlayerVisible: Bool, @ViewBuilder brand: () -> Brand,
                 @ViewBuilder actions: () -> Actions, @ViewBuilder library: () -> Library,
                 @ViewBuilder readers: () -> Readers, @ViewBuilder settings: () -> Settings,
                 @ViewBuilder player: () -> Player) {
         _section = section
-        self.isPlaying = isPlaying
+        self.isPlayerVisible = isPlayerVisible
         self.brand = brand(); self.actions = actions(); self.library = library()
         self.readers = readers(); self.settings = settings(); self.player = player()
     }
@@ -96,7 +96,7 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) {
-            TerminalMiniPlayerHost(isPlaying: isPlaying) { player }
+            TerminalMiniPlayerHost(isPlayerVisible: isPlayerVisible) { player }
         }
     }
 

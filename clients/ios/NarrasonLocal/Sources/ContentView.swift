@@ -24,7 +24,7 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TerminalApplicationShell(section: $section, isPlaying: player.isPlaying) {
+        TerminalApplicationShell(section: $section, isPlayerVisible: player.isLoaded) {
             TerminalApplicationBrand(status: connectionStatus, description: connectionDescription)
         } actions: {
             EmptyView()

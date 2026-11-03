@@ -10,12 +10,12 @@ enum LocalApplicationSection: String, CaseIterable, Identifiable {
 
 struct LocalApplicationShell<Brand: View, Actions: View, Library: View, Readers: View, Settings: View, Developer: View, Player: View>: View {
     @Binding var section: LocalApplicationSection
-    let isPlaying: Bool
+    let isPlayerVisible: Bool
     let brand: Brand, actions: Actions, library: Library, readers: Readers, settings: Settings, developer: Developer, player: Player
-    init(section: Binding<LocalApplicationSection>, isPlaying: Bool, @ViewBuilder brand: () -> Brand,
+    init(section: Binding<LocalApplicationSection>, isPlayerVisible: Bool, @ViewBuilder brand: () -> Brand,
          @ViewBuilder actions: () -> Actions, @ViewBuilder library: () -> Library, @ViewBuilder readers: () -> Readers,
          @ViewBuilder settings: () -> Settings, @ViewBuilder developer: () -> Developer, @ViewBuilder player: () -> Player) {
-        _section = section; self.isPlaying = isPlaying; self.brand = brand(); self.actions = actions(); self.library = library()
+        _section = section; self.isPlayerVisible = isPlayerVisible; self.brand = brand(); self.actions = actions(); self.library = library()
         self.readers = readers(); self.settings = settings(); self.developer = developer(); self.player = player()
     }
     var body: some View {
@@ -42,7 +42,7 @@ struct LocalApplicationShell<Brand: View, Actions: View, Library: View, Readers:
                 settings.pageVisible(section == .settings)
                 developer.pageVisible(section == .developer)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .bottom) { TerminalMiniPlayerHost(isPlaying: isPlaying) { player } }
+                .overlay(alignment: .bottom) { TerminalMiniPlayerHost(isPlayerVisible: isPlayerVisible) { player } }
         }.tint(LibraryTheme.accent)
     }
 }
