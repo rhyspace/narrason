@@ -6,9 +6,9 @@ import test from 'node:test';
 
 // Run against the actual distributable, not just the Swift source. A host-only
 // SwiftPM binary used to pass compile checks while shipping no Mac control.
-for (const [platform, variable, action] of [
-  ['macOS', 'NARRASON_MAC_CONTROLS_APP', ['SaveClipboardForLaterControlIntent', 'NarrateClipboardControlIntent']],
-  ['iOS', 'NARRASON_IOS_CONTROLS_APP', ['SaveClipboardForLaterIntent', 'NarrateClipboardIntent']],
+for (const [platform, variable, actions] of [
+  ['macOS', 'NARRASON_MAC_CONTROLS_APP', { SaveClipboardForLaterControlIntent: true, NarrateClipboardControlIntent: false }],
+  ['iOS', 'NARRASON_IOS_CONTROLS_APP', { SaveClipboardForLaterIntent: false, NarrateClipboardIntent: false }],
 ]) {
   const app = process.env[variable];
   test(`${platform} embeds both controls, matching host actions and brand symbols`, { skip: !app }, () => {
@@ -23,9 +23,9 @@ for (const [platform, variable, action] of [
     for (const path of [host, content]) {
       const resources = platform === 'macOS' ? join(path, 'Resources') : path;
       const metadata = JSON.parse(readFileSync(join(resources, 'Metadata.appintents', 'extract.actionsdata'), 'utf8'));
-      for (const name of action) {
+      for (const [name, opensApp] of Object.entries(actions)) {
         assert.ok(metadata.actions[name], `${path} must declare ${name}`);
-        assert.equal(metadata.actions[name].openAppWhenRun, true);
+        assert.equal(metadata.actions[name].openAppWhenRun, opensApp, `${name} foreground setting`);
       }
     }
     const resources = platform === 'macOS' ? join(content, 'Resources') : content;
