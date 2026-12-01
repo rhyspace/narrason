@@ -1,3 +1,4 @@
+import NarrasonEngineCore
 import AppKit
 import SwiftUI
 import NarrasonTerminalCore
@@ -11,7 +12,8 @@ struct LocalDeveloperView: View {
     @State private var revision = ""
     @State private var loaded = false
     @State private var baselineDraft: TerminalConfigurationValue = .object([:])
-    private var dirty: Bool { draft != baselineDraft || (bulkEditing && bulkText != LocalOralizationRules.prompt(draft["oralization", "rules"].array)) }
+    private var allRulesDocument: String { LocalOralizationRules.prompt(draft["oralization", "rules"].array, includeDisabled: true) }
+    private var dirty: Bool { draft != baselineDraft || (bulkEditing && bulkText != allRulesDocument) }
     @State private var busy = false
     @State private var notice: String?
     @State private var editingRules = false
@@ -117,7 +119,7 @@ struct LocalDeveloperView: View {
     private var oralization: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("处理流程与逻辑").font(.headline)
-            Text("排序后需点击顶部保存；保存后的新生成请求立即使用新规则，无需重启。历史重播与正在进行的请求保持原稿。规则按列表顺序发送，排序不代表规则之间具有强制优先级。")
+            Text("规则可随时开关。点击顶部保存后，新请求按列表顺序使用已开启的规则。下方统一口语化文档实时预览将使用的规则。")
                 .font(.caption).foregroundStyle(.secondary)
             Text("原文 → 一次集成的 LLM 改写 → Qwen Audio TTS → 连续播放")
             Text("12,000 字符以内提交全文；超长文档优先按标题、自然段组织章节。每个单元使用一次 SSE 请求，完整句持续提交到同一 Qwen WebSocket 任务，收到 PCM 后立即播放。章节之间携带上一单元的衔接结尾，不按固定 500 字拆分改写。")
@@ -149,7 +151,7 @@ struct LocalDeveloperView: View {
                 Spacer()
                 if !bulkEditing {
                     Button("批量导入") {
-                        bulkText = LocalOralizationRules.prompt(draft["oralization", "rules"].array)
+                        bulkText = allRulesDocument
                         bulkEditing = true; editingRules = true; draggingRule = nil
                     }.disabled(busy).accessibilityIdentifier("bulk-import-rules")
                 }
@@ -194,6 +196,23 @@ struct LocalDeveloperView: View {
                     Text(rule["subject"].string).fontWeight(.semibold)
                     Spacer(minLength: 0)
                 }
+                Toggle("启用", isOn: Binding(
+                    get: { draft["oralization", "rules"].array.first { $0["id"].string == id }?["enabled"].bool != false },
+                    set: { enabled in
+                        var rules = draft["oralization", "rules"].array
+                        guard let index = rules.firstIndex(where: { $0["id"].string == id }) else { return }
+                        var fields = rules[index].object
+                        let original = baselineDraft["oralization", "rules"].array.first { $0["id"].string == id }
+                        let originalValue = original?.object["enabled"]
+                        fields["enabled"] = enabled == (originalValue?.bool ?? true) ? originalValue : .bool(enabled)
+                        rules[index] = .object(fields)
+                        setRules(rules)
+                    }
+                ))
+                .toggleStyle(.switch)
+                .fixedSize()
+                .disabled(busy)
+                .accessibilityLabel("启用规则：" + rule["subject"].string)
             }
             if editingRules && !bulkEditing {
                 TextField("处理方式", text: ruleText(index, "handling"), axis: .vertical)
@@ -256,11 +275,9 @@ struct LocalDeveloperView: View {
         guard !model.readers.isDirty else { notice = "请先保存或放弃人物页草稿，再保存全局配置。"; return }
         busy = true; defer { busy = false }
         do {
-            if bulkEditing { setRules(try LocalOralizationRules.parse(bulkText, existing: draft["oralization", "rules"].array)) }
+            if bulkEditing && bulkText != allRulesDocument { setRules(try LocalOralizationRules.parse(bulkText, existing: draft["oralization", "rules"].array)) }
             derivePrompt()
-            try await BundledNarrationEngine().run(payload: JSONEncoder().encode(TerminalConfigurationValue.object(["operation": .string("validate"), "config": draft]))) { event in
-                if event["type"] as? String == "error" { throw TerminalReaderError(event["message"] as? String ?? "配置校验失败") }
-            }
+            try NativeEngineConfiguration.validate(draft)
             try await model.repository.saveGlobalConfiguration(draft, baselineRevision: revision)
             bulkEditing = false; editingRules = false; bulkText = ""
             await load(); await model.refreshPresentationConfiguration()

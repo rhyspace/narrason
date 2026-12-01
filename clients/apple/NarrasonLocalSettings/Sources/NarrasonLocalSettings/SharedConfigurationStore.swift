@@ -1,15 +1,18 @@
 import Foundation
 import CryptoKit
+import NarrasonLibraryCore
 import NarrasonTerminalCore
 
 /// Mac is the sole writer. Immutable versions plus HEAD-last publication keep
 /// partially downloaded iCloud files from replacing a last-known-good snapshot.
 public struct SharedConfigurationStore: Sendable {
     public let root: URL
+    private let context: LibraryContext?
     private let coordinated: Bool
-    public init(root: URL) { self.root = root; coordinated = true }
+    public init(root: URL) { self.root = root; coordinated = true; context = nil }
+    public init(context: LibraryContext) { self.context = context; root = context.root; coordinated = true }
     // Deterministic filesystem tests cannot talk to the host's coordination daemon.
-    init(testRoot: URL) { root = testRoot; coordinated = false }
+    init(testRoot: URL) { root = testRoot; coordinated = false; context = nil }
     private struct Head: Codable { let schema: Int; let revision: String; let sha256: String }
     public static func validated(_ data: Data) throws -> TerminalReaderConfiguration {
         guard data.count < 32 * 1024 * 1024 else { throw TerminalReaderError("配置文件过大。") }
@@ -33,44 +36,58 @@ public struct SharedConfigurationStore: Sendable {
         return config
     }
     public func publish(_ data: Data) throws -> String {
-        let config = try Self.validated(data)
-        let revision = config.revision!
-        try access {
-            let directory = root.appendingPathComponent("Config/local-v1", isDirectory: true)
-            let versions = directory.appendingPathComponent("revisions", isDirectory: true)
-            try FileManager.default.createDirectory(at: versions, withIntermediateDirectories: true)
-            let file = versions.appendingPathComponent(revision + ".json")
-            try coordinate(file, writing: true) { url in
-                if FileManager.default.fileExists(atPath: url.path) {
-                    guard try Data(contentsOf: url) == data else { throw TerminalReaderError("配置版本冲突，未覆盖共享文件。") }
-                } else { try data.write(to: url, options: .atomic) }
-            }
-            let head = Head(schema: 1, revision: revision, sha256: Self.hash(data))
-            try coordinate(directory.appendingPathComponent("HEAD.json"), writing: true) {
-                try JSONEncoder().encode(head).write(to: $0, options: .atomic)
-            }
-        }
+        try access(writing: true) { try publishRaw(data) }
+    }
+    private func publishRaw(_ data: Data) throws -> String {
+        let config = try Self.validated(data), revision = config.revision!
+        let directory = root.appendingPathComponent("Config/local-v1", isDirectory: true)
+        let versions = directory.appendingPathComponent("revisions", isDirectory: true)
+        try FileManager.default.createDirectory(at: versions, withIntermediateDirectories: true)
+        let file = versions.appendingPathComponent(revision + ".json")
+        if FileManager.default.fileExists(atPath: file.path) {
+            guard try Data(contentsOf: file) == data else { throw TerminalReaderError("配置版本冲突，未覆盖共享文件。") }
+        } else { try data.write(to: file, options: .atomic) }
+        let head = Head(schema: 1, revision: revision, sha256: Self.hash(data))
+        try JSONEncoder().encode(head).write(to: directory.appendingPathComponent("HEAD.json"), options: .atomic)
         return revision
     }
-    public func read() throws -> Data {
-        try access {
-            let directory = root.appendingPathComponent("Config/local-v1")
-            let headData: Data = try coordinate(directory.appendingPathComponent("HEAD.json"), writing: false) { try Data(contentsOf: $0) }
-            let head = try JSONDecoder().decode(Head.self, from: headData)
-            guard head.schema == 1, UUID(uuidString: head.revision) != nil else { throw TerminalReaderError("共享配置索引无效。") }
-            let file = directory.appendingPathComponent("revisions/" + head.revision + ".json")
-            if (try? file.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true { try? FileManager.default.startDownloadingUbiquitousItem(at: file) }
-            let data: Data = try coordinate(file, writing: false) { try Data(contentsOf: $0) }
-            guard Self.hash(data) == head.sha256, try Self.validated(data).revision == head.revision else { throw TerminalReaderError("配置尚未完整同步，保留上次可用版本。") }
-            return data
+    public func saveGlobal(_ config: TerminalConfigurationValue, baselineRevision: String) throws {
+        try access(writing: true) {
+            let latest = try Self.validated(readRaw())
+            guard latest.revision == baselineRevision else { throw TerminalReaderError("资料库或配置已变化，未保存全局设置。") }
+            try LocalConfigurationRepository.rejectCredentials(config)
+            var next = latest.value
+            for key in ["engine", "provider", "oralization", "output", "chunking", "server"] { next[key] = config[key] }
+            let value = TerminalConfigurationValue.object(["config": next, "configRevision": .string(UUID().uuidString)])
+            _ = try publishRaw(JSONEncoder().encode(value))
         }
     }
+    public func readConfiguration() throws -> TerminalReaderConfiguration { try Self.validated(read()) }
+    public func read() throws -> Data { try access(writing: false) { try readRaw() } }
+    private func readRaw() throws -> Data {
+        let directory = root.appendingPathComponent("Config/local-v1")
+        let head = try JSONDecoder().decode(Head.self, from: Data(contentsOf: directory.appendingPathComponent("HEAD.json")))
+        guard head.schema == 1, UUID(uuidString: head.revision) != nil else { throw TerminalReaderError("共享配置索引无效。") }
+        let file = directory.appendingPathComponent("revisions/" + head.revision + ".json")
+        if (try? file.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem) == true { try? FileManager.default.startDownloadingUbiquitousItem(at: file) }
+        let data = try Data(contentsOf: file)
+        guard Self.hash(data) == head.sha256, try Self.validated(data).revision == head.revision else { throw TerminalReaderError("配置尚未完整同步，保留上次可用版本。") }
+        var base = try Self.validated(data)
+        if let context { base.bindLibrary(context.id, base: head.revision) }
+        let merged = try SharedReaderStore(root: root, coordinated: false).overlay(base)
+        if context == nil, merged.value == base.value { return data }
+        return try JSONEncoder().encode(merged.envelope)
+    }
     private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-    private func access<T>(_ operation: () throws -> T) rethrows -> T {
+    private func access<T>(writing: Bool, _ operation: () throws -> T) throws -> T {
+        if let context { return try context.withAccess(writing: writing) { _ in try operation() } }
         let granted = root.startAccessingSecurityScopedResource()
         defer { if granted { root.stopAccessingSecurityScopedResource() } }
-        return try operation()
+        // First publication may be to a new legacy/test root.
+        if writing { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+        return try coordinate(root, writing: writing) { _ in try operation() }
     }
+
     private func coordinate<T>(_ url: URL, writing: Bool, operation: (URL) throws -> T) throws -> T {
         if !coordinated { return try operation(url) }
         var coordinationError: NSError?
@@ -86,19 +103,6 @@ public struct SharedConfigurationStore: Sendable {
 }
 
 public enum LocalSharedFolder {
-    /// Bookmarks remain private to each app, while the selected Narrason folder is shared.
-    public static func selected() throws -> URL {
-        let defaults = UserDefaults.standard
-        let data = defaults.data(forKey: "NarrasonLocal.runLogs.folder") ?? defaults.data(forKey: "Narrason.history.selectedFolderBookmark")
-        guard let data else { throw TerminalReaderError("请选择 Mac 和 iPhone 共用的 iCloud Drive / Narrason 文件夹。") }
-        var stale = false
-        #if os(macOS)
-        let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI]
-        #else
-        let options: URL.BookmarkResolutionOptions = [.withoutUI]
-        #endif
-        let url = try URL(resolvingBookmarkData: data, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
-        guard !stale else { throw TerminalReaderError("共享文件夹授权已过期，请重新选择。") }
-        return url
-    }
+    public static func context() throws -> LibraryContext { try LibrarySelection.current() }
+    public static func selected() throws -> URL { try context().root }
 }

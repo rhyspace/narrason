@@ -54,7 +54,7 @@ When implementing from a selected generated mock, treat that image as the source
 - Narrason is single-user and has no first-run login or access-token authentication; opening the browser goes directly to settings, and its local `/api/*` and `/v1/*` routes do not require a Bearer token.
 - Audio output exposes only Qwen-native `mp3`, `pcm`, `wav`, and `opus`. Request the continuous WebSocket audio stream directly in the selected format and preserve that encoding without local merge or transcoding. Expose bitrate only for Opus, and do not expose a channel setting that the provider API cannot honor. FFmpeg availability is informational and must not gate readiness for the WebSocket path.
 - The native companion is a macOS menu-bar utility, not a second settings surface. It monitors the local service, opens the existing web configuration, keeps an in-memory cache of the five most recently copied unique text items, sends the selected item through the complete `/v1/audio/speech` pipeline, and provides a compact player for the returned narration. New clipboard text moves to the front and becomes selected by default; selecting an older cached item affects only the next request. Never persist cached clipboard text to disk.
-- The menu-bar item uses one click path to open/close its popover; do not split left and right click. The popover has four compact sections: service identity/status on the left plus a centered brand-icon narration control and recent-clipboard selector on the right, mini player with the generated oralization subtitle plus two-line progress metadata, per-request voice/compression/speed controls, and web configuration/restart/quit actions. The centered icon visibly stays pressed while narration is generating or playing.
+- Left-clicking the menu-bar item opens or closes its popover. Right-clicking triggers the same clipboard narration action as the global narration shortcut without opening the popover. The popover has four compact sections: service identity/status on the left plus a centered brand-icon narration control and recent-clipboard selector on the right, mini player with the generated oralization subtitle plus two-line progress metadata, per-request voice/compression/speed controls, and web configuration/restart/quit actions. The centered icon visibly stays pressed while narration is generating or playing.
 - Keep the companion popover narrow. Put Narrason and the service-status dot/text together on the left of the centered narration icon, with the recent-clipboard selector on the right. The centered narration icon always starts the selected cached text (or cancels an active generation); only the mini-player controls pause, resume, seek, or replay the last generated audio. At the progress control's trailing edge, show time above and only input/output characters below; do not show stage, TTFA, RTF, total duration, or a separate information panel.
 - Every per-request setting control must visibly state its current selected value as plain inline text, for example `音色：李易` followed only by a trailing downward chevron; do not add leading icons or “当前” labels.
 - In the macOS menu-bar popover, the persona/compression/speed dropdowns must stay compact: size each menu to its visible content (with a reasonable persona-name cap), show a selected-menu hover inversion, and make the whole highlighted option row clickable.
@@ -428,6 +428,8 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 
 ## iOS Action extensions (2026-10-21)
 - Add two separate Action extensions in the system share sheet's action list: 朗读 and 稍后听. Match the corresponding Control Center icons using the same Narrason silhouette and clock badge assets; these actions use explicitly shared content rather than reading the clipboard.
+- File/share actions use the exact Narrason black-and-white silhouette with matching play/clock badges, including their system action-list icons and in-extension header. Package each extension's dedicated icon catalog; do not fall back to generic system icons or a purple app icon. Reconfirmed by the user on 2026-11-03.
+- Share extension execution must explicitly hand off to the main App before synthesis: use the public Open In document flow with the bounded, transient `com.narrason.shared-input` envelope. Do not rely on a generic Action extension's `Button(intent:)` to route an AudioPlaybackIntent into the main process. Keep the extra system app choice visible in the button/caption, preserve save-only behavior, and show receiving/extraction failures in the app. Main-app background audio and share-extension process execution are separate lifecycle concerns; do not claim background generation or a real-device share flow is verified by a successful Simulator file-open test.
 - Shared text reuses the app's existing streaming narration and coordinated 稍后听 storage. Save-only actions never start synthesis or interrupt playback. Preserve automatic request settings and Latest Request Wins.
 - Keep incoming text, web links and files distinct. Implement text first; URL body extraction and file conversion are separate follow-up work. Never pass a bare URL, file path, or webpage title off as the article body.
 
@@ -508,6 +510,8 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Put 批量导入 beside the bottom full oralization document. It opens that document for direct Markdown editing/paste. Save parses into the same ordered rule list and regenerates the execution prompt; no parallel saved prompt source. During bulk editing the card list is read-only. Track unsaved raw text in quit/restart protection.
 - Accept the existing copied full document, Markdown headings, or one plain rule. Preserve matched rule identities and all imported processing text; reject empty documents/sections. This user request explicitly supersedes the former prohibition on directly editing the full document. Keep unrelated personas/provider/credentials intact.
 
+- Every oralization rule, including the basic rule, has an enable switch available outside edit mode. Existing rules without a switch value and newly added rules start enabled. Persist switch changes through the existing Save action. The execution preview and new requests use enabled rules only. Bulk editing still includes disabled rules and preserves the state of matched rules.
+
 ## Device-local iOS configuration ownership (2026-10-31)
 - Narrason Local iOS preserves the existing podcast library, detail reading, floating player and text-input Shortcut flow. Remove service-address/connection/web-configuration controls; never require the old Narrason Server or a Mac relay at runtime.
 - Developer configuration editing exists only in Mac Local. iOS has a read-only persona catalog and consumes the Mac-published iCloud snapshot; it does not expose model, rule, voice or provider configuration editors.
@@ -546,3 +550,85 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Put the Narrason identity and 播客 / 朗读 / 设置 in the system Vertical Bar, along the same edge as Dynamic Island and the status indicators. Stack these items in the native Liquid Glass toolbar and give the icons accessible titles.
 - On the unfolded inner display, keep the podcast list on the left and open the selected 原文 / 口播稿 on the right when both columns fit. On the folded Duo, keep the system Vertical Bar visible while opening a single-pane reading page. Other narrow windows use the reading navigation stack. Keep the selected recording and text tab across layout changes.
 - On iPhone Duo, keep the system Vertical Bar visible over the full-width reader editor, including on the folded screen. Give the directory actions distinct touch targets. Stack the reader ID below the avatar controls when they cannot fit side by side.
+
+## Unified Narrason name (2026-10-31)
+- The user renamed the local Apple product and both Xcode projects/schemes to Narrason. The retired server-based Mac App is to be removed. Keep existing local bundle IDs and stored preferences to preserve current data and shortcuts unless a deliberate migration is implemented.
+
+## iOS reader editing (2026-11-01)
+- The user requires iOS to support the full reader/persona settings, including sound templates, cloning and audition. Only developer settings remain Mac-only. This supersedes the previous read-only persona catalog and Mac-only persona editing policy. Implement cross-device writes with conflict protection; never silently overwrite newer settings or lose clone receipts.
+
+## Shared reader settings implementation (2026-11-01)
+- iOS uses the shared full TerminalReaderManagementView and device-local SharedVoiceService: template import/playback, direct provider cloning, and bounded native-model audition. Developer controls are Mac-only.
+- Shared persona/default/order edits live in Config/readers-v1/catalog.json with immutable revision receipts and coordinated compare-before-save; only personas/default are overlaid onto Mac-owned global configuration. Both clients must consume that catalog; global publication must never erase it. Unresolved iCloud conflicts block writes and preserve drafts.
+- Removing a reader/sound/clone follows the cloud cleanup policy below; local templates and history remain intact.
+
+## Local Apple voice deletion and credentials (2026-11-01)
+- Mac and iOS restore the original cloud deletion policy: saving persona/module/clone removal stages all unreferenced selected and retained-generation Voice IDs durably, deletes them through pay-as-you-go customization, preserves retry entries and deleted-ID tombstones, and never deletes local masters or narration archives. This supersedes the temporary local-only reference-removal policy.
+- Use the stable Apple Development signing identity with team S79N36J3FG for Mac releases; do not install ad hoc builds over the normal app. Keep API keys in Keychain, never in the app bundle or shared JSON.
+
+## Mac background launch (2026-11-01)
+- Launch/reopen Narrason as a menu-bar utility: show only the existing player popover, without opening the main App window or stealing focus during initial launch. Clipboard control actions also stay in the popover. Only explicit 打开 APP/settings/library navigation opens the main window; closing it returns to menu-bar mode. Preserve unsaved-settings protection on quit/restart.
+
+
+## Compact Mac menu-bar actions (2026-11-01)
+- Supersede the earlier large 现在就读 / 稍后读 / 打开 APP buttons. Idle popovers show the supplied Narrason mark, without persona artwork or an empty mini-player. Clicking the mark narrates the clipboard in place; its lower-right play/stop badge communicates the action.
+- Keep 稍后读 and 打开 App as small icon-only actions at the upper right with hover/accessibility labels. Retain the existing shared player during playback; when paused, hide the player and expose a compact resume action so the recording remains resumable. Do not open the main window for narration or save-for-later.
+
+
+## One menu-bar artwork slot and persistent pause controls (2026-11-01)
+- The idle Narrason mark and playing persona avatar occupy the exact same artwork slot in one shared player; never add a separate branded header above a second avatar/player. Idle/paused artwork is the Narrason mark with its clipboard narration badge; playing artwork is the resolved persona avatar.
+- Keep playback controls and received-audio details visible while audio is loaded, including pause, so pause/resume never removes its own control. Loaded audio remains playable even when configuration is unavailable. This supersedes the earlier paused-player hiding instruction.
+
+
+## Menu-bar persona presentation and action sizing (2026-11-01)
+- Initialize presentation configuration at menu-bar App launch, independently of opening the main window. Refresh it from each narration's exact configuration snapshot so persona names and avatars resolve against the same catalog as synthesis. Show the persona display name, never its ID, in the menu-bar player.
+- The five menu-bar actions (稍后读, 进入程序, favorite, pause/resume, stop) use matching 12-point medium symbols and 26-point targets. Place a vertical separator immediately after 稍后读 / 进入程序, before playback actions.
+
+
+## Four menu-bar actions and unified playback (2026-11-01)
+- The one artwork slot opens the App for both idle Narrason mark and playing persona avatar; remove its narration badge/action. Keep the existing same-slot artwork switching.
+- Exactly four equal-size icon actions remain, ordered 稍后 / 现在播 / 终止 / 标星, with no separator or separate open-app button. The unified playback button starts clipboard narration when idle/finished, pauses active playback and resumes paused audio. While generating before audio arrives, disable playback and use the separate terminate button to cancel. Keep all four actions visible with unavailable actions disabled.
+
+
+## Menu-bar shortcut presentation and narrower player (2026-11-01)
+- Global narration/playback shortcuts show only the menu-bar popover, never the main App window. Keep explicit artwork/App navigation as the route to the main window.
+- Menu-bar player width is 288 points. Its first row has the single artwork slot, only the persona display name (Narrason when idle), and the four existing actions. Move the recording title to a separate line above the progress axis; place input/output characters, compression/speed and playback time below the axis. Preserve the existing 15-second seek controls and paused-state controls. Other Apple player densities retain their layouts.
+
+
+## Selectable player glass and compact width (2026-11-01)
+- Menu-bar player width is now 272 points with 10-point inset. Settings exposes a device-local 播放器外观 choice: 磨砂玻璃 (regularMaterial, initial default) and 液态玻璃 (native glassEffect on macOS 26+). Apply changes immediately to the menu-bar and in-App mini-player without restarting playback; persist across launches. Unsupported systems retain the frosted fallback.
+- Host the menu-bar material in a transparent, nonactivating borderless NSPanel anchored below the status item, avoiding opaque/frosted NSPopover chrome underneath Liquid Glass. Preserve one-click toggling, automatic content sizing, outside-click/Escape dismissal, background shortcut presentation, and explicit-only main-window navigation.
+
+
+## Revert glass experiment and use 250-point menu-bar player (2026-11-01)
+- The user rejected the appearance experiment. Remove the glass-style setting, preview action, preference-driven rendering and custom transparent panel. Restore the original transient NSPopover with its system frosted surface; use fixed regularMaterial for the in-App mini-player. Do not restore the Liquid Glass selector.
+- Set the menu-bar player to 250 points wide, retaining the approved four actions, name-only artwork row, title/progress/metadata ordering, pause/resume behavior and shortcut-only popover presentation. This supersedes the preceding glass-choice and width instructions.
+
+## Architecture audit before optimization (2026-11-01)
+- Review the current macOS/iOS Apps and shared execution/data/UI modules as one product. Leave Obsidian in its current state; do not modify, restore or delete it as part of this audit or cleanup.
+- Present bugs, redundant code and awkward boundaries for discussion before substantial business-code optimization. Preserve existing uncommitted work and active user data. Update README and the organization diagram to reflect actual implementation; distinguish shared contracts/components from the currently separate TypeScript Mac and Swift iOS engines, and distinguish proposed architecture from delivered behavior.
+
+## Unified Swift execution core (2026-11-01)
+- The user approved migrating macOS and iOS to one shared Swift engine, inheriting the mature TS behavior: streaming, routing, long-document strategy, context reuse/recovery, safe retries, timeout/cancellation, restricted paid fallback, progress and usage diagnostics. This supersedes the earlier bundled-Node boundary and the audit-only pause on business-code changes.
+- Both App narration and voice audition must use NarrasonEngineCore. Native configuration validation must not require Node. Do not reintroduce a private JS runtime, subprocess IPC or a service listener into Apple Apps. Keep platform triggers/playback/lifecycle adapters distinct; leave Obsidian unchanged.
+- Retain TS temporarily as behavior-reference tests, outside App runtime. Preserve active data, credentials, existing uncommitted changes and installation identity. Describe offline/build verification separately from live-provider, background and multi-device acceptance.
+
+## Stable Apple library identity and future accounts (2026-11-02)
+- The user authorizes implementing one explicitly identified shared Apple library, including existing-data inventory, recoverable adoption and installation acceptance. This supersedes earlier no-library-migration boundaries for this work. Obsidian remains untouched; iOS acceptance is Simulator-only for now.
+- Use NarrasonLibraryCore and one LibrarySelection record for configuration, readers, voices, history/favorites/listen-later and run logs. library.json contains a stable libraryID and schema; identity does not depend on the folder name, device or future login account.
+- Separate library identity from future account identity and membership. Do not invent login, permissions, account IDs or automatic provider credential switching. Existing API Keys remain device Keychain credentials; libraryID is not an authorization token.
+- Bind every request, recording, voice workflow and log outbox to its starting library. A later selection cannot redirect its writes. Isolate drafts, snapshots, media caches and pending publication by library ID. Unavailable selected libraries must not silently fall back to another library for writes.
+- Ordinary library selection never automatically imports the previous library. Explicit legacy adoption may import only after UUID/content-hash preflight; conflicting UUIDs stop the import, originals and old bookmarks remain recoverable. Refuse to silently merge two reachable folders sharing one library ID.
+- Use a single file-coordination boundary per library transaction. Do not nest independently created NSFileCoordinators for a parent and child path. Commit completed recording metadata last; retain completed offline recordings and logs in their library-scoped outboxes for retry.
+
+## Share and Control naming (2026-11-03)
+- The user requires the shared-content actions and iOS Control Center pair to use 现在读 / 稍后读. Keep the Narrason app-icon entry as immediate narration and retain both bottom actions. Target one selection per action, with no redundant extraction confirmation or second app chooser. Native Action extensions cannot be assumed to launch their containing app; verify the system handoff and do not silently substitute an unverified routing mechanism.
+
+- 2026-11-03 follow-up: the user explicitly chose share-sheet Shortcuts for the two bottom actions (现在读 / 稍后读) to avoid the second app chooser. Keep the upper document-opening Narrason icon. Ship signed workflows bound to foreground file App Intents and remove the legacy Action extensions from the app embedding to prevent duplicate entries. Shortcuts require one-time addition to the user library; never claim an app update installs them automatically.
+
+## Input-specific action naming (2026-11-04)
+- The user distinguishes clipboard/text actions (现在读 / 稍后读) from shared-file conversion actions (现在读文件 / 稍后读文件). Apply these exact names to Shortcuts, App Intents and control surfaces. Clipboard Control Center actions retain the short pair; file share workflows use the 文件 suffix. This supersedes the earlier same-name pair for both sources. Preserve intent type identifiers and execution behavior when renaming.
+
+
+## Silent iOS listen-later actions (2026-11-04)
+- 稍后读 and 稍后读文件 run in the background without opening Narrason. Use LiveActivityIntent for clipboard, shared text and shared file saves; report saving and the actual saved/failed result through Dynamic Island, then dismiss the transient activity. Do not start playback or display article text in the activity. This supersedes the foreground requirement for these save actions only. Preserve intent identifiers and the existing immediate-reading behavior.

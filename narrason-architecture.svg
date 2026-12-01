@@ -1,58 +1,97 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="920" viewBox="0 0 1800 920">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fafaff"/><stop offset="100%" stop-color="#f1efff"/></linearGradient>
-    <linearGradient id="service" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f5f2ff"/></linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#5f53a8" flood-opacity=".12"/></filter>
-    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 Z" fill="#7568d8"/></marker>
-    <style>
-      .title{font:800 30px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#302b5f}
-      .subtitle{font:500 16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#7c7b99}
-      .section{font:800 18px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#453c9a;letter-spacing:.8px}
-      .label{font:750 20px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#37345d}
-      .body{font:500 16px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#6c6b85}
-      .small{font:600 14px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#8b89a2}
-      .white-label{font:800 19px -apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;fill:#fff}
-      .white-body{font:600 15px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;fill:#e9e7ff}
-    </style>
-  </defs>
-  <rect width="1800" height="920" fill="url(#bg)"/>
-  <text x="70" y="64" class="title">Narrason Architecture · Service + Clients</text>
-  <text x="70" y="91" class="subtitle">Mac Service owns the narration capability; clients own connection, playback, and lightweight request controls.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200" role="img" aria-labelledby="title desc">
+<title id="title">Narrason 当前代码组织与执行链路</title><desc id="desc">macOS 与 iOS 独立直连百炼，两端共用 Swift 引擎，不携带 Node 或跨进程音频桥，共享配置、人物、资料库、SwiftUI 和平台组件。资料库独立于未来账户身份，配置、资源、历史和日志统一通过 LibraryContext 访问。</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#8b81bf"/></marker></defs>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans CJK SC',sans-serif;fill:#28243f} .muted{fill:#6c6880} .purple{fill:#6756e8} .amber{fill:#98601f} .mono{font-family:'SFMono-Regular',Menlo,monospace}</style>
+<rect width="1600" height="1200" fill="#faf9fd"/>
 
-  <rect x="55" y="125" width="535" height="700" rx="28" fill="url(#service)" stroke="#cfc9ff" stroke-width="2" filter="url(#shadow)"/>
-  <rect x="55" y="125" width="535" height="74" rx="28" fill="#6756e8"/><rect x="55" y="170" width="535" height="29" fill="#6756e8"/>
-  <text x="88" y="171" class="white-label">NARRASON SERVICE · MAC</text><text x="88" y="192" class="white-body">single source of truth</text>
-
-  <rect x="88" y="225" width="469" height="340" rx="18" fill="#fff" stroke="#dedaff" stroke-width="2"/>
-  <text x="118" y="265" class="section">SERVICE CORE</text><line x1="118" y1="283" x2="527" y2="283" stroke="#eeeaff" stroke-width="2"/>
-  <circle cx="129" cy="321" r="5" fill="#6756e8"/><text x="148" y="327" class="label">Models</text>
-  <circle cx="129" cy="365" r="5" fill="#6756e8"/><text x="148" y="371" class="label">Text normalization + oralization</text>
-  <circle cx="129" cy="409" r="5" fill="#6756e8"/><text x="148" y="415" class="label">Personas + language traits</text>
-  <circle cx="129" cy="453" r="5" fill="#6756e8"/><text x="148" y="459" class="label">Voice cloning + voice identity</text>
-  <circle cx="129" cy="497" r="5" fill="#6756e8"/><text x="148" y="503" class="label">Qwen TTS + provider routing</text>
-  <circle cx="129" cy="541" r="5" fill="#6756e8"/><text x="148" y="547" class="label">Queue + persistence + observability</text>
-
-  <rect x="88" y="595" width="469" height="178" rx="18" fill="#f4f1ff" stroke="#d6d0ff" stroke-width="2"/>
-  <text x="118" y="635" class="section">WEB SETTINGS UI</text><text x="118" y="670" class="label">configuration only</text><text x="118" y="700" class="body">Served by the Mac Service</text><text x="118" y="730" class="body">No narration workbench · no playback</text>
-
-  <rect x="650" y="205" width="350" height="150" rx="20" fill="#6756e8" filter="url(#shadow)"/>
-  <text x="680" y="248" class="white-label">NATIVE WEBSOCKET</text><text x="680" y="278" class="white-body">default for new clients</text><line x1="680" y1="297" x2="970" y2="297" stroke="#968cef" stroke-width="1"/><text x="680" y="327" class="white-body">JSON status + binary audio</text>
-
-  <rect x="650" y="415" width="350" height="150" rx="20" fill="#fff" stroke="#bfb8fa" stroke-width="2" filter="url(#shadow)"/>
-  <text x="680" y="458" class="section">OPENAI-COMPATIBLE HTTP</text><text x="680" y="490" class="body">POST /v1/audio/speech</text><text x="680" y="530" class="body">buffered complete audio response</text>
-
-  <rect x="1070" y="190" width="355" height="405" rx="22" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/>
-  <text x="1105" y="234" class="section">CLIENT SDK / CLIENTKIT</text><text x="1105" y="265" class="small">shared client-side kernel</text><line x1="1105" y1="285" x2="1390" y2="285" stroke="#eeeaff" stroke-width="2"/>
-  <text x="1105" y="325" class="label">Connection + health/state</text><text x="1105" y="369" class="label">Streaming session</text><text x="1105" y="413" class="label">Persona · speed · compression</text><text x="1105" y="457" class="label">Audio frame delivery</text><text x="1105" y="501" class="label">Pause · stop · cancellation</text><text x="1105" y="550" class="small">Business logic remains on the Service</text>
-
-  <rect x="1500" y="150" width="245" height="116" rx="18" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/><circle cx="1538" cy="190" r="15" fill="#ece9ff"/><text x="1533" y="197" class="section">M</text><text x="1570" y="196" class="label">macOS menu bar</text><text x="1538" y="232" class="body">local playback client</text>
-  <rect x="1500" y="310" width="245" height="116" rx="18" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/><circle cx="1538" cy="350" r="15" fill="#ece9ff"/><text x="1533" y="357" class="section">i</text><text x="1570" y="356" class="label">iOS app</text><text x="1538" y="392" class="body">remote playback client</text>
-  <rect x="1500" y="470" width="245" height="116" rx="18" fill="#fff" stroke="#c9c3fa" stroke-width="2" filter="url(#shadow)"/><circle cx="1538" cy="510" r="15" fill="#ece9ff"/><text x="1533" y="517" class="section">O</text><text x="1570" y="516" class="label">Obsidian plugin</text><text x="1538" y="552" class="body">context-aware client</text>
-
-  <path d="M590 305 C615 305 625 280 650 280" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M590 480 C615 480 625 490 650 490" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/>
-  <path d="M1000 280 C1030 280 1035 300 1070 300" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M1000 490 C1030 490 1035 455 1070 455" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/>
-  <path d="M1425 300 C1460 300 1465 208 1500 208" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M1425 390 L1500 368" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/><path d="M1425 475 C1460 475 1465 528 1500 528" fill="none" stroke="#7568d8" stroke-width="3" marker-end="url(#arrow)"/>
-
-  <rect x="650" y="680" width="1095" height="100" rx="20" fill="#eeebff" stroke="#d5cffd" stroke-width="2"/><text x="690" y="720" class="section">BOUNDARY</text><text x="690" y="752" class="body">Service generates narration. ClientKit transports state and audio. Platform shells provide playback UI and system integration.</text>
+<text x="40" y="60" font-size="40" font-weight="700" class="purple">Narrason</text>
+<text x="265" y="59" font-size="30" font-weight="600" class="">当前代码组织与执行链路</text>
+<text x="40" y="92" font-size="18" font-weight="400" class="muted">Swift 核心与资料库身份 · 2026-11-02 · 设备负责本地编排，模型在百炼云端推理</text>
+<rect x="40" y="118" width="750" height="124" rx="16" fill="#f2efff" stroke="#d6cff5" stroke-width="1.5"/>
+<text x="62" y="155" font-size="27" font-weight="650" class="">macOS Narrason</text>
+<text x="62" y="190" font-size="19" font-weight="400" class="muted">主窗口 / 菜单栏 / 全局快捷键 / 控制中心</text>
+<text x="62" y="220" font-size="17" font-weight="400" class="mono">LocalMacModel → NativeNarrationEngine</text>
+<rect x="810" y="118" width="750" height="124" rx="16" fill="#f2efff" stroke="#d6cff5" stroke-width="1.5"/>
+<text x="832" y="155" font-size="27" font-weight="650" class="">iOS / iPadOS Narrason</text>
+<text x="832" y="190" font-size="19" font-weight="400" class="muted">App / 文本快捷指令 / 分享动作 / 控制中心</text>
+<text x="832" y="220" font-size="17" font-weight="400" class="mono">NarrationManager → NativeLocalClient</text>
+<text x="40" y="286" font-size="23" font-weight="650" class="">核心讲述链路</text>
+<text x="270" y="285" font-size="18" font-weight="400" class="muted">同一份 Swift 核心执行；平台保留系统入口与播放桥接</text>
+<rect x="40" y="310" width="220" height="136" rx="16" fill="#ffffff" stroke="#cfc5f5" stroke-width="1.5"/>
+<text x="56" y="337" font-size="15" font-weight="650" class="purple">01</text>
+<text x="56" y="367" font-size="22" font-weight="650" class="">接收原文</text>
+<text x="56" y="400" font-size="16" font-weight="400" class="muted">正文 / 网页 / 文件</text>
+<text x="56" y="426" font-size="16" font-weight="400" class="muted">入口能力尚有两端差异</text>
+<path d="M264,378 L294,378" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="300" y="310" width="220" height="136" rx="16" fill="#ffffff" stroke="#cfc5f5" stroke-width="1.5"/>
+<text x="316" y="337" font-size="15" font-weight="650" class="purple">02</text>
+<text x="316" y="367" font-size="22" font-weight="650" class="">固定库与配置</text>
+<text x="316" y="400" font-size="16" font-weight="400" class="muted">全局基础 + 人物目录</text>
+<text x="316" y="426" font-size="16" font-weight="400" class="muted">库 ID + 基础/人物版本</text>
+<path d="M524,378 L554,378" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="560" y="310" width="220" height="136" rx="16" fill="#ffffff" stroke="#cfc5f5" stroke-width="1.5"/>
+<text x="576" y="337" font-size="15" font-weight="650" class="purple">03</text>
+<text x="576" y="367" font-size="22" font-weight="650" class="">人物路由与改写</text>
+<text x="576" y="400" font-size="16" font-weight="400" class="muted">标签 / ID / 名字标记</text>
+<text x="576" y="426" font-size="16" font-weight="400" class="muted">Responses SSE</text>
+<path d="M784,378 L814,378" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="820" y="310" width="220" height="136" rx="16" fill="#ffffff" stroke="#cfc5f5" stroke-width="1.5"/>
+<text x="836" y="337" font-size="15" font-weight="650" class="purple">04</text>
+<text x="836" y="367" font-size="22" font-weight="650" class="">Qwen TTS</text>
+<text x="836" y="400" font-size="16" font-weight="400" class="muted">单个 WebSocket 任务</text>
+<text x="836" y="426" font-size="16" font-weight="400" class="muted">逐句或整稿提交</text>
+<path d="M1044,378 L1074,378" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1080" y="310" width="220" height="136" rx="16" fill="#ffffff" stroke="#cfc5f5" stroke-width="1.5"/>
+<text x="1096" y="337" font-size="15" font-weight="650" class="purple">05</text>
+<text x="1096" y="367" font-size="22" font-weight="650" class="">连续 PCM 播放</text>
+<text x="1096" y="400" font-size="16" font-weight="400" class="muted">首帧到达立即排队</text>
+<text x="1096" y="426" font-size="16" font-weight="400" class="muted">同时写入临时录音</text>
+<path d="M1304,378 L1334,378" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1340" y="310" width="220" height="136" rx="16" fill="#ffffff" stroke="#cfc5f5" stroke-width="1.5"/>
+<text x="1356" y="337" font-size="15" font-weight="650" class="purple">06</text>
+<text x="1356" y="367" font-size="22" font-weight="650" class="">成功完成入库</text>
+<text x="1356" y="400" font-size="16" font-weight="400" class="muted">History / Favorites</text>
+<text x="1356" y="426" font-size="16" font-weight="400" class="muted">record.json 最后发布</text>
+<text x="40" y="491" font-size="23" font-weight="650" class="">共享 Swift 执行核心</text>
+<text x="270" y="490" font-size="18" font-weight="400" class="amber">统一路由、长文、SSE / WebSocket、恢复、计费回退、进度与用量</text>
+<rect x="40" y="516" width="750" height="146" rx="16" fill="#f2efff" stroke="#d6cff5" stroke-width="1.5"/>
+<text x="62" y="554" font-size="25" font-weight="650" class="">NarrasonEngineCore · 两端共用</text>
+<text x="62" y="588" font-size="18" font-weight="400" class="muted">NativeNarrationEngine → AlibabaNativeTransport</text>
+<text x="62" y="615" font-size="18" font-weight="400" class="muted">Responses SSE + 单个 Qwen WebSocket 任务</text>
+<text x="62" y="642" font-size="18" font-weight="400" class="muted">原生 Data / Task · 无 Node / 子进程 / 监听器</text>
+<rect x="810" y="516" width="750" height="146" rx="16" fill="#f2efff" stroke="#d6cff5" stroke-width="1.5"/>
+<text x="832" y="554" font-size="25" font-weight="650" class="">继承旧引擎能力与迁移改进</text>
+<text x="832" y="588" font-size="18" font-weight="400" class="muted">上下文复用 / 首文本恢复 / 安全重试 / 阶段超时</text>
+<text x="832" y="615" font-size="18" font-weight="400" class="muted">流式首帧 / 单次输入 / 官方富语言标签 / 试听</text>
+<text x="832" y="642" font-size="18" font-weight="400" class="muted">进度与用量统计 / 日志 / 配置校验 / 任务隔离</text>
+<path d="M415,666 L415,711" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1185,666 L1185,711" fill="none" stroke="#8b81bf" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="40" y="735" font-size="23" font-weight="650" class="">两端共享的产品模块</text>
+<rect x="40" y="757" width="494" height="146" rx="16" fill="#f3f6fc" stroke="#d5ddeb" stroke-width="1.5"/>
+<text x="60" y="793" font-size="24" font-weight="650" class="">NarrasonLocalSettings</text>
+<text x="60" y="827" font-size="17" font-weight="400" class="muted">配置保存 / 发布 / 人物目录</text>
+<text x="60" y="853" font-size="17" font-weight="400" class="muted">模板资源 / 复刻 / 云端删除账本</text>
+<text x="60" y="879" font-size="17" font-weight="400" class="muted">依赖下游 TerminalCore</text>
+<rect x="553" y="757" width="494" height="146" rx="16" fill="#f3f6fc" stroke="#d5ddeb" stroke-width="1.5"/>
+<text x="573" y="793" font-size="24" font-weight="650" class="">NarrasonTerminalCore</text>
+<text x="573" y="827" font-size="17" font-weight="400" class="muted">SwiftUI / 人物编辑草稿 / PCM</text>
+<text x="573" y="853" font-size="17" font-weight="400" class="muted">历史 / 收藏 / 稍后听 / 保留策略</text>
+<text x="573" y="879" font-size="17" font-weight="400" class="muted">目前也混有旧远端适配器</text>
+<rect x="1066" y="757" width="494" height="146" rx="16" fill="#f3f6fc" stroke="#d5ddeb" stroke-width="1.5"/>
+<text x="1086" y="793" font-size="24" font-weight="650" class="">NarrasonLocalShared</text>
+<text x="1086" y="827" font-size="17" font-weight="400" class="muted">Mac / iOS 播放与阅读组件</text>
+<text x="1086" y="853" font-size="17" font-weight="400" class="muted">快捷键 / 系统扩展 / 品牌资源</text>
+<text x="1086" y="879" font-size="17" font-weight="400" class="muted">工程直接编译；不是独立 Package</text>
+<rect x="40" y="940" width="1100" height="167" rx="16" fill="#ffffff" stroke="#ded9f0" stroke-width="1.5"/>
+<text x="62" y="978" font-size="25" font-weight="650" class="">NarrasonLibraryCore → 当前资料库</text>
+<text x="62" y="1013" font-size="18" font-weight="400" class="muted">library.json：稳定 libraryID · 单一授权选择 · 与账户、设备和目录名分离</text>
+<text x="62" y="1046" font-size="18" font-weight="400" class="mono">Config · Avatars · History · Favorites · RunLogs · VoiceOperations</text>
+<text x="62" y="1080" font-size="18" font-weight="400" class="muted">缓存 / 草稿 / 待发布按 ID 隔离；运行中的请求始终写回起始库</text>
+<rect x="1160" y="940" width="400" height="167" rx="16" fill="#f2efff" stroke="#d6cff5" stroke-width="1.5"/>
+<text x="1182" y="978" font-size="25" font-weight="650" class="">各设备 Keychain</text>
+<text x="1182" y="1013" font-size="19" font-weight="400" class="muted">API Key 留在本设备</text>
+<text x="1182" y="1046" font-size="18" font-weight="400" class="muted">不写共享 JSON / 日志 / 进程参数</text>
+<text x="1182" y="1080" font-size="18" font-weight="400" class="muted">百炼：改写 / TTS / 声音管理</text>
+<text x="40" y="1144" font-size="18" font-weight="500" class="amber">待后续：账户与成员关系、人物改名事务、保留策略整合；真机后台与 iCloud 双设备验收。</text>
+<text x="40" y="1176" font-size="17" font-weight="400" class="muted">范围：Apple App + 共享核心。Obsidian 保持现状；Sites 原型独立保留。旧 TS 仅作回归参考；身份采用先盘点、备份与对账，保留旧资料。</text>
 </svg>

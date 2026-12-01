@@ -14,6 +14,33 @@ function textResponse(content, usage, id = "resp_test") {
   return Response.json({ id, output: [{ type: "message", content: [{ type: "output_text", text: content }] }], ...(usage ? { usage } : {}) });
 }
 
+test("disabled rules survive saving and reopening without contributing to the oralization prompt", async () => {
+  const root = await mkdtemp(join(tmpdir(), "narrason-rule-switches-"));
+  try {
+    const store = new ConfigStore(root);
+    await store.init();
+    const config = store.config;
+    assert.match(config.oralization.prompt, /基本规则/u);
+    assert.match(config.oralization.prompt, /标题、章节与普通段落/u);
+    const [basic, headings] = config.oralization.rules;
+    config.oralization.rules = [{ ...basic, enabled: false }, headings];
+    await store.saveConfig(config);
+    const reopened = new ConfigStore(root);
+    await reopened.init();
+    assert.deepEqual(reopened.config.oralization.rules, config.oralization.rules);
+    assert.doesNotMatch(reopened.config.oralization.prompt, /基本规则/u);
+    assert.match(reopened.config.oralization.prompt, /1\. 标题、章节与普通段落/u);
+
+    config.oralization.rules = [{ ...basic, enabled: false }];
+    await reopened.saveConfig(config);
+    assert.deepEqual(reopened.config.oralization.rules, config.oralization.rules);
+    assert.match(reopened.config.oralization.prompt, /暂无规则/u);
+    assert.doesNotMatch(reopened.config.oralization.prompt, /基本规则/u);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("history artwork selects a validated Lucide name from the whole article", async () => {
   const config = createDefaultConfig();
   config.provider.billingMode = "payg";

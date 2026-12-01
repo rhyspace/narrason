@@ -348,6 +348,8 @@ button.wide { width: 100%; margin-top: 10px; }
 .oralization-rule-card > header { display: flex; align-items: center; justify-content: space-between; min-height: 37px; padding: 0 11px; border-bottom: 1px solid #eeeef4; background: #fafafe; }
 .oralization-rule-card > header > span { color: #756bc3; font-size: 9px; font-weight: 900; letter-spacing: .04em; }
 .oralization-rule-card > header > div { display: flex; align-items: center; gap: 2px; }
+.oralization-rule-card .toggle-row { margin: 0 8px 0 0; }
+.oralization-rule-card .toggle-row input:focus-visible + .switch { outline: 2px solid var(--purple); outline-offset: 2px; }
 .oralization-rule-card .text-button { display: inline-flex; align-items: center; gap: 4px; color: #a17a86; }
 .oralization-rule-card .text-button:not(.danger) { color: #7166bd; }
 .oralization-rule-card .text-button:not(.danger):hover { color: var(--purple-dark); background: #f0eeff; }

@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "F2A5AC6C445C30C90DE88758"
-               BuildableName = "NarrasonLocal.app"
-               BlueprintName = "NarrasonLocal"
-               ReferencedContainer = "container:NarrasonLocal.xcodeproj">
+               BlueprintIdentifier = "87B8A1658A1E4E2DBD602ACD"
+               BuildableName = "Narrason.app"
+               BlueprintName = "Narrason"
+               ReferencedContainer = "container:Narrason.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,10 +32,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "F2A5AC6C445C30C90DE88758"
-            BuildableName = "NarrasonLocal.app"
-            BlueprintName = "NarrasonLocal"
-            ReferencedContainer = "container:NarrasonLocal.xcodeproj">
+            BlueprintIdentifier = "87B8A1658A1E4E2DBD602ACD"
+            BuildableName = "Narrason.app"
+            BlueprintName = "Narrason"
+            ReferencedContainer = "container:Narrason.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -55,10 +55,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "F2A5AC6C445C30C90DE88758"
-            BuildableName = "NarrasonLocal.app"
-            BlueprintName = "NarrasonLocal"
-            ReferencedContainer = "container:NarrasonLocal.xcodeproj">
+            BlueprintIdentifier = "87B8A1658A1E4E2DBD602ACD"
+            BuildableName = "Narrason.app"
+            BlueprintName = "Narrason"
+            ReferencedContainer = "container:Narrason.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -74,10 +74,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "F2A5AC6C445C30C90DE88758"
-            BuildableName = "NarrasonLocal.app"
-            BlueprintName = "NarrasonLocal"
-            ReferencedContainer = "container:NarrasonLocal.xcodeproj">
+            BlueprintIdentifier = "87B8A1658A1E4E2DBD602ACD"
+            BuildableName = "Narrason.app"
+            BlueprintName = "Narrason"
+            ReferencedContainer = "container:Narrason.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

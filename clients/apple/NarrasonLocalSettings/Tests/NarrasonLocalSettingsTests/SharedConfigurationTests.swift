@@ -43,3 +43,31 @@ private func sharedFixture(revision: String = UUID().uuidString) throws -> Data 
     secret["config", "provider", "api_key"] = .string("dummy-only")
     #expect(throws: (any Error).self) { try store.publish(JSONEncoder().encode(secret)) }
 }
+
+@Test func sharedReaderEditsPreserveDeveloperSettingsAndRejectStaleWrites() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let global = SharedConfigurationStore(testRoot: root)
+    let data = try sharedFixture()
+    _ = try global.publish(data)
+    let base = try SharedConfigurationStore.validated(data)
+    let people = SharedReaderStore(root: root, coordinated: false)
+    var first = base
+    var entries = first.readers
+    entries[0].setText(.name, "手机修改")
+    first.readers = entries
+    _ = try people.save(first, baseline: base, base: base)
+    let latest = try global.readConfiguration()
+    #expect(latest.readers == first.readers)
+    #expect(latest.value["provider"] == base.value["provider"])
+    #expect(throws: (any Error).self) { try people.save(base, baseline: base, base: latest) }
+    #expect(try people.overlay(base).readers == first.readers)
+    // Re-publishing a Mac global snapshot must not erase an iPhone's persona edit.
+    var updatedGlobal = try JSONDecoder().decode(TerminalConfigurationValue.self, from: data)
+    updatedGlobal["configRevision"] = .string(UUID().uuidString)
+    updatedGlobal["config", "provider", "llmModel"] = .string("new-global-model")
+    _ = try global.publish(JSONEncoder().encode(updatedGlobal))
+    let merged = try global.readConfiguration()
+    #expect(merged.readers == first.readers)
+    #expect(merged.value["provider", "llmModel"].string == "new-global-model")
+}

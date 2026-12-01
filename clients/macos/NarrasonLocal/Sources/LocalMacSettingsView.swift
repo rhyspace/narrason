@@ -1,4 +1,5 @@
 import AppKit
+import NarrasonLibraryCore
 import NarrasonTerminalCore
 import SwiftUI
 
@@ -14,28 +15,35 @@ struct LocalMacSettingsView: View {
                 Divider()
                 HStack {
                     Text("配置").font(.headline); Spacer()
-                    Text(model.configurationReady ? "已保存在本机" : "尚未导入").font(.caption).foregroundStyle(.secondary)
+                    Text(model.configurationReady ? "已保存在资料库" : "尚未导入").font(.caption).foregroundStyle(.secondary)
                     if !model.configurationReady { Button("导入配置…", action: model.importConfiguration) }
                     Button("导出配置…", action: model.exportConfiguration).disabled(!model.configurationReady)
                 }
-                Text("人物、模型、口语化规则和输出参数由本 App 编辑，并发布到 iCloud，供 iOS 只读使用。")
+                Text("人物、模型、口语化规则和输出参数保存在当前资料库；两端共享人物，Mac 编辑全局设置。")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Text(model.configurationSyncStatus).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("发布到 iCloud") { Task { await model.publishSharedConfiguration() } }.disabled(!model.configurationReady)
+                    Button("检查同步") { Task { await model.publishSharedConfiguration() } }.disabled(!model.configurationReady)
                 }
                 Divider()
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("历史存储").font(.headline)
-                        Text(model.historyFolderName.map { "已选文件夹：\($0)" } ?? "未选择 · 历史暂存本机")
+                        Text("统一资料库").font(.headline)
+                        Text(model.historyFolderName.map { "已选文件夹：\($0)" } ?? "尚未启用统一资料库")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Narrason（默认）") { model.chooseHistoryFolder(defaultFolder: true) }.buttonStyle(.borderedProminent)
                     Button("其他…") { model.chooseHistoryFolder(defaultFolder: false) }.buttonStyle(.bordered)
                 }
+                if let id = model.libraryID {
+                    Text("资料库 ID：" + id.uuidString).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                } else {
+                    Button("检查并启用现有资料库", action: model.adoptExistingLibrary)
+                }
+                Text("配置、录音、收藏、声音资源和运行记录共用这个身份。切换资料库不会自动导入另一库的资料。")
+                    .font(.caption).foregroundStyle(.secondary)
                 TerminalHistorySettingsView(refreshKey: model.historyRefreshID.uuidString, protectedEntryID: nil,
                     onLibraryChanged: { model.historyRefreshID = UUID() }).id(model.historyFolderName)
                 Divider()
@@ -111,7 +119,7 @@ struct LocalMacRootView: View {
             HStack(spacing: 10) {
                 Button(action: model.narrateClipboard) { Image("NarrasonMark").resizable().scaledToFit().frame(width: 32, height: 32) }.buttonStyle(.plain).help("朗读剪贴板")
                 VStack(alignment: .leading) {
-                    Text("Narrason Local").font(.headline)
+                    Text("Narrason").font(.headline)
                     Text(model.configurationReady ? "本地配置" : "等待导入配置").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -120,20 +128,20 @@ struct LocalMacRootView: View {
                 Button(action: model.narrateClipboard) {
                     Label(model.isGenerating ? "取消讲述" : "朗读剪贴板", systemImage: model.isGenerating ? "stop.fill" : "waveform")
                 }
-                Button { model.lifecycle?(.restart) } label: { Image(systemName: "arrow.clockwise") }.help("重启 Narrason Local App")
-                Button { model.lifecycle?(.quit) } label: { Image(systemName: "power") }.help("退出 Narrason Local")
+                Button { model.lifecycle?(.restart) } label: { Image(systemName: "arrow.clockwise") }.help("重启 Narrason App")
+                Button { model.lifecycle?(.quit) } label: { Image(systemName: "power") }.help("退出 Narrason")
             }.buttonStyle(.borderless).disabled(model.readers.isBusy)
         } library: {
             LocalMacLibraryView(model: model)
         } readers: {
             if model.configurationReady {
                 TerminalReaderManagementView(store: model.readers, chooseAvatar: model.readers.chooseAvatar,
-                    chooseMaster: model.readers.chooseMaster, beforeAudition: {}, localSettingsOnly: true)
+                    chooseMaster: model.readers.chooseMaster, beforeAudition: {}, cloudDeletionEnabled: true)
             } else {
                 ContentUnavailableView("尚未保存配置", systemImage: "person.2", description: Text("请在设置中导入配置。"))
             }
         } settings: { LocalMacSettingsView(model: model) }
-          developer: { LocalDeveloperView(model: model) }
+          developer: { LocalDeveloperView(model: model).id(model.libraryID) }
           player: {
             LocalMacNarrationPlayer(model: model, openApplication: { model.section = .library })
                 .frame(width: 320)

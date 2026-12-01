@@ -48,7 +48,7 @@ struct LocalCredentialStore: Sendable {
             var fields = query(account)
             fields[kSecValueData as String] = data
             fields[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            fields[kSecAttrLabel as String] = "Narrason Local · Alibaba · " + account
+            fields[kSecAttrLabel as String] = "Narrason · Alibaba · " + account
             let added = SecItemAdd(fields as CFDictionary, nil)
             guard added == errSecSuccess else { throw failure(added) }
         } else if status != errSecSuccess { throw failure(status) }

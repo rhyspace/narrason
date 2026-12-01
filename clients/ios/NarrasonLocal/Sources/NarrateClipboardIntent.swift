@@ -4,7 +4,7 @@ import Foundation
 /// User-triggered background playback. Clipboard access remains subject to
 /// system paste authorization; Get Clipboard -> Narrate remains available.
 struct NarrateClipboardIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "现在听"
+    static let title: LocalizedStringResource = "现在读"
     static let description = IntentDescription("读取刚复制的文字并在后台开始朗读。首次使用可能需要允许粘贴。")
     static let openAppWhenRun = false
 
@@ -32,28 +32,30 @@ struct NarrateClipboardIntent: AudioPlaybackIntent {
 enum ClipboardNarrationError: LocalizedError {
     case requiresApp
     case noText
+    case pasteUnavailable
 
     var errorDescription: String? {
         switch self {
         case .requiresApp: "请解锁设备并打开 Narrason，以读取剪贴板。"
-        case .noText: "剪贴板中没有可朗读的文字，或尚未允许 Narrason 粘贴。请先复制文字并允许粘贴，再试一次。"
+        case .pasteUnavailable: "控制中心未能取得剪贴板文字或链接。若已允许粘贴，请使用“获取剪贴板 → 稍后读”的快捷指令传入内容。"
+        case .noText: "剪贴板中没有可保存的文字，请先复制文字后重试。"
         }
     }
 }
 
-/// Uses the same foreground paste authorization without starting audio or contacting the service.
-struct SaveClipboardForLaterIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "稍后听"
-    static let description = IntentDescription("打开 Narrason，将剪贴板文字保存到 App 的稍后听列表，不播放。")
-    static let openAppWhenRun = true
+/// Runs in the containing app without presenting its UI or starting audio.
+struct SaveClipboardForLaterIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "稍后读"
+    static let description = IntentDescription("在后台将剪贴板文字保存到稍后读，通过灵动岛显示结果，不播放。")
+    static let openAppWhenRun = false
 
     @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { .foreground }
+    static var supportedModes: IntentModes { .background }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         try await saveInApp()
-        return .result(dialog: "已保存到稍后听")
+        return .result()
     }
 
     @MainActor
@@ -61,7 +63,14 @@ struct SaveClipboardForLaterIntent: AudioPlaybackIntent {
         #if NARRASON_CONTROLS_EXTENSION
         throw ClipboardNarrationError.requiresApp
         #else
-        try await NarrationManager.shared.startClipboardNarration(saveForLater: true)
+        // Capture before ActivityKit changes the system presentation. Preserve
+        // an error until the activity can report it, without claiming a save.
+        let input: Result<String, Error>
+        do { input = .success(try await NarrationManager.shared.clipboardTextForSaving()) }
+        catch { input = .failure(error) }
+        try await ListenLaterActivity.perform {
+            try await NarrationManager.shared.handleIncomingText(input.get(), saveForLater: true)
+        }
         #endif
     }
 }

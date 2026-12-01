@@ -40,7 +40,7 @@ public struct TerminalPersonaAvatar: View {
 #if os(macOS)
         if let url = Bundle.main.url(forResource: "narrason-mark", withExtension: "png"),
            let image = NSImage(contentsOf: url) { return Image(nsImage: image).interpolation(.high) }
-        return Image(systemName: "waveform")
+        return Image("NarrasonMark")
 #else
         return Image("NarrasonMark")
 #endif

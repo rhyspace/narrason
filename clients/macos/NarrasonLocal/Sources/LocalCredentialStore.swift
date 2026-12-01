@@ -1,6 +1,23 @@
 import Foundation
 import Security
 
+/// Successful authorization is reused only in this process; nothing is written
+/// to defaults, shared configuration or the app bundle.
+private final class AuthorizedCredentialCache: @unchecked Sendable {
+    static let shared = AuthorizedCredentialCache()
+    private let lock = NSLock()
+    private var values: [String:String] = [:]
+    func read(_ account: String, load: () throws -> String?) rethrows -> String? {
+        try lock.withLock {
+            if let value = values[account] { return value }
+            let value = try load()
+            if let value { values[account] = value }
+            return value
+        }
+    }
+    func invalidate(_ account: String) { lock.withLock { _ = values.removeValue(forKey: account) } }
+}
+
 /// App-owned Keychain namespace. No keys in defaults, config JSON, logs or exports.
 struct LocalCredentialStore: Sendable {
     enum Profile: String, CaseIterable { case payAsYouGo, tokenPlan }
@@ -25,6 +42,11 @@ struct LocalCredentialStore: Sendable {
     func read(_ profile: Profile, interactive: Bool = false) throws -> String? { try read(account: profile.rawValue, interactive: interactive) }
 
     private func read(account: String, interactive: Bool = false) throws -> String? {
+        try AuthorizedCredentialCache.shared.read(account) {
+            try readKeychain(account: account, interactive: interactive)
+        }
+    }
+    private func readKeychain(account: String, interactive: Bool) throws -> String? {
         var fields = query(account)
         fields[kSecReturnData as String] = true
         fields[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -40,13 +62,14 @@ struct LocalCredentialStore: Sendable {
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw NSError(domain: "NarrasonLocalCredentials", code: 1, userInfo: [NSLocalizedDescriptionKey: "API Key 不能为空。"])
         }
+        AuthorizedCredentialCache.shared.invalidate(account)
         let data = Data(value.utf8)
         let status = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
             var fields = query(account)
             fields[kSecValueData as String] = data
             fields[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            fields[kSecAttrLabel as String] = "Narrason Local · Alibaba · " + account
+            fields[kSecAttrLabel as String] = "Narrason · Alibaba · " + account
             let added = SecItemAdd(fields as CFDictionary, nil)
             guard added == errSecSuccess else { throw failure(added) }
         } else if status != errSecSuccess { throw failure(status) }
@@ -60,7 +83,7 @@ struct LocalCredentialStore: Sendable {
     /// A unique dummy item only; never mutates either real credential profile.
     func selfTest() throws {
         let account = "self-test-" + UUID().uuidString
-        defer { SecItemDelete(query(account) as CFDictionary) }
+        defer { SecItemDelete(query(account) as CFDictionary); AuthorizedCredentialCache.shared.invalidate(account) }
         try save("dummy-local-keychain-test", account: account)
         guard try read(account: account) == "dummy-local-keychain-test" else { throw failure(errSecDecode) }
     }

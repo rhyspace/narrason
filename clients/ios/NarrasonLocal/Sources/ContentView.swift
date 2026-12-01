@@ -66,8 +66,8 @@ struct ContentView: View {
             }
         }
         .overlay(alignment: .top) {
-            if manager.resolvingSharedLinks > 0 {
-                ProgressView("正在提取正文…")
+            if manager.sharedDocumentStatus != nil || manager.resolvingSharedLinks > 0 {
+                ProgressView(manager.sharedDocumentStatus ?? "正在提取正文…")
                     .padding(12)
                     .background(.regularMaterial, in: Capsule())
                     .padding(.top, 8)
@@ -100,6 +100,13 @@ struct ContentView: View {
         )) {
             Button("好", role: .cancel) { manager.clipboardNarrationError = nil }
         } message: { Text(manager.clipboardNarrationError ?? "") }
+        .alert("分享内容处理失败", isPresented: Binding(
+            get: { manager.sharedDocumentError != nil },
+            set: { if !$0 { manager.sharedDocumentError = nil } }
+        )) {
+            Button("好", role: .cancel) { manager.sharedDocumentError = nil }
+        } message: { Text(manager.sharedDocumentError ?? "") }
+        .onOpenURL { url in manager.receiveSharedDocument(url) }
         .onAppear { manager.refreshHistory() }
         .task {
             while !Task.isCancelled {
@@ -925,7 +932,7 @@ private struct FloatingNarrationPlayer: View {
 
     var body: some View {
         TerminalNarrationPlayer(
-            title: manager.playbackTitle, identity: manager.playerIdentity, configuration: manager.configuration,
+            title: manager.playbackTitle, identity: manager.playerIdentity, configuration: manager.playbackConfiguration,
             characterCounts: manager.characterCountsText,
             currentTime: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
             duration: player.duration, isPlaying: player.isPlaying,

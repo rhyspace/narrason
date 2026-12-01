@@ -1,32 +1,45 @@
 flowchart LR
-    subgraph S["NARRASON SERVICE · MAC"]
-        CORE["SERVICE CORE<br/>Models · Text · Personas<br/>Language traits · Voice cloning<br/>Qwen TTS · Provider routing<br/>Queue · Persistence · Observability"]
-        SETTINGS["WEB SETTINGS UI<br/>configuration only · no playback"]
-        CORE --- SETTINGS
-    end
-
-    WS["NATIVE WEBSOCKET · DEFAULT<br/>JSON status + binary audio"]
-    HTTP["OPENAI-COMPATIBLE HTTP<br/>POST /v1/audio/speech<br/>buffered complete audio"]
-
-    subgraph K["CLIENT SDK / CLIENTKIT"]
-        SDK["Connection · health/state<br/>Streaming session<br/>Persona · speed · compression<br/>Audio frame delivery<br/>Pause · stop · cancellation"]
-    end
-
-    MAC["macOS menu bar<br/>local playback client"]
-    IOS["iOS app<br/>remote playback client"]
-    OBS["Obsidian plugin<br/>context-aware client"]
-
-    CORE --> WS
-    CORE --> HTTP
-    WS --> SDK
-    HTTP --> SDK
-    SDK --> MAC
-    SDK --> IOS
-    SDK --> OBS
-
-    classDef service fill:#f5f2ff,stroke:#6756e8,stroke-width:2px,color:#302b5f;
-    classDef transport fill:#ffffff,stroke:#9d94ec,stroke-width:2px,color:#302b5f;
-    classDef client fill:#ffffff,stroke:#bdb6f4,stroke-width:2px,color:#302b5f;
-    class S,CORE,SETTINGS service;
-    class WS,HTTP transport;
-    class K,SDK,MAC,IOS,OBS client;
+    MAC["macOS App<br/>LocalMacModel"]
+    IOS["iOS / iPadOS App<br/>NarrationManager → NativeLocalClient"]
+    INPUT["原文 / 输入解析"]
+    SNAP["固定本次配置<br/>全局 + 人物 + 请求覆盖"]
+    ROUTE["人物路由<br/>整合改写 / SSE"]
+    TTS["单个 Qwen WebSocket<br/>双向 / 单次输入"]
+    PCM["连续 PCM<br/>首帧播放 + 临时录音"]
+    DONE["成功完成入库<br/>History / Favorites"]
+    MAC --> INPUT
+    IOS --> INPUT
+    INPUT --> SNAP --> ROUTE --> TTS --> PCM --> DONE
+    ENGINE["共享 NarrasonEngineCore<br/>NativeNarrationEngine + AlibabaNativeTransport<br/>长文 / 上下文 / 恢复 / 回退 / 进度 / 用量<br/>试听 / 配置校验 / 隐私日志"]
+    ENGINE -. 统一实现 .-> ROUTE
+    ENGINE -. 统一实现 .-> TTS
+    MAC --> ENGINE
+    IOS --> ENGINE
+    SETTINGS["NarrasonLocalSettings<br/>配置 / 人物 / 模板 / 复刻 / 删除账本"]
+    CORE["NarrasonTerminalCore<br/>共享 UI / 草稿 / PCM / 录音与收藏"]
+    PLATFORM["NarrasonLocalShared<br/>平台播放桥 / 阅读 / 系统入口 / 资源"]
+    ENGINE --> SETTINGS --> CORE
+    MAC --> PLATFORM
+    IOS --> PLATFORM
+    LIB["NarrasonLibraryCore<br/>LibraryContext / libraryID / 单一选择<br/>访问事务 / 盘点 / 迁移对账"]
+    CACHE["设备本地：按 libraryID 隔离<br/>草稿 / last-good / 缓存 / 待发布"]
+    FUTURE["未来账户与成员关系<br/>通过 libraryID 关联；尚未实现"]
+    ROOT["授权 Narrason 文件夹<br/>library.json 稳定身份<br/>Config / Avatars / History / Favorites<br/>RunLogs / VoiceOperations"]
+    KEY["各设备 Keychain"]
+    CLOUD["百炼云端<br/>Responses / Qwen Audio / 声音管理"]
+    SETTINGS --> LIB
+    CORE --> LIB
+    LIB --> ROOT
+    LIB --> CACHE
+    FUTURE -. 预留身份边界 .-> LIB
+    SNAP -. 固定起始库与组合版本 .-> LIB
+    DONE --> ROOT
+    KEY -. 显式操作时提供 .-> ENGINE
+    ROUTE --> CLOUD
+    TTS --> CLOUD
+    REFERENCE["旧 TypeScript<br/>仅回归参考 / 兼容构建<br/>不进入 App / 不携带 Node"]
+    REFERENCE -. 行为参考 .-> ENGINE
+    classDef app fill:#f2efff,stroke:#6756e8,color:#292342;
+    classDef data fill:#f3f6fc,stroke:#8d9ebf,color:#24314d;
+    class MAC,IOS,SNAP,ROUTE,TTS,PCM,DONE,ENGINE app;
+    class SETTINGS,CORE,PLATFORM,ROOT,KEY,REFERENCE,LIB,CACHE,FUTURE data;

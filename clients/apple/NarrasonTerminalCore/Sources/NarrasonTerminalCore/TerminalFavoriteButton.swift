@@ -5,16 +5,18 @@ import SwiftUI
 public struct TerminalFavoriteButton: View {
     private let isFavorite: Bool
     private let action: () -> Void
-    public init(isFavorite: Bool, action: @escaping () -> Void) {
+    private let compact: Bool
+    public init(isFavorite: Bool, compact: Bool = false, action: @escaping () -> Void) {
         self.isFavorite = isFavorite
         self.action = action
+        self.compact = compact
     }
     public var body: some View {
         Button(action: action) {
             Image(systemName: isFavorite ? "star.fill" : "star")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: compact ? 12 : 16, weight: .medium))
                 .foregroundStyle(isFavorite ? Color(red: 103 / 255, green: 86 / 255, blue: 232 / 255) : .secondary)
-                .frame(width: 30, height: 36)
+                .frame(width: compact ? 26 : 30, height: compact ? 26 : 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

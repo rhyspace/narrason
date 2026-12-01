@@ -36,6 +36,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
         if let saved = resources.cachedDraft() {
             baseline = TerminalReaderConfiguration(value: saved.baseline)
             draft = TerminalReaderConfiguration(value: saved.value)
+            baseline?.libraryID = saved.libraryID; draft?.libraryID = saved.libraryID
             selection = saved.selection
         } else if let cached = resources.cachedConfiguration() {
             draft = cached; baseline = cached
@@ -50,7 +51,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
         self.session = session
         self.cacheRoot = cacheRoot
         resources = TerminalReaderResourceStore(serviceURL: serviceURL, cacheRoot: cacheRoot)
-        resourceLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
+        resourceLibraryPath = TerminalHistoryStore().cacheNamespace
         let factory = serviceFactory ?? { TerminalReaderService(serviceURL: $0, session: session, cacheRoot: cacheRoot) }
         self.serviceFactory = factory
         service = factory(serviceURL)
@@ -77,7 +78,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
             applyingSnapshot = true
             serviceURL = url
             resources = TerminalReaderResourceStore(serviceURL: url, cacheRoot: cacheRoot)
-            resourceLibraryPath = TerminalHistoryStore().directory.standardizedFileURL.path
+            resourceLibraryPath = TerminalHistoryStore().cacheNamespace
             service = serviceFactory(url)
             if let saved = savedDrafts.removeValue(forKey: url) {
                 draft = saved.0; baseline = saved.1; selection = saved.2
@@ -94,7 +95,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
     }
     public func refreshFromFiles() async {
         guard !isBusy, !isDirty, !isRefreshingFiles else { return }
-        let currentPath = TerminalHistoryStore().directory.standardizedFileURL.path
+        let currentPath = TerminalHistoryStore().cacheNamespace
         if resourceLibraryPath != currentPath {
             applyingSnapshot = true
             draft = nil; baseline = nil
@@ -110,7 +111,7 @@ public final class TerminalReaderEditorModel: ObservableObject {
         let requestedURL = serviceURL
         do {
             let configuration = try await service.availableConfiguration()
-            guard requestedURL == serviceURL, currentPath == TerminalHistoryStore().directory.standardizedFileURL.path,
+            guard requestedURL == serviceURL, currentPath == TerminalHistoryStore().cacheNamespace,
                   !isBusy, !isDirty else { return }
             if let latest = baseline?.catalogUpdatedAt, (configuration.catalogUpdatedAt ?? "") < latest { return }
             if baseline?.readers != configuration.readers || baseline?.value["previewRevision"] != configuration.value["previewRevision"] {

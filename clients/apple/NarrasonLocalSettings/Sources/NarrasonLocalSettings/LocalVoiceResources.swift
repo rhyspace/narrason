@@ -1,13 +1,16 @@
 import Foundation
 import CryptoKit
+import NarrasonLibraryCore
 import NarrasonTerminalCore
 
 /// Immutable resource files are published before a configuration HEAD can refer to them.
 public struct LocalVoiceResources: Sendable {
     public let root: URL
     private let coordinated: Bool
-    public init(root: URL) { self.root = root; coordinated = true }
-    init(testRoot: URL) { root = testRoot; coordinated = false }
+    private let context: LibraryContext?
+    public init(root: URL) { self.root = root; coordinated = true; context = nil }
+    public init(context: LibraryContext) { self.context = context; root = context.root; coordinated = true }
+    init(testRoot: URL) { root = testRoot; coordinated = false; context = nil }
     private func url(_ reference: String) throws -> URL {
         let parts = reference.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count >= 2, ["Avatars", "VoiceOperations"].contains(String(parts[0])),
@@ -25,6 +28,7 @@ public struct LocalVoiceResources: Sendable {
         return result
     }
     public func put(_ data: Data, under prefix: String, extension suffix: String) throws -> String {
+        try context?.validate()
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         let reference = prefix + "/" + hash + "." + suffix
         let target = try url(reference)
@@ -49,6 +53,7 @@ public struct LocalVoiceResources: Sendable {
         return reference
     }
     public func read(_ reference: String) throws -> Data {
+        try context?.validate()
         let target = try url(reference)
         let granted = root.startAccessingSecurityScopedResource()
         defer { if granted { root.stopAccessingSecurityScopedResource() } }

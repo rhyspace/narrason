@@ -63,19 +63,27 @@ public enum LocalOralizationRules {
         let extra = preamble.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         if !extra.isEmpty { sections.insert(("补充规则", extra), at: 0) }
         guard !sections.isEmpty else { throw TerminalReaderError("没有可导入的规则，请填写标题和处理文字。") }
+        let inputSubjects = Set(sections.map { $0.0 })
         var used = Set<String>()
         return sections.enumerated().map { index, section in
             let match = existing.first { $0["subject"].string == section.0 && !used.contains($0["id"].string) }
-            let positional = existing.indices.contains(index) && existing[index]["id"].string != "basics" && !used.contains(existing[index]["id"].string) ? existing[index] : nil
-            let id = match?["id"].string ?? (section.0 == "基本规则" && !used.contains("basics") ? "basics" : positional?["id"].string ?? "rule_" + UUID().uuidString.replacingOccurrences(of: "-", with: ""))
+            let positional = existing.indices.contains(index) ? existing[index] : .null
+            let canReusePosition = positional["id"].string != "basics"
+                && !used.contains(positional["id"].string)
+                && !inputSubjects.contains(positional["subject"].string)
+            let isNewBasic = match == nil && section.0 == "基本规则" && !used.contains("basics")
+            let prior = match ?? (isNewBasic ? existing.first { $0["id"].string == "basics" } : canReusePosition ? positional : nil)
+            let id = prior?["id"].string ?? (isNewBasic ? "basics" : "rule_" + UUID().uuidString.replacingOccurrences(of: "-", with: ""))
             used.insert(id)
-            return .object(["id": .string(id), "subject": .string(section.0), "handling": .string(section.1)])
+            var fields: [String: TerminalConfigurationValue] = ["id": .string(id), "subject": .string(section.0), "handling": .string(section.1)]
+            if let enabled = prior?["enabled"].bool { fields["enabled"] = .bool(enabled) }
+            return .object(fields)
         }
     }
 
-    public static func prompt(_ rules: [TerminalConfigurationValue]) -> String {
+    public static func prompt(_ rules: [TerminalConfigurationValue], includeDisabled: Bool = false) -> String {
         var number = 0
-        let body = rules.map { rule in
+        let body = rules.filter { includeDisabled || $0["enabled"].bool != false }.map { rule in
             if rule["id"].string == "basics" { return "基本规则\n处理：" + rule["handling"].string }
             number += 1
             return "\(number). \(rule["subject"].string)\n处理：\(rule["handling"].string)"

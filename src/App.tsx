@@ -1,3 +1,4 @@
+import { buildUnifiedOralizationDocument, DEFAULT_ORALIZATION_RULES } from "../engine/oralization-rules";
 import { PersonaOrderList } from "./PersonaOrderList";
 import { OrderedChips } from "./OrderedChips";
 import { TERMINAL_CONTRACT } from "../clients/terminal-core/typescript/terminal-contract.generated";
@@ -57,18 +58,7 @@ type VoiceIdentity = {
   previewPrompt: string;
 };
 
-type OralizationRule = { id: string; subject: string; handling: string };
-
-const DEFAULT_ORALIZATION_RULES: OralizationRule[] = [
-  { id: "basics", subject: "基本规则", handling: "先保留信息，再改变表达：结论、数字、条件、专名和必要术语必须保留。这里只处理书面结构与不适合朗读的内容；人物语气、篇幅、Temperature、富语言标签和 TTS 表现由人格配置决定。全部人物和终端共用此规则。" },
-  { id: "headings", subject: "标题、章节与普通段落", handling: "保留原有的层次与逻辑顺序；标题转成自然的承接语，不把 Markdown 标记或孤立编号逐字读出。" },
-  { id: "lists", subject: "有序列表、无序列表与步骤", handling: "按顺序组织成连贯口语；根据上下文读作第一步、下一点或几个要点，保留必要的先后关系。" },
-  { id: "tables", subject: "表格、对照表与数据矩阵", handling: "不逐格朗读，先说明比较维度，再提炼主要关系、差异、结论和关键数值。" },
-  { id: "links", subject: "链接、引用与网页地址", handling: "优先保留来源名称或网站名称；原始 URL 默认不读，只有地址本身是完成任务所必需时才简要说明。" },
-  { id: "code", subject: "代码、命令、路径与配置字段", handling: "不逐字符朗读代码；说明用途、关键逻辑和需要保留的命令名、文件名、路径或配置值。" },
-  { id: "identifiers", subject: "Token、密码、长 ID 与无意义识别串", handling: "避免完整朗读敏感或无意义长串；保留其类别与必要前缀，重要标识仅读足以区分的部分。" },
-  { id: "diagrams", subject: "图表、Mermaid 与结构图", handling: "先理解主线关系，再口头说明流程、依赖或结论；不按节点或连线逐项机械朗读。" },
-];
+type OralizationRule = { id: string; subject: string; handling: string; enabled?: boolean };
 
 type NarrasonConfig = {
   version: 3;
@@ -135,14 +125,7 @@ const VOICE_PREVIEW_PROMPTS = [
 ];
 
 function normalizeConfigShape(config: NarrasonConfig): NarrasonConfig {
-  const savedRules = config.oralization?.rules ?? [];
-  const rules = savedRules.length === 0
-    ? structuredClone(DEFAULT_ORALIZATION_RULES)
-    : savedRules.some((rule) => rule.id === "basics")
-      ? savedRules.length === 1
-        ? structuredClone(DEFAULT_ORALIZATION_RULES)
-        : savedRules
-      : [structuredClone(DEFAULT_ORALIZATION_RULES[0]), ...savedRules];
+  const rules = config.oralization?.rules ?? structuredClone([...DEFAULT_ORALIZATION_RULES]);
   return {
     ...config,
     personas: [...config.personas.filter((persona) => persona.id === config.activePersonaId), ...config.personas.filter((persona) => persona.id !== config.activePersonaId)].map((persona) => ({ ...persona, tags: persona.tags ?? [] })),
@@ -152,21 +135,6 @@ function normalizeConfigShape(config: NarrasonConfig): NarrasonConfig {
       prompt: buildUnifiedOralizationDocument(rules),
     },
   };
-}
-
-function buildUnifiedOralizationDocument(rules: OralizationRule[]): string {
-  let specializedRuleNumber = 0;
-  const renderedRules = rules.map((rule) => {
-    if (rule.id === "basics") return `基本规则\n处理：${rule.handling}`;
-    specializedRuleNumber += 1;
-    return `${specializedRuleNumber}. ${rule.subject}\n处理：${rule.handling}`;
-  }).join("\n\n");
-  return [
-    "你是 Narrason 的口播稿编辑器。只输出可以直接朗读的中文口播稿，不解释任务，不使用 Markdown 标记。",
-    "",
-    "## 口语化规则",
-    renderedRules || "暂无规则；只对不适合直接朗读的书面结构做必要转换，并保留原意与关键信息。",
-  ].join("\n");
 }
 
 export function App() {
@@ -566,6 +534,13 @@ export function App() {
     });
   }
 
+  function setOralizationRuleEnabled(ruleId: string, enabled: boolean) {
+    updateConfig((next) => {
+      const rule = next.oralization.rules.find((item) => item.id === ruleId);
+      if (rule) rule.enabled = enabled;
+    });
+  }
+
   function removeOralizationRule(ruleId: string) {
     updateConfig((next) => { next.oralization.rules = next.oralization.rules.filter((item) => item.id !== ruleId); });
     if (editingOralizationRuleId === ruleId) setEditingOralizationRuleId(null);
@@ -763,7 +738,9 @@ export function App() {
             <div className="oralization-rules-heading"><div><SectionTitle title="纯口语化规则" /><p>把要处理的内容类型逐项拆开：每条只说明内容和处理。这些是所有人物共用的硬格式转换规则，不涉及人物语气、篇幅或随机度。</p></div><button className="secondary" type="button" onClick={addOralizationRule}><Plus size={16} /> 添加规则</button></div>
             <div className="oralization-rule-list">
               {config.oralization.rules.map((rule, index) => <article className={`oralization-rule-card ${rule.id === "basics" ? "is-basic" : ""} ${editingOralizationRuleId === rule.id ? "editing" : ""}`} key={rule.id}>
-                <header><span>{rule.id === "basics" ? "基本规则" : `规则 ${String(index).padStart(2, "0")}`}</span><div>{editingOralizationRuleId === rule.id ? <button className="text-button" type="button" onClick={() => setEditingOralizationRuleId(null)}>完成</button> : <button className="text-button" type="button" onClick={() => setEditingOralizationRuleId(rule.id)}>编辑</button>}<button className="text-button danger" type="button" onClick={() => removeOralizationRule(rule.id)}><Trash size={15} /> 删除</button></div></header>
+                <header><span>{rule.id === "basics" ? "基本规则" : `规则 ${String(index).padStart(2, "0")}`}</span><div>
+                  <Toggle label="启用" accessibleLabel={`启用规则：${rule.subject}`} checked={rule.enabled !== false} onChange={(enabled) => setOralizationRuleEnabled(rule.id, enabled)} />
+                  {editingOralizationRuleId === rule.id ? <button className="text-button" type="button" onClick={() => setEditingOralizationRuleId(null)}>完成</button> : <button className="text-button" type="button" onClick={() => setEditingOralizationRuleId(rule.id)}>编辑</button>}<button className="text-button danger" type="button" onClick={() => removeOralizationRule(rule.id)}><Trash size={15} /> 删除</button></div></header>
                 {editingOralizationRuleId === rule.id ? <div className="oralization-rule-fields">
                   <Field label="内容" value={rule.subject} onChange={(value) => updateOralizationRule(rule.id, "subject", value)} />
                   <TextArea label="处理" value={rule.handling} maxLength={800} onChange={(value) => updateOralizationRule(rule.id, "handling", value)} />
@@ -773,7 +750,7 @@ export function App() {
           </section>
 
           <section className="settings-section unified-document-section">
-            <div className="unified-document-heading"><div><SectionTitle title="统一口语化文档" /><p>这是实际发送给口语化 LLM 的全局执行文档，由上方规则实时生成。请在对应规则中编辑内容。</p></div><span className="sync-state">实时同步</span></div>
+            <div className="unified-document-heading"><div><SectionTitle title="统一口语化文档" /><p>此文档根据已开启的规则实时更新。保存后，下一次口语化使用此文档。</p></div><span className="sync-state">实时同步</span></div>
             <pre className="unified-document-preview">{config.oralization.prompt}</pre>
           </section>
         </div>}
@@ -1235,8 +1212,8 @@ function Range({ label, value, min, max, step, onChange, suffix = "" }: { label:
   return <label className="range"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} /><output>{value.toFixed(step < 1 ? 2 : 0)}{suffix}</output></label>;
 }
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className="toggle-row"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span className="switch" /><strong>{label}</strong></label>;
+function Toggle({ label, accessibleLabel, checked, onChange }: { label: string; accessibleLabel?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="toggle-row"><input type="checkbox" role={accessibleLabel ? "switch" : undefined} aria-label={accessibleLabel} checked={checked} onChange={(event) => onChange(event.target.checked)} /><span className="switch" /><strong>{label}</strong></label>;
 }
 
 function Radio({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {

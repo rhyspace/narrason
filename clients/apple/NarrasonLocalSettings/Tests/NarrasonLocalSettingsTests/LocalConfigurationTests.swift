@@ -158,3 +158,19 @@ private func repository() throws -> (LocalConfigurationRepository, URL) {
     #expect(throws: (any Error).self) { try LocalOralizationRules.parse("## 空规则", existing: original) }
     #expect(throws: (any Error).self) { try LocalOralizationRules.parse("基本规则\n处理：", existing: original) }
 }
+
+@Test func disabledRulesStayEditableAndAreOmittedFromExecution() throws {
+    let basic: TerminalConfigurationValue = .object(["id": .string("basics"), "subject": .string("基本规则"), "handling": .string("保留事实。")])
+    let optional: TerminalConfigurationValue = .object(["id": .string("structure"), "subject": .string("结构"), "handling": .string("调整结构。"), "enabled": .bool(false)])
+    let rules = [basic, optional]
+    let prompt = LocalOralizationRules.prompt(rules)
+    #expect(prompt.contains("保留事实。"))
+    #expect(!prompt.contains("调整结构。"))
+    #expect(LocalOralizationRules.prompt([optional]).contains("暂无规则"))
+    let bulk = LocalOralizationRules.prompt(rules, includeDisabled: true)
+    #expect(try LocalOralizationRules.parse(bulk, existing: rules) == rules)
+    let imported = try LocalOralizationRules.parse("## 基本规则\n保留事实。\n\n## 新规则\n试用新规则。\n\n## 结构\n保留标题。", existing: rules)
+    #expect(imported.last?["id"].string == "structure")
+    #expect(imported.last?["enabled"].bool == false)
+    #expect(imported.last?["handling"].string == "保留标题。")
+}

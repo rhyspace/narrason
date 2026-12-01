@@ -1,4 +1,5 @@
 import Foundation
+import NarrasonLibraryCore
 
 /// Preserve service-owned fields verbatim while native clients edit reader-owned values.
 public enum TerminalConfigurationValue: Codable, Equatable, Sendable {
@@ -242,18 +243,34 @@ public struct TerminalCloudVoiceDeletion: Equatable, Sendable {
 public struct TerminalReaderConfiguration: Equatable, Sendable {
     public var value: TerminalConfigurationValue
     public var revision: String?
+    public var libraryID: UUID?
+    public var baseRevision: String?
+    public var readerRevision: String?
     public var catalogUpdatedAt: String?
     public var cloudVoiceDeletion = TerminalCloudVoiceDeletion()
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value }
     public init(value: TerminalConfigurationValue) { self.value = value }
     public init(responseData: Data) throws {
         let response = try JSONDecoder().decode(TerminalConfigurationValue.self, from: responseData)
+        libraryID = UUID(uuidString: response["libraryID"].string)
+        baseRevision = response["baseRevision"].string.isEmpty ? nil : response["baseRevision"].string
+        readerRevision = response["readerRevision"].string.isEmpty ? nil : response["readerRevision"].string
         value = response["config"]
         value["previewRevision"] = response["previewRevision"]
         revision = response["configRevision"].string.isEmpty ? nil : response["configRevision"].string
         catalogUpdatedAt = response["readerCatalogUpdatedAt"].string.isEmpty ? nil : response["readerCatalogUpdatedAt"].string
         cloudVoiceDeletion = TerminalCloudVoiceDeletion(response: response)
         guard !readers.isEmpty else { throw TerminalReaderError("服务未返回可用的朗读者配置。") }
+    }
+    public mutating func bindLibrary(_ id: UUID, base: String, readers: String? = nil) {
+        libraryID = id; baseRevision = base; readerRevision = readers
+        revision = LibraryRevision.combined(libraryID: id, base: base, readers: readers)
+    }
+    public var envelope: TerminalConfigurationValue {
+        .object(["config": value, "configRevision": revision.map(TerminalConfigurationValue.string) ?? .null,
+                 "libraryID": libraryID.map { .string($0.uuidString) } ?? .null,
+                 "baseRevision": baseRevision.map(TerminalConfigurationValue.string) ?? .null,
+                 "readerRevision": readerRevision.map(TerminalConfigurationValue.string) ?? .null])
     }
     public var readers: [TerminalEditableReader] {
         get { value["personas"].array.map(TerminalEditableReader.init) }

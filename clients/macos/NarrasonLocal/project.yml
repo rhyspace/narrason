@@ -1,12 +1,17 @@
-name: NarrasonLocal
+name: Narrason
 options:
   deploymentTarget:
     macOS: "14.0"
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: S79N36J3FG
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
     DEVELOPMENT_LANGUAGE: zh_CN
 packages:
+  NarrasonLibraryCore:
+    path: ../../apple/NarrasonLibraryCore
   NarrasonEngineCore:
     path: ../../apple/NarrasonEngineCore
   NarrasonTerminalCore:
@@ -14,7 +19,7 @@ packages:
   NarrasonLocalSettings:
     path: ../../apple/NarrasonLocalSettings
 targets:
-  NarrasonLocal:
+  Narrason:
     type: application
     platform: macOS
     sources:
@@ -32,18 +37,17 @@ targets:
       - path: ../../apple/NarrasonLocalShared/Mac/AppLifecycle.swift
       - path: ../../apple/NarrasonLocalShared/Mac/ReaderManagementModel.swift
     dependencies:
+      - package: NarrasonLibraryCore
       - target: NarrasonLocalControls
         embed: true
       - package: NarrasonEngineCore
       - package: NarrasonTerminalCore
       - package: NarrasonLocalSettings
     postBuildScripts:
-      - name: Bundle private narration engine
+      - name: Remove retired private runtime from incremental build
         basedOnDependencyAnalysis: false
         script: |
-          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          cd "$PROJECT_DIR/../../.."
-          node scripts/prepare-local-app-engine.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/LocalEngine"
+          /bin/rm -rf "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/LocalEngine"
       - name: Copy optional local configuration baseline
         basedOnDependencyAnalysis: false
         script: |
@@ -63,12 +67,13 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Narrason Local
+        CFBundleDisplayName: Narrason
         CFBundleIconFile: NarrasonLocal.icns
+        CFBundleVersion: "5"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.narrason.macos.local
-        PRODUCT_NAME: NarrasonLocal
+        PRODUCT_NAME: Narrason
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         ENABLE_APP_SANDBOX: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -83,9 +88,9 @@ targets:
     info:
       path: Controls/Info.plist
       properties:
-        CFBundleDisplayName: Narrason Local
+        CFBundleDisplayName: Narrason
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "2"
+        CFBundleVersion: "5"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -101,9 +106,9 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
 schemes:
-  NarrasonLocal:
+  Narrason:
     build:
       targets:
-        NarrasonLocal: all
+        Narrason: all
     run:
       config: Debug

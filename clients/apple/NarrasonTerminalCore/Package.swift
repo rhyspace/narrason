@@ -14,10 +14,12 @@ let package = Package(
             targets: ["NarrasonTerminalCore"]
         ),
     ],
+    dependencies: [.package(path: "../NarrasonLibraryCore")],
     targets: [
         .testTarget(name: "NarrasonTerminalCoreTests", dependencies: ["NarrasonTerminalCore"]),
         .target(
             name: "NarrasonTerminalCore",
+            dependencies: ["NarrasonLibraryCore"],
             path: "Sources/NarrasonTerminalCore"
         ),
     ]

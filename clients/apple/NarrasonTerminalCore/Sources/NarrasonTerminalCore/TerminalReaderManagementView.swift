@@ -58,14 +58,16 @@ public struct TerminalReaderManagementView: View {
     private let chooseMaster: (String) -> Void
     private let beforeAudition: () -> Void
     private let localSettingsOnly: Bool
+    private let cloudDeletionEnabled: Bool
     @State private var editing = false
 
     public init(store: TerminalReaderEditorModel, chooseAvatar: @escaping () -> Void,
                 chooseMaster: @escaping (String) -> Void, beforeAudition: @escaping () -> Void,
-                localSettingsOnly: Bool = false) {
+                localSettingsOnly: Bool = false, cloudDeletionEnabled: Bool = true) {
         self.store = store; self.chooseAvatar = chooseAvatar
         self.chooseMaster = chooseMaster; self.beforeAudition = beforeAudition
         self.localSettingsOnly = localSettingsOnly
+        self.cloudDeletionEnabled = cloudDeletionEnabled
     }
     @State private var search = ""
     @State private var editor = 0
@@ -129,17 +131,17 @@ public struct TerminalReaderManagementView: View {
         } message: { Text(store.error ?? "") }
         .confirmationDialog("删除这位朗读者？", isPresented: $removeReader) {
             Button("删除朗读者", role: .destructive) { store.deleteReader() }
-        } message: { Text(localSettingsOnly ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后会同步删除此人物不再被其他人物使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。至少保留一位朗读者；第一位为默认朗读者。") }
+        } message: { Text(localSettingsOnly || !cloudDeletionEnabled ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后会同步删除此人物不再被其他人物使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。至少保留一位朗读者；第一位为默认朗读者。") }
         .confirmationDialog("删除这个音色？", isPresented: Binding(get: { removeClone != nil }, set: { if !$0 { removeClone = nil } })) {
             Button("删除音色", role: .destructive) {
                 if let item = removeClone { store.updateSound(item.soundID) { $0.removeClone(item.voiceID, model: item.model) } }
                 removeClone = nil
             }
             Button("取消", role: .cancel) { removeClone = nil }
-        } message: { Text(localSettingsOnly ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后删除云端音色，无法撤销。本地模板录音会保留；仍被其他人物使用的音色不会从云端删除。") }
+        } message: { Text(localSettingsOnly || !cloudDeletionEnabled ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后删除云端音色，无法撤销。本地模板录音会保留；仍被其他人物使用的音色不会从云端删除。") }
         .confirmationDialog("删除这组声音？", isPresented: Binding(get: { removeSound != nil }, set: { if !$0 { removeSound = nil } })) {
             Button("删除声音", role: .destructive) { if let id = removeSound { store.deleteSound(id) }; removeSound = nil }
-        } message: { Text(localSettingsOnly ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后会同步删除这组声音不再被其他人物或声音使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。删除当前声音后使用剩余的第一组；至少保留一组。") }
+        } message: { Text(localSettingsOnly || !cloudDeletionEnabled ? "只移除本地配置引用，不删除共享资料库或云端音色。至少保留一位朗读者和一组声音。" : "保存后会同步删除这组声音不再被其他人物或声音使用的百炼 3.1 Flash / 3.0 Flash / 3.0 Plus 音色，云端删除不可撤销。本地模板与原音归档保留。删除当前声音后使用剩余的第一组；至少保留一组。") }
         .confirmationDialog("放弃未保存的修改并重新载入？", isPresented: $confirmReload) {
             Button("放弃修改并载入", role: .destructive) { Task { await store.reload() } }
         }
@@ -221,8 +223,8 @@ public struct TerminalReaderManagementView: View {
     }
     private var disconnected: some View {
         ContentUnavailableView {
-            Label("连接朗读者服务", systemImage: "person.crop.circle")
-        } description: { Text("确认设置项中的服务地址，然后重新载入。") } actions: {
+            Label("尚未载入朗读者", systemImage: "person.crop.circle")
+        } description: { Text("请选择共享资料文件夹，然后重新载入。") } actions: {
             Button("重新载入") { Task { await store.reload() } }
         }
     }

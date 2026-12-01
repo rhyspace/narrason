@@ -12,6 +12,8 @@ final class AudioPlaybackManager: NSObject, ObservableObject {
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var duration: TimeInterval = 0
 
+    var onStopRequested: (() -> Void)?
+    private var streamGeneration = UUID()
     var onPlaybackEnded: (() -> Void)?
     var onPlaybackProgress: ((TimeInterval, TimeInterval, Bool, Bool) -> Void)?
     var onPlaybackPaused: (() -> Void)?
@@ -133,9 +135,10 @@ final class AudioPlaybackManager: NSObject, ObservableObject {
 
         duration = model.duration
         pendingBuffers += 1
+        let generation = streamGeneration
         node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, streamGeneration == generation else { return }
                 pendingBuffers = max(0, pendingBuffers - 1)
                 if streamFinished && pendingBuffers == 0 { completePlayback() }
             }
@@ -186,6 +189,7 @@ final class AudioPlaybackManager: NSObject, ObservableObject {
     }
 
     func stop(notify: Bool = true) {
+        streamGeneration = UUID()
         node?.stop()
         engine?.stop()
         node = nil
@@ -266,7 +270,9 @@ final class AudioPlaybackManager: NSObject, ObservableObject {
             return .success
         }
         commands.stopCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.stop() }
+            Task { @MainActor in
+                if let action = self?.onStopRequested { action() } else { self?.stop() }
+            }
             return .success
         }
         commands.changePlaybackPositionCommand.isEnabled = true

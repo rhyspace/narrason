@@ -48,6 +48,9 @@ public struct TerminalTextStatistics: Codable, Sendable {
     public let inputChars: Int
     public let oralizedChars: Int
     public let targetRatio: Double
+    public init(inputChars: Int, oralizedChars: Int, targetRatio: Double) {
+        self.inputChars = inputChars; self.oralizedChars = oralizedChars; self.targetRatio = targetRatio
+    }
 }
 
 public struct TerminalTimings: Codable, Sendable {

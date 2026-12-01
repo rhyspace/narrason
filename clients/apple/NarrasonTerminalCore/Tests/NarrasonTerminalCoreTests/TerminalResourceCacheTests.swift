@@ -1,4 +1,5 @@
 import Foundation
+import NarrasonLibraryCore
 import XCTest
 @testable import NarrasonTerminalCore
 
@@ -10,6 +11,22 @@ private final class OfflineResourceProtocol: URLProtocol, @unchecked Sendable {
 }
 
 final class TerminalResourceCacheTests: XCTestCase {
+    private var savedSelections: [String: Any] = [:]
+    override func setUp() {
+        super.setUp()
+        for key in LibrarySelection.legacyKeys + [LibrarySelection.key, "Narrason.history.useDefaultICloudFolder"] {
+            savedSelections[key] = UserDefaults.standard.object(forKey: key)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+    override func tearDown() {
+        for key in LibrarySelection.legacyKeys + [LibrarySelection.key, "Narrason.history.useDefaultICloudFolder"] {
+            if let value = savedSelections[key] { UserDefaults.standard.set(value, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        savedSelections = [:]; super.tearDown()
+    }
+
     private func root() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("resource-tests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

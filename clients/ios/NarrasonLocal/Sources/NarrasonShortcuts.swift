@@ -8,7 +8,7 @@ struct NarrasonShortcuts: AppShortcutsProvider {
                 "Narrate with \(.applicationName)",
                 "Read this with \(.applicationName)",
             ],
-            shortTitle: "Narrate with Narrason",
+            shortTitle: "现在读",
             systemImageName: "waveform"
         )
     }

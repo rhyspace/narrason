@@ -10,6 +10,10 @@ struct NarrasonLocalApp {
         }
         if let status = LocalCredentialCommand.runIfRequested() { exit(status) }
         let app = NSApplication.shared
+        if CommandLine.arguments.contains("--library-audit") || CommandLine.arguments.contains("--library-adopt") || CommandLine.arguments.contains("--library-download") {
+            Task { exit(await LibraryCheck.run(adopt: CommandLine.arguments.contains("--library-adopt"), download: CommandLine.arguments.contains("--library-download"))) }
+            app.run(); return
+        }
         if CommandLine.arguments.contains("--embedded-engine-self-test") || CommandLine.arguments.contains("--embedded-engine-live-test") {
             Task { await EmbeddedEngineCheck.run() }
             app.run()
@@ -22,7 +26,7 @@ struct NarrasonLocalApp {
 }
 
 @MainActor
-final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
+final class LocalMacAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model = LocalMacModel()
     private var window: NSWindow?
     private var statusItem: NSStatusItem?
@@ -64,15 +68,17 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
+        NSApp.setActivationPolicy(.accessory)
         model.presentLibrary = { [weak self] in self?.showWindow() }
+        // Background narration must not present UI or steal focus.
+        model.presentPlayer = {}
         model.lifecycle = { [weak self] in self?.window?.makeFirstResponder(nil); self?.lifecycle.request($0) }
         let menu = NSMenu()
-        let appMenu = NSMenu(title: "Narrason Local")
+        let appMenu = NSMenu(title: "Narrason")
         let settings = appMenu.addItem(withTitle: "设置项…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 Narrason Local", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "退出 Narrason", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let item = NSMenuItem(); item.submenu = appMenu; menu.addItem(item)
         let edit = NSMenu(title: "编辑")
         for (title, selector, key) in [("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
@@ -80,6 +86,7 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         }
         let editItem = NSMenuItem(); editItem.submenu = edit; menu.addItem(editItem)
         NSApp.mainMenu = menu
+        Task { await model.start() }
         configureMenuBar()
         // An intent may launch the app in the background; present UI only on user action.
     }
@@ -95,13 +102,14 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
                 button.image = image
             }
             button.imagePosition = .imageOnly
-            button.toolTip = "Narrason Local"
+            button.toolTip = "Narrason（右键朗读剪贴板）"
             button.target = self
-            button.action = #selector(toggleMenuBarPopover)
+            button.action = #selector(handleMenuBarClick)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         popover.behavior = .transient
         popover.animates = true
-        popover.contentSize = NSSize(width: 320, height: 244)
+        popover.contentSize = NSSize(width: 250, height: 58)
         let host = NSHostingController(rootView: LocalMenuBarContent(model: model,
             openApplication: { [weak self] in self?.model.section = .library; self?.showWindow() },
             saveForLater: { [weak self] in
@@ -116,23 +124,34 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = host
     }
 
-    @objc private func toggleMenuBarPopover() {
+    @objc private func handleMenuBarClick() {
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            model.narrateClipboard(presentApplication: false)
+            return
+        }
+
         if popover.isShown { popover.performClose(nil); return }
-        guard let button = statusItem?.button else { return }
+        showMenuBarPopover()
+    }
+
+    private func showMenuBarPopover(activate: Bool = true) {
+        guard !popover.isShown, let button = statusItem?.button else { return }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        NSApp.activate(ignoringOtherApps: true)
+        if activate { NSApp.activate(ignoringOtherApps: true) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     private func showWindow() {
+        NSApp.setActivationPolicy(.regular)
         popover.performClose(nil)
         if window == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 780),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            window.title = "Narrason Local"
+            window.title = "Narrason"
             window.contentMinSize = NSSize(width: 800, height: 580)
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.setFrameAutosaveName("NarrasonLocalApplication")
             window.contentViewController = NSHostingController(rootView: LocalMacRootView(model: model))
             window.center(); self.window = window
@@ -140,8 +159,12 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === window { NSApp.setActivationPolicy(.accessory) }
+    }
+
     func narrateClipboardFromControl() async throws {
-        showWindow()
+        showMenuBarPopover()
         guard let input = NSPasteboard.general.string(forType: .string),
               !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw NSError(domain: "NarrasonLocalControl", code: 1,
@@ -154,17 +177,21 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func saveClipboardForLaterFromControl() throws {
-        guard let input = NSPasteboard.general.string(forType: .string),
-              !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        let board = NSPasteboard.general
+        let candidates = [board.string(forType: .string),
+                          (board.readObjects(forClasses: [NSURL.self])?.first as? URL)?.absoluteString]
+        guard let input = candidates.compactMap({ $0 }).first(where: {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) else {
             throw NSError(domain: "NarrasonLocalControl", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "剪贴板中没有可保存的文字。"])
+                userInfo: [NSLocalizedDescriptionKey: "控制中心未能取得剪贴板文字或链接，请检查系统粘贴权限后重试。"])
         }
         try model.saveForLaterFromControl(input)
-        showWindow()
+        showMenuBarPopover()
     }
 
     @objc private func openSettings() { model.section = .settings; showWindow() }
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showMenuBarPopover(); return false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if lifecycle.permitsTermination { return .terminateNow }
         window?.makeFirstResponder(nil)
@@ -177,7 +204,7 @@ final class LocalMacAppDelegate: NSObject, NSApplicationDelegate {
         showWindow()
         let alert = NSAlert()
         alert.messageText = "保存设置修改后再\(intent == .restart ? "重启" : "退出")？"
-        alert.informativeText = "修改只保存到 Narrason Local 的独立副本。"
+        alert.informativeText = "修改只保存到 Narrason 的独立副本。"
         alert.addButton(withTitle: "保存"); alert.addButton(withTitle: "不保存"); alert.addButton(withTitle: "取消")
         guard let window else { completion(.cancel); return }
         alert.beginSheetModal(for: window) { response in

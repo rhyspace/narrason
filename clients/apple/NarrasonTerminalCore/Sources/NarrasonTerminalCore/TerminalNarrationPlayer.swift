@@ -4,7 +4,7 @@ import SwiftUI
 /// Shared Apple player anatomy. Adapters supply playback state and actions only;
 /// the host owns its glass surface and placement.
 public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
-    public enum Density { case compact, regular }
+    public enum Density { case compact, regular, menuBar }
 
     private let title: String
     private let identity: TerminalPlayerIdentity
@@ -32,6 +32,9 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
     private let canFavorite: Bool
     private let toggleFavorite: (() -> Void)?
     private let showsPlaybackDetails: Bool
+    private let showsPlaybackControls: Bool
+    private let headerActions: AnyView?
+    private let artworkBadge: AnyView?
 
     public init(
         title: String, identity: TerminalPlayerIdentity, configuration: TerminalConfiguration?,
@@ -43,6 +46,7 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
         artworkActionLabel: String = "开始朗读", canActivateArtwork: Bool = true,
         identityLine: String? = nil, artworkConnectionStatus: TerminalConnectionStatus? = nil,
         playbackActionLabel: String? = nil, showsPlaybackDetails: Bool = true,
+        showsPlaybackControls: Bool = true, headerActions: AnyView? = nil, artworkBadge: AnyView? = nil,
         isFavorite: Bool = false, canFavorite: Bool = true, toggleFavorite: (() -> Void)? = nil,
         @ViewBuilder artworkAccessory: () -> ArtworkAccessory
     ) {
@@ -72,14 +76,18 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
         self.canFavorite = canFavorite
         self.toggleFavorite = toggleFavorite
         self.showsPlaybackDetails = showsPlaybackDetails
+        self.showsPlaybackControls = showsPlaybackControls
+        self.headerActions = headerActions
+        self.artworkBadge = artworkBadge
     }
 
-    private var compact: Bool { density == .compact }
+    private var compact: Bool { density != .regular }
+    private var menuBar: Bool { density == .menuBar }
     private var accent: Color { Color(red: 103 / 255, green: 86 / 255, blue: 232 / 255) }
 
     public var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: compact ? 9 : 12) {
+            HStack(spacing: menuBar ? 6 : compact ? 9 : 12) {
                 if let artworkAction {
                     Button(action: artworkAction) {
                         playerArtwork
@@ -91,84 +99,117 @@ public struct TerminalNarrationPlayer<ArtworkAccessory: View>: View {
                     playerArtwork
                 }
                 artworkAccessory
-                VStack(alignment: .leading, spacing: compact ? 3 : 4) {
-                    Text(title)
-                        .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(identityLine ?? identity.displayName(in: configuration))
-                        .help(identityLine ?? identity.displayName(in: configuration))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                Group {
+                    if menuBar {
+                        Text(identityLine ?? identity.displayName(in: configuration))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .help(identityLine ?? identity.displayName(in: configuration))
+                    } else {
+                        VStack(alignment: .leading, spacing: compact ? 3 : 4) {
+                            Text(title)
+                                .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
+                                .lineLimit(1)
+                            Text(identityLine ?? identity.displayName(in: configuration))
+                                .help(identityLine ?? identity.displayName(in: configuration))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if let headerActions { headerActions }
                 if let toggleFavorite, showsPlaybackDetails {
-                    TerminalFavoriteButton(isFavorite: isFavorite, action: toggleFavorite)
+                    TerminalFavoriteButton(isFavorite: isFavorite, compact: menuBar, action: toggleFavorite)
                         .disabled(!canFavorite)
                 }
-                Button(action: togglePlayback) {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(compact ? .system(size: 14, weight: .semibold) : .body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: compact ? 34 : 44, height: compact ? 34 : 44)
-                        .background(accent.opacity(canPlay ? 1 : 0.4), in: Circle())
-                }
-                .disabled(!canPlay)
+                if showsPlaybackControls {
+                    Button(action: togglePlayback) {
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(compact ? .system(size: menuBar ? 12 : 14, weight: menuBar ? .medium : .semibold) : .body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: menuBar ? 26 : compact ? 34 : 44, height: menuBar ? 26 : compact ? 34 : 44)
+                            .background(accent.opacity(canPlay ? 1 : 0.4), in: Circle())
+                    }
+                    .disabled(!canPlay)
 #if os(macOS)
-                .keyboardShortcut(.space, modifiers: [])
+                    .keyboardShortcut(.space, modifiers: [])
 #endif
-                .accessibilityLabel(playbackActionLabel ?? (isPlaying ? "暂停播放" : "继续播放"))
-                .help(playbackActionLabel ?? (isPlaying ? "暂停播放" : "继续播放"))
-                Button(action: stop) {
-                    Image(systemName: "stop.fill")
-                        .font(compact ? .system(size: 12) : .caption)
-                        .frame(width: compact ? 28 : 32, height: compact ? 34 : 44)
+                    .accessibilityLabel(playbackActionLabel ?? (isPlaying ? "暂停播放" : "继续播放"))
+                    .help(playbackActionLabel ?? (isPlaying ? "暂停播放" : "继续播放"))
+                    Button(action: stop) {
+                        Image(systemName: "stop.fill")
+                            .font(compact ? .system(size: 12, weight: menuBar ? .medium : .regular) : .caption)
+                            .frame(width: menuBar ? 26 : compact ? 28 : 32, height: menuBar ? 26 : compact ? 34 : 44)
+                    }
+                    .disabled(!canStop)
+                    .accessibilityLabel("停止播放")
                 }
-                .disabled(!canStop)
-                .accessibilityLabel("停止播放")
             }
             if showsPlaybackDetails {
-                HStack(spacing: 6) {
-                    Text(characterCounts).lineLimit(1)
+                if menuBar {
+                    Text(title)
+                        .font(.caption)
+                        .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(identity.settingsLine).lineLimit(1).fixedSize()
-                        .accessibilityLabel("压缩率与语速")
-                        .accessibilityValue(identity.settingsLine)
-                    Text(TerminalPlayerInformation.timeline(current: currentTime, duration: duration))
-                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                        .help(title)
+                    playbackProgress
+                    playbackMetadata
+                } else {
+                    playbackMetadata
+                    playbackProgress
                 }
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
-                HStack(spacing: compact ? 7 : 10) {
-                    Button { skip(-15) } label: {
-                        Image(systemName: "gobackward.15")
-                            .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
-                    }
-                    .disabled(!canSeek)
-                    .accessibilityLabel("后退 15 秒")
-                    Slider(value: $currentTime, in: 0...max(duration, 1))
-    #if os(macOS)
-                        .controlSize(.mini)
-    #endif
-                        .disabled(!canSeek)
-                        .accessibilityLabel("播放进度")
-                    Button { skip(15) } label: {
-                        Image(systemName: "goforward.15")
-                            .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
-                    }
-                    .disabled(!canSeek)
-                    .accessibilityLabel("前进 15 秒")
-                }
-                .font(compact ? .system(size: 12, weight: .semibold) : .subheadline)
             }
         }
         .buttonStyle(.plain)
     }
 
+    private var playbackMetadata: some View {
+        HStack(spacing: 6) {
+            Text(characterCounts).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(identity.settingsLine).lineLimit(1).fixedSize()
+                .accessibilityLabel("压缩率与语速")
+                .accessibilityValue(identity.settingsLine)
+            Text(TerminalPlayerInformation.timeline(current: currentTime, duration: duration))
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(.caption2.monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+
+    private var playbackProgress: some View {
+        HStack(spacing: compact ? 7 : 10) {
+            Button { skip(-15) } label: {
+                Image(systemName: "gobackward.15")
+                    .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
+            }
+            .disabled(!canSeek)
+            .accessibilityLabel("后退 15 秒")
+            Slider(value: $currentTime, in: 0...max(duration, 1))
+#if os(macOS)
+                .controlSize(.mini)
+#endif
+                .disabled(!canSeek)
+                .accessibilityLabel("播放进度")
+            Button { skip(15) } label: {
+                Image(systemName: "goforward.15")
+                    .frame(width: compact ? 25 : 32, height: compact ? 25 : 32)
+            }
+            .disabled(!canSeek)
+            .accessibilityLabel("前进 15 秒")
+        }
+        .font(compact ? .system(size: 12, weight: .semibold) : .subheadline)
+    }
+
+
     private var playerArtwork: some View {
         TerminalPersonaAvatar(avatar: artwork ?? identity.avatar(in: configuration), size: compact ? 38 : 42)
             .overlay(alignment: .bottomTrailing) {
-                if let artworkConnectionStatus {
+                if let artworkBadge {
+                    artworkBadge.offset(x: 2, y: 2)
+                } else if let artworkConnectionStatus {
                     TerminalConnectionBadge(status: artworkConnectionStatus).offset(x: 2, y: 2)
                 }
             }

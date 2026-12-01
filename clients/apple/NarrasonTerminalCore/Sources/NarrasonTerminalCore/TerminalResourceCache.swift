@@ -58,7 +58,7 @@ public struct TerminalReaderResourceStore: Sendable {
         self.library = library
         serviceScope = TerminalResourceCache.digest(NarrasonTerminalClient.normalizedServiceURL(serviceURL).absoluteString)
         cache = TerminalResourceCache(scope: "readers:" + NarrasonTerminalClient.normalizedServiceURL(serviceURL).absoluteString
-            + ":" + library.directory.standardizedFileURL.path, root: cacheRoot)
+            + ":" + library.cacheNamespace, root: cacheRoot)
     }
 
     private struct Snapshot: Codable {
@@ -71,6 +71,7 @@ public struct TerminalReaderResourceStore: Sendable {
         guard library.location != .unavailable else { return nil }
         guard let snapshot = cache.value("configuration", as: Snapshot.self) else { return nil }
         var result = TerminalReaderConfiguration(value: snapshot.value)
+        result.libraryID = library.context?.id
         result.catalogUpdatedAt = snapshot.catalogUpdatedAt
         return result
     }
@@ -190,6 +191,7 @@ public struct TerminalReaderResourceStore: Sendable {
         let value: TerminalConfigurationValue
         let baseline: TerminalConfigurationValue
         let selection: Int?
+        var libraryID: UUID? = nil
     }
     func cachedDraft() -> Draft? { cache.value("draft", as: Draft.self) }
     func rememberDraft(_ draft: TerminalReaderConfiguration?, baseline: TerminalReaderConfiguration?, selection: Int?) {
@@ -199,7 +201,7 @@ public struct TerminalReaderResourceStore: Sendable {
                      "provider": .object(["enabledModels": config.value["provider", "enabledModels"]]),
                      "previewRevision": config.value["previewRevision"]])
         }
-        try? cache.write(Draft(value: fields(draft), baseline: fields(baseline), selection: selection), key: "draft")
+        try? cache.write(Draft(value: fields(draft), baseline: fields(baseline), selection: selection, libraryID: draft.libraryID), key: "draft")
     }
 }
 

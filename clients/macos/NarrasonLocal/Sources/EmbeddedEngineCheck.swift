@@ -1,45 +1,25 @@
 import Foundation
-import Security
+import NarrasonEngineCore
+import NarrasonLocalSettings
+import NarrasonTerminalCore
 
-@MainActor
-enum EmbeddedEngineCheck {
+/// Explicit diagnostic entrypoint only. A normal launch never reads credentials.
+@MainActor enum EmbeddedEngineCheck {
     static func run() async {
-        let engine = BundledNarrationEngine()
         let live = CommandLine.arguments.contains("--embedded-engine-live-test")
-        let timeout = Task { try? await Task.sleep(for: .seconds(live ? 90 : 12)); guard !Task.isCancelled else { return }; engine.cancel(); print("Engine check timed out"); exit(1) }
-        defer { timeout.cancel() }
         do {
-            var payload: Data
-            if live {
-                let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                let data = try Data(contentsOf: root.appendingPathComponent("NarrasonLocal/Settings/configuration.json"))
-                let envelope = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-                let interactive = CommandLine.arguments.contains("--authorize-credentials")
-                SecKeychainSetUserInteractionAllowed(interactive)
-                let store = LocalCredentialStore()
-                let keys = ["payAsYouGo": try store.read(.payAsYouGo, interactive: interactive) ?? "", "tokenPlan": try store.read(.tokenPlan, interactive: interactive) ?? ""]
-                payload = try JSONSerialization.data(withJSONObject: ["config": envelope["config"]!, "keys": keys, "text": "这是一条本地独立讲述验证。人物选择、口语化处理和语音生成都在当前应用中执行。"])
-            } else { payload = Data("{\"config\":{},\"keys\":{},\"text\":\"fixture\"}".utf8) }
-            var frames = 0
-            try await engine.run(payload: payload) { event in
-                switch event["type"] as? String {
-                case "audio": frames += 1
-                case "progress": print("Local pipeline progress")
-                case "identity": print("Persona resolved")
-                case "script": print("Oralization received")
-                case "completed": print("Generation completed; PCM frames: \(frames)")
-                case "error":
-                    if live { throw NSError(domain: "EngineCheck", code: 1, userInfo: [NSLocalizedDescriptionKey: "Provider operation failed; values not logged"]) }
-                    print("Packaged sandboxed engine stdin/stdout: OK"); exit(0)
-                default: break
-                }
+            guard live else {
+                do { try NativeEngineConfiguration.validate(.object([:])); exit(1) }
+                catch { print("Shared Swift configuration validation: OK"); exit(0) }
             }
-            if live { exit(frames > 0 ? 0 : 1) }
-            exit(1)
-        } catch {
-            if !live { print("Packaged engine validation finished (check error event separately)") }
-            else { print("Live engine check failed (\((error as NSError).domain):\((error as NSError).code)); no credential values logged") }
-            exit(1)
-        }
+            let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            let repository = NarrasonLocalSettings.LocalConfigurationRepository(directory: root.appendingPathComponent("NarrasonLocal/Settings"), sharedReaders: true)
+            let config = try TerminalReaderConfiguration(responseData: await repository.exportConfiguration())
+            let store = LocalCredentialStore(), interactive = CommandLine.arguments.contains("--authorize-credentials")
+            let keys = try NativeEngineCredentials(payAsYouGo: store.read(.payAsYouGo, interactive: interactive) ?? "", tokenPlan: store.read(.tokenPlan, interactive: interactive) ?? "")
+            var frames = 0
+            _ = try await NativeNarrationEngine().synthesize(request: .init(input: "这是一条共享 Swift 内核验证。", voice: "auto", oralizationRatio: nil, speed: nil, terminalId: "mac-diagnostic"), configuration: config, credentials: keys, onAccepted: { _ in }, onAudio: { _ in frames += 1 })
+            print("Shared Swift generation completed; PCM frames: \(frames)"); exit(frames > 0 ? 0 : 1)
+        } catch { print("Swift engine check failed; credential/provider payloads omitted"); exit(1) }
     }
 }

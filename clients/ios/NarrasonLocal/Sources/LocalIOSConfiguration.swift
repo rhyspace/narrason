@@ -1,4 +1,5 @@
 import Foundation
+import NarrasonLibraryCore
 import CryptoKit
 import Combine
 import NarrasonTerminalCore
@@ -13,28 +14,40 @@ import NarrasonEngineCore
     @Published var credentialStatus = ""
     @Published var paygPresent = false
     @Published var tokenPresent = false
-    private let cache: URL
-    init() {
-        cache = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NarrasonLocal/Configuration/last-good.json")
-        if let data = try? Data(contentsOf: cache), let config = try? SharedConfigurationStore.validated(data) {
-            snapshot = config; status = "使用已缓存配置 · " + String((config.revision ?? "").prefix(8))
+    private(set) var context: LibraryContext?
+    init() { loadSelectedCache(); refreshKeyStatus() }
+    private func loadSelectedCache() {
+        snapshot = nil; context = nil
+        guard let context = try? LibrarySelection.current() else { return }
+        self.context = context
+        let cache = context.localDirectory("Configuration").appendingPathComponent("last-good.json")
+        if let data = try? Data(contentsOf: cache), let config = try? SharedConfigurationStore.validated(data), config.libraryID == context.id {
+            snapshot = config; status = "使用此资料库已缓存配置 · " + String((config.revision ?? "").prefix(8))
         }
-        refreshKeyStatus()
     }
     func refresh() async {
+        if snapshot?.libraryID != LibrarySelection.selectedID { loadSelectedCache() }
         guard !refreshing else { return }
-        refreshing = true; defer { refreshing = false }
+        let expectedID = LibrarySelection.selectedID
+        refreshing = true
+        defer {
+            refreshing = false
+            if expectedID != LibrarySelection.selectedID { Task { await refresh() } }
+        }
         await LocalRunLogStore.shared.flush()
         do {
-            let root = try LocalSharedFolder.selected()
-            let data = try await Task.detached(priority: .utility) { try SharedConfigurationStore(root: root).read() }.value
+            let context = try LibrarySelection.current()
+            let data = try await Task.detached(priority: .utility) { try SharedConfigurationStore(context: context).read() }.value
             let parsed = try SharedConfigurationStore.validated(data)
+            guard LibrarySelection.selectedID == context.id, parsed.libraryID == context.id else { return }
+            let cache = context.localDirectory("Configuration").appendingPathComponent("last-good.json")
             try FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: cache, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            snapshot = parsed
-            status = "已读取 Mac 配置 · " + String((parsed.revision ?? "").prefix(8))
+            self.context = context; snapshot = parsed
+            status = "已读取资料库配置 · " + String((parsed.revision ?? "").prefix(8))
         } catch {
-            status = snapshot == nil ? "配置尚不可用：" + error.localizedDescription : "使用上次可用配置；本次同步未完成。"
+            if snapshot?.libraryID != LibrarySelection.selectedID { snapshot = nil; context = nil }
+            status = snapshot == nil ? "配置尚不可用：" + error.localizedDescription : "使用此库上次可用配置；本次同步未完成。"
         }
     }
     func saveKey(_ value: String, profile: LocalCredentialStore.Profile) {
@@ -58,6 +71,7 @@ import NarrasonEngineCore
 
 @MainActor struct NativeLocalClient {
     let snapshot: TerminalReaderConfiguration
+    let context: LibraryContext
     struct Completion {
         let historyID: UUID
         let historySaveError: String?
@@ -72,43 +86,25 @@ import NarrasonEngineCore
         onScript: @escaping @MainActor (String) -> Void, onAudio: @escaping @MainActor (Data) throws -> Void,
         onTitle: @escaping @MainActor (String) -> Void, onIdentity: @escaping @MainActor (TerminalPlayerIdentity) -> Void,
         isFavorite: @escaping @MainActor () -> Bool) async throws -> Completion {
+        try context.validate()
         let requestID = UUID().uuidString
         let started = Date()
-        var firstAudioMS: Double?
-        var recording = TerminalHistoryRecording()
+        let history = TerminalHistoryStore(context: context)
+        var recording = TerminalHistoryRecording(store: history)
         func log(status: String, result: NativeNarrationResult? = nil, failure: Error? = nil) async {
-            let prompt = snapshot.value["oralization", "rules"].array.isEmpty ? snapshot.value["oralization", "prompt"].string : LocalOralizationRules.prompt(snapshot.value["oralization", "rules"].array)
-            var record: TerminalConfigurationValue = .object([
-                "id": .string(requestID), "status": .string(status), "source": .string("ios-local"),
-                "requestedAt": .string(ISO8601DateFormatter().string(from: started)),
-                "completedAt": .string(ISO8601DateFormatter().string(from: Date())),
-                "configurationRevision": .string(snapshot.revision ?? ""),
-                "ruleIDs": .array(snapshot.value["oralization", "rules"].array.map { $0["id"] }),
-                "promptSha256": .string(SHA256.hash(data: Data(prompt.utf8)).map { String(format: "%02x", $0) }.joined()),
-                "request": .object(["inputChars": .number(Double(request.input.count))]),
-                "totalMs": .number(Date().timeIntervalSince(started) * 1000)
-            ])
-            if let firstAudioMS { record["firstAudioMs"] = .number(firstAudioMS) }
-            if let result {
-                record["result"] = .object(["providerModel": .string(result.providerModel), "persona": .string(result.personaID),
-                    "textStats": .object(["inputChars": .number(Double(result.statistics.inputChars)), "oralizedChars": .number(Double(result.statistics.oralizedChars)), "targetRatio": .number(result.compression)])])
-            }
-            if let error = failure as? NativeProviderFailure { record["errorCode"] = .string(error.code) }
-            else if failure is DecodingError { record["errorCode"] = .string("invalid_data_format") }
-            else if failure != nil { record["errorCode"] = .string(status == "cancelled" ? "cancelled" : "local_error") }
-            await LocalRunLogStore.shared.append(record)
+            await LocalRunLogStore.shared.append(NativeNarrationLog.record(id: UUID(uuidString: requestID)!, started: started,
+                source: "iOS", request: request, configuration: snapshot, result: result, failure: status == "cancelled" ? CancellationError() : failure), context: context)
         }
         do {
             let result = try await NativeNarrationEngine().synthesize(request: request, configuration: snapshot,
                 credentials: LocalIOSConfiguration.shared.credentials(), onAccepted: { rate in
                     // A permitted pre-audio billing retry gets a fresh staging package.
-                    recording = TerminalHistoryRecording(); recording.sampleRate = rate
+                    recording = TerminalHistoryRecording(store: history); recording.sampleRate = rate
                     try onAccepted(rate)
                 }, onAudio: { data in
                     try Task.checkCancellation()
                     try onAudio(data); recording.append(data)
-                    if firstAudioMS == nil { firstAudioMS = Date().timeIntervalSince(started) * 1000 }
-                }, onScript: onScript, onIdentity: onIdentity, onTitle: onTitle)
+                }, onScript: onScript, onIdentity: onIdentity, onTitle: onTitle, onProgress: onProgress)
             try Task.checkCancellation()
             recording.script = result.script; recording.title = result.title
             onTitle(result.title)

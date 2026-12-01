@@ -1,6 +1,7 @@
 import AppIntents
 import Combine
 import Foundation
+import NarrasonLibraryCore
 import NarrasonTerminalCore
 import NarrasonLocalSettings
 import NarrasonEngineCore
@@ -21,6 +22,11 @@ final class NarrationManager: ObservableObject {
     @Published private(set) var pendingInputCharacterCount: Int?
     @Published var connectionTestError: String?
     @Published var clipboardNarrationError: String?
+    @Published var sharedDocumentError: String?
+    @Published private(set) var sharedDocumentStatus: String?
+    private var sharedDocumentTasks: [UUID: Task<Void, Never>] = [:]
+    private var sharedDocumentOrder = 0
+    private var latestSharedNarrationOrder = 0
     @Published private(set) var savedForLaterID: UUID?
     private var incomingNarrationID = UUID()
     @Published private(set) var resolvingSharedLinks = 0
@@ -29,10 +35,12 @@ final class NarrationManager: ObservableObject {
     @Published var historyError: String?
     @Published private(set) var playbackTitle = "还没有正在播放的讲述"
     @Published private(set) var selectedHistoryID: UUID?
+    private var playbackStore: TerminalHistoryStore?
+    @Published private(set) var playbackConfiguration: TerminalConfiguration?
 
     @Published private(set) var pendingFavorite = false
     var playerIsFavorite: Bool {
-        if let selectedHistoryID { return historyEntries.first { $0.id == selectedHistoryID }?.isFavorite ?? false }
+        if let selectedHistoryID, playbackStore?.context?.id == LibrarySelection.selectedID { return historyEntries.first { $0.id == selectedHistoryID }?.isFavorite ?? pendingFavorite }
         return pendingFavorite
     }
     func toggleFavorite(_ entry: TerminalHistoryEntry) {
@@ -44,11 +52,15 @@ final class NarrationManager: ObservableObject {
         } catch { historyError = error.localizedDescription }
     }
     func togglePlayerFavorite() {
-        if let entry = historyEntries.first(where: { $0.id == selectedHistoryID }) {
-            toggleFavorite(entry)
-        } else if currentRequest != nil {
-            pendingFavorite.toggle()
-        }
+        guard let store = playbackStore else { return }
+        if let id = selectedHistoryID {
+            do {
+                guard let entry = try store.entries().first(where: { $0.id == id }) else { return }
+                try store.setFavorite(entry, to: !entry.isFavorite)
+                pendingFavorite = !entry.isFavorite
+                refreshHistory()
+            } catch { historyError = error.localizedDescription }
+        } else if currentRequest != nil { pendingFavorite.toggle() }
     }
 
     private var historyRefreshTask: Task<Void, Never>?
@@ -57,18 +69,20 @@ final class NarrationManager: ObservableObject {
         historyEntries = TerminalHistoryStore().cachedEntries()
         Task { await refreshPersonas() }
         guard historyRefreshTask == nil else { return }
+        let store = TerminalHistoryStore()
+        let libraryID = LibrarySelection.selectedID
         let protectedIDs = Set((state == .idle ? [] : [selectedHistoryID]).compactMap { $0 })
         historyRefreshTask = Task { [weak self] in
             let result = await Task.detached(priority: .utility) {
                 Result { () throws -> [TerminalHistoryEntry] in
-                    try TerminalHistoryStore.migrateICloudDriveRootSelectionToNarrasonIfNeeded()
-                    let store = TerminalHistoryStore()
+                    try store.retryPendingRecordings()
                     try store.enforceRetention(protecting: protectedIDs)
                     return try store.entries()
                 }
             }.value
             guard let self else { return }
-            defer { self.historyRefreshTask = nil }
+            defer { self.historyRefreshTask = nil; if libraryID != LibrarySelection.selectedID { self.refreshHistory() } }
+            guard libraryID == LibrarySelection.selectedID else { return }
             switch result {
             case .success(let entries): self.historyEntries = entries
             case .failure(let error): self.historyError = error.localizedDescription
@@ -77,14 +91,16 @@ final class NarrationManager: ObservableObject {
     }
 
     func replayHistory(_ entry: TerminalHistoryEntry) {
-        if selectedHistoryID == entry.id, player.isLoaded {
+        if playbackStore?.context?.id == LibrarySelection.selectedID, selectedHistoryID == entry.id, player.isLoaded {
             togglePlayback()
             return
         }
         do {
-            let data = try TerminalHistoryStore().wavData(for: entry)
+            let store = TerminalHistoryStore()
+            let data = try store.wavData(for: entry)
             stopPlayback()
             try player.loadHistory(data: data)
+            playbackStore = store; playbackConfiguration = configuration; pendingFavorite = entry.isFavorite
             playerIdentity = entry.playerIdentity
             playbackTitle = entry.readableTitle
             selectedHistoryID = entry.id
@@ -98,7 +114,7 @@ final class NarrationManager: ObservableObject {
 
     func deleteHistory(_ entry: TerminalHistoryEntry) {
         do {
-            if selectedHistoryID == entry.id {
+            if playbackStore?.context?.id == LibrarySelection.selectedID, selectedHistoryID == entry.id {
                 stopPlayback()
                 selectedHistoryID = nil
                 playbackTitle = "还没有正在播放的讲述"
@@ -130,6 +146,7 @@ final class NarrationManager: ObservableObject {
         self.settings = settings
         self.player = player
         configuration = LocalIOSConfiguration.shared.snapshot?.terminalConfiguration
+        player.onStopRequested = { [weak self] in self?.stopPlayback() }
         player.onPlaybackEnded = { [weak self] in
             guard let self else { return }
             state = .finished
@@ -148,7 +165,7 @@ final class NarrationManager: ObservableObject {
     }
 
     var playerPersonaLine: String {
-        playerIdentity.displayLine(in: configuration)
+        playerIdentity.displayLine(in: playbackConfiguration)
     }
 
     private func setPlayerPersona(id: String?, compression: Double?, speed: Double?) {
@@ -156,7 +173,7 @@ final class NarrationManager: ObservableObject {
     }
 
     private func playerAvatarArtwork() -> UIImage? {
-        let avatar = playerIdentity.avatar(in: configuration)
+        let avatar = playerIdentity.avatar(in: playbackConfiguration)
         // System media controls apply their own cover shape; preserve the source image.
         if let data = avatar.imageData, let image = UIImage(data: data) {
             return image
@@ -166,22 +183,42 @@ final class NarrationManager: ObservableObject {
         return renderer.uiImage
     }
 
+    /// Read only during an explicit action. Control Center can still be closing
+    /// when the app receives its intent; capture before presenting an activity.
+    func clipboardTextForSaving() async throws -> String {
+        let board = UIPasteboard.general
+        for attempt in 0..<12 {
+            let candidates = [board.string, board.url?.absoluteString,
+                board.data(forPasteboardType: "public.utf8-plain-text").flatMap { String(data: $0, encoding: .utf8) }]
+            if let text = candidates.compactMap({ $0 }).first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                return text
+            }
+            if attempt < 11 { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        // An inaccessible background pasteboard can hide even its type flags.
+        // Do not tell the user that their clipboard is empty based on those flags.
+        throw ClipboardNarrationError.pasteUnavailable
+    }
+
     func startClipboardNarration(saveForLater: Bool = false) async throws {
         clipboardNarrationError = nil
-        // Opening the app is intentional: background pasteboard access is not
-        // a reliable source of the latest copied text. Never monitor or cache it.
-        for _ in 0..<30 {
-            if UIApplication.shared.applicationState == .active { break }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        guard UIApplication.shared.applicationState == .active else {
-            clipboardNarrationError = ClipboardNarrationError.requiresApp.localizedDescription
-            throw ClipboardNarrationError.requiresApp
+        // Preserve the existing immediate-playback path. Save-for-later is a
+        // user-invoked background action; read once without activating the app.
+        if !saveForLater {
+            for _ in 0..<30 {
+                if UIApplication.shared.applicationState == .active { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            guard UIApplication.shared.applicationState == .active else {
+                clipboardNarrationError = ClipboardNarrationError.requiresApp.localizedDescription
+                throw ClipboardNarrationError.requiresApp
+            }
         }
         guard let text = UIPasteboard.general.string,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            clipboardNarrationError = ClipboardNarrationError.noText.localizedDescription
-            throw ClipboardNarrationError.noText
+            let error: ClipboardNarrationError = UIPasteboard.general.hasStrings ? .pasteUnavailable : .noText
+            clipboardNarrationError = error.localizedDescription
+            throw error
         }
         do { try await handleIncomingText(text, saveForLater: saveForLater) }
         catch { clipboardNarrationError = error.localizedDescription; throw error }
@@ -189,6 +226,8 @@ final class NarrationManager: ObservableObject {
 
     /// All explicit system text actions use the same app-owned playback/library.
     func handleIncomingText(_ text: String, saveForLater: Bool) async throws {
+        let context = try LibrarySelection.current()
+        let store = TerminalHistoryStore(context: context)
         let intakeID = UUID()
         if !saveForLater { incomingNarrationID = intakeID }
         var content = text
@@ -206,14 +245,74 @@ final class NarrationManager: ObservableObject {
             try Task.checkCancellation()
         }
         if saveForLater {
-            savedForLaterID = try TerminalHistoryStore().saveForLater(content).id
+            savedForLaterID = try store.saveForLater(content).id
         } else {
             guard incomingNarrationID == intakeID else { throw CancellationError() }
+            guard context.id == LibrarySelection.selectedID else { throw TerminalReaderError("资料库已切换，请重新提交内容。") }
             try await start(text: content)
         }
     }
 
+    /// Open In launches the app with a security-scoped document, including cold launch.
+    /// The extension never owns synthesis, playback, credentials or library access.
+    func receiveSharedDocument(_ url: URL) {
+        guard url.isFileURL else { return }
+        let id = UUID()
+        sharedDocumentOrder += 1
+        let order = sharedDocumentOrder
+        let libraryID = LibrarySelection.selectedID
+        sharedDocumentError = nil
+        sharedDocumentStatus = "正在接收分享内容…"
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Narrason shared document") { [weak self] in
+            self?.sharedDocumentError = "iOS 已暂停文件准备，请保持 Narrason 在前台直到开始播放后再切换 App。"
+            self?.sharedDocumentTasks[id]?.cancel()
+        }
+        sharedDocumentTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.sharedDocumentTasks[id] = nil
+                if self.sharedDocumentTasks.isEmpty { self.sharedDocumentStatus = nil }
+                if background != .invalid { UIApplication.shared.endBackgroundTask(background) }
+            }
+            do {
+                let document = try await Task.detached(priority: .userInitiated) {
+                    try SharedNarrationDocument.read(at: url, allowSourceFile: true)
+                }.value
+                // Delete only the system-delivered Inbox copy; never remove the
+                // provider's source file or an arbitrary security-scoped URL.
+                if let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                    let inbox = documents.appendingPathComponent("Inbox").standardizedFileURL.resolvingSymlinksInPath()
+                    if url.standardizedFileURL.resolvingSymlinksInPath().deletingLastPathComponent() == inbox {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                }
+                try Task.checkCancellation()
+                guard LibrarySelection.selectedID == libraryID else {
+                    throw TerminalReaderError("资料库已切换，请重新分享文件。")
+                }
+                let saveForLater = document.action == .listenLater
+                if !saveForLater {
+                    guard order > self.latestSharedNarrationOrder else { return }
+                    self.latestSharedNarrationOrder = order
+                }
+                self.sharedDocumentStatus = "正在提取正文…"
+                switch document.content {
+                case .text(let text):
+                    try await self.handleIncomingText(text, saveForLater: saveForLater)
+                case .file(let data, let filename):
+                    try await self.handleIncomingFile(IntentFile(data: data, filename: filename), saveForLater: saveForLater)
+                }
+            } catch is CancellationError {
+                // A newer narration supersedes the old one without a stale error alert.
+            } catch {
+                self.sharedDocumentError = error.localizedDescription
+            }
+        }
+    }
+
     func handleIncomingFile(_ file: IntentFile, saveForLater: Bool) async throws {
+        let context = try LibrarySelection.current()
+        let store = TerminalHistoryStore(context: context)
         let intakeID = UUID()
         if !saveForLater {
             incomingNarrationID = intakeID
@@ -230,9 +329,10 @@ final class NarrationManager: ObservableObject {
                                                             })
         try Task.checkCancellation()
         if saveForLater {
-            savedForLaterID = try TerminalHistoryStore().saveForLater(content).id
+            savedForLaterID = try store.saveForLater(content).id
         } else {
             guard incomingNarrationID == intakeID else { throw CancellationError() }
+            guard context.id == LibrarySelection.selectedID else { throw TerminalReaderError("资料库已切换，请重新提交内容。") }
             try await start(text: content)
         }
     }
@@ -246,7 +346,9 @@ final class NarrationManager: ObservableObject {
         currentRequest = nil
         state = .processing
         let intakeID = incomingNarrationID
+        let libraryID = LibrarySelection.selectedID
         await refreshPersonas()
+        guard libraryID == LibrarySelection.selectedID else { state = .failed("资料库已变化"); throw TerminalReaderError("资料库已变化，请重试讲述。") }
         guard incomingNarrationID == intakeID else { throw CancellationError() }
         guard let snapshot = LocalIOSConfiguration.shared.snapshot else {
             state = .failed("尚未取得 Mac 配置")
@@ -266,7 +368,11 @@ final class NarrationManager: ObservableObject {
         state = .connecting
         connectionState = .connecting
 
-        let client = NativeLocalClient(snapshot: snapshot)
+        guard let context = LocalIOSConfiguration.shared.context, snapshot.libraryID == context.id,
+              context.id == LibrarySelection.selectedID else { throw TerminalReaderError("资料库已变化，请重试讲述。") }
+        playbackStore = TerminalHistoryStore(context: context)
+        playbackConfiguration = snapshot.terminalConfiguration
+        let client = NativeLocalClient(snapshot: snapshot, context: context)
         guard currentRequest?.id == request.id else { throw CancellationError() }
         let personaID = resolvedPersonaID
         let compression = settings.compressionRatio
@@ -283,92 +389,100 @@ final class NarrationManager: ObservableObject {
         let cancellation = TerminalCancellation()
         generationCancellation = cancellation
         // The intent waits only for the first playable audio, not the complete stream.
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            startupContinuation = continuation
-            generationTask = Task { @MainActor in
-                do {
-                    let completion = try await client.synthesizeStreaming(
-                        request: TerminalSpeechRequest(
-                            input: text,
-                            voice: personaID,
-                            oralizationRatio: compression,
-                            speed: speed,
-                            terminalId: NarrasonTerminalContract.iOSTerminalID
-                        ),
-                        cancellation: cancellation,
-                        onAccepted: { sampleRate in
-                            guard self.currentRequest?.id == request.id else { throw CancellationError() }
-                            try self.player.beginPCMStream(sampleRate: sampleRate)
-                            self.serviceConfigured = true
-                            self.connectionState = .connected
-                            self.state = .audioReady
-                        },
-                        onProgress: { progress in
-                            guard self.currentRequest?.id == request.id else { return }
-                            self.progress = progress
-                            if let stats = progress.textStats {
-                                self.player.updateNowPlayingMetadata(
-                                    inputCharacters: stats.inputChars,
-                                    oralizedCharacters: stats.oralizedChars
-                                )
-                            }
-                            self.state = progress.stage == "synthesizing" || progress.stage == "downloading" ? .generatingAudio : .processing
-                        },
-                        onScript: { _ in },
-                        onAudio: { data in
-                            guard self.currentRequest?.id == request.id else { throw CancellationError() }
-                            try self.player.appendPCM(data)
-                            self.state = .playing
-                            if self.player.duration > 0 { self.resolveStartup(.success(())) }
-                        },
-                        onTitle: { title in
-                            guard self.currentRequest?.id == request.id else { return }
-                            self.playbackTitle = title
-                            self.player.updateNowPlayingMetadata(title: title)
-                        },
-                        onIdentity: { identity in
-                            guard self.currentRequest?.id == request.id else { return }
-                            self.playerIdentity = identity
-                            self.player.updateNowPlayingMetadata(artist: self.playerPersonaLine, artwork: self.playerAvatarArtwork())
-                        },
-                        isFavorite: { self.pendingFavorite }
-                    )
-                    guard self.currentRequest?.id == request.id else { throw CancellationError() }
-                    self.lastTextStatistics = completion.textStats ?? self.progress?.textStats
-                    if let title = completion.displayTitle { self.playbackTitle = title }
-                    self.setPlayerPersona(id: completion.personaID, compression: completion.effectiveCompression, speed: completion.effectiveSpeed)
-                    self.player.updateNowPlayingMetadata(
-                        title: completion.displayTitle,
-                        artist: self.playerPersonaLine,
-                        inputCharacters: completion.textStats?.inputChars,
-                        oralizedCharacters: completion.textStats?.oralizedChars,
-                        artwork: self.playerAvatarArtwork()
-                    )
-                    guard self.player.duration > 0 else {
-                        throw NarrasonError.service(code: "AUDIO_FAILED", message: "本次讲述未收到可播放音频。")
-                    }
-                    self.player.finishPCMStream()
-                    self.selectedHistoryID = completion.historySaveError == nil ? completion.historyID : nil
-                    self.historyError = completion.historySaveError
-                    self.refreshHistory()
-                    self.currentRequest = nil
-                    self.connectionState = .disconnected
-                    self.resolveStartup(.success(()))
-                } catch {
-                    // An old request must never resolve or stop its replacement.
-                    guard self.activeGenerationID == request.id else { return }
-                    self.resolveStartup(.failure(error))
-                    if error is CancellationError {
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                startupContinuation = continuation
+                generationTask = Task { @MainActor in
+                    do {
+                        let completion = try await client.synthesizeStreaming(
+                            request: TerminalSpeechRequest(
+                                input: text,
+                                voice: personaID,
+                                oralizationRatio: compression,
+                                speed: speed,
+                                terminalId: NarrasonTerminalContract.iOSTerminalID
+                            ),
+                            cancellation: cancellation,
+                            onAccepted: { sampleRate in
+                                guard self.currentRequest?.id == request.id else { throw CancellationError() }
+                                try self.player.beginPCMStream(sampleRate: sampleRate)
+                                self.serviceConfigured = true
+                                self.connectionState = .connected
+                                self.state = .audioReady
+                            },
+                            onProgress: { progress in
+                                guard self.currentRequest?.id == request.id else { return }
+                                self.progress = progress
+                                if let stats = progress.textStats {
+                                    self.player.updateNowPlayingMetadata(
+                                        inputCharacters: stats.inputChars,
+                                        oralizedCharacters: stats.oralizedChars
+                                    )
+                                }
+                                if !self.player.isPlaying { self.state = progress.stage == "synthesizing" || progress.stage == "downloading" ? .generatingAudio : .processing }
+                            },
+                            onScript: { _ in },
+                            onAudio: { data in
+                                guard self.currentRequest?.id == request.id else { throw CancellationError() }
+                                try self.player.appendPCM(data)
+                                self.state = .playing
+                                if self.player.duration > 0 { self.resolveStartup(.success(())) }
+                            },
+                            onTitle: { title in
+                                guard self.currentRequest?.id == request.id else { return }
+                                self.playbackTitle = title
+                                self.player.updateNowPlayingMetadata(title: title)
+                            },
+                            onIdentity: { identity in
+                                guard self.currentRequest?.id == request.id else { return }
+                                self.playerIdentity = identity
+                                self.player.updateNowPlayingMetadata(artist: self.playerPersonaLine, artwork: self.playerAvatarArtwork())
+                            },
+                            isFavorite: { self.pendingFavorite }
+                        )
+                        guard self.currentRequest?.id == request.id else { throw CancellationError() }
+                        self.lastTextStatistics = completion.textStats ?? self.progress?.textStats
+                        if let title = completion.displayTitle { self.playbackTitle = title }
+                        self.setPlayerPersona(id: completion.personaID, compression: completion.effectiveCompression, speed: completion.effectiveSpeed)
+                        self.player.updateNowPlayingMetadata(
+                            title: completion.displayTitle,
+                            artist: self.playerPersonaLine,
+                            inputCharacters: completion.textStats?.inputChars,
+                            oralizedCharacters: completion.textStats?.oralizedChars,
+                            artwork: self.playerAvatarArtwork()
+                        )
+                        guard self.player.duration > 0 else {
+                            throw NarrasonError.service(code: "AUDIO_FAILED", message: "本次讲述未收到可播放音频。")
+                        }
+                        self.player.finishPCMStream()
+                        self.selectedHistoryID = completion.historySaveError == nil ? completion.historyID : nil
+                        self.historyError = completion.historySaveError
+                        self.refreshHistory()
                         self.currentRequest = nil
-                    } else {
-                        await self.failCurrent(error.localizedDescription)
+                        self.connectionState = .disconnected
+                        self.resolveStartup(.success(()))
+                    } catch {
+                        // An old request must never resolve or stop its replacement.
+                        guard self.activeGenerationID == request.id else { return }
+                        self.resolveStartup(.failure(error))
+                        if error is CancellationError {
+                            self.currentRequest = nil
+                        } else {
+                            await self.failCurrent(error.localizedDescription)
+                        }
+                    }
+                    if self.activeGenerationID == request.id {
+                        self.generationTask = nil
+                        self.generationCancellation = nil
+                        self.activeGenerationID = nil
                     }
                 }
-                if self.activeGenerationID == request.id {
-                    self.generationTask = nil
-                    self.generationCancellation = nil
-                    self.activeGenerationID = nil
-                }
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.currentRequest?.id == request.id else { return }
+                self.stopPlayback()
             }
         }
     }

@@ -1,23 +1,51 @@
 import Foundation
+import CryptoKit
+import NarrasonLibraryCore
 import NarrasonTerminalCore
 
-/// An isolated v1 staging copy, not a Config/v2 shared-library writer.
-/// The complete original global configuration is retained, while the native
-/// editor may change only personas and their default/order.
+/// The library owns configuration. Device-local configuration is read only for
+/// explicit legacy adoption, and retained for recovery. Tests/legacy consumers
+/// may opt out of shared mode.
 public actor LocalConfigurationRepository: TerminalReaderConfigurationService {
     public let directory: URL
     private let file: URL
+    private let sharedReaders: Bool
 
-    public init(directory: URL) {
+    public init(directory: URL, sharedReaders: Bool = false) {
+        self.sharedReaders = sharedReaders
         self.directory = directory
         file = directory.appendingPathComponent("configuration.json")
     }
 
-    public func hasConfiguration() -> Bool { FileManager.default.fileExists(atPath: file.path) }
+    public func hasConfiguration() -> Bool {
+        if sharedReaders { return (try? configuration()) != nil }
+        return FileManager.default.fileExists(atPath: file.path)
+    }
+    /// Explicit adoption only. An unrelated new library never inherits this file.
+    public func bootstrapLegacy(into context: LibraryContext) throws {
+        try context.validate()
+        let head = context.root.appendingPathComponent("Config/local-v1/HEAD.json")
+        guard !FileManager.default.fileExists(atPath: head.path) else { return }
+        guard try LibrarySelection.legacyRoot().resolvingSymlinksInPath() == context.root.resolvingSymlinksInPath() else {
+            throw TerminalReaderError("新资料库没有配置，请显式导入该库的配置。")
+        }
+        let data = try Data(contentsOf: file)
+        _ = try SharedConfigurationStore(context: context).publish(data)
+    }
 
     /// Import once. Later imports are refused so a baseline cannot erase local edits.
-    public func importBaseline(_ data: Data) throws {
-        guard !hasConfiguration() else { throw TerminalReaderError("已有本地配置，未覆盖当前设置。") }
+    public func importBaseline(_ data: Data, expectedLibraryID: UUID? = nil) throws {
+        if sharedReaders {
+            let context = try LibrarySelection.current()
+            if let expectedLibraryID, expectedLibraryID != context.id { throw TerminalReaderError("资料库已切换，未导入配置。") }
+            let store = SharedConfigurationStore(context: context)
+            guard !FileManager.default.fileExists(atPath: context.root.appendingPathComponent("Config/local-v1/HEAD.json").path) else {
+                throw TerminalReaderError("资料库已有配置，未覆盖。")
+            }
+            _ = try store.publish(data)
+            return
+        }
+        guard !FileManager.default.fileExists(atPath: file.path) else { throw TerminalReaderError("已有本地配置，未覆盖当前设置。") }
         let source = try JSONDecoder().decode(TerminalConfigurationValue.self, from: data)
         let config = source["config"]
         try Self.rejectCredentials(source)
@@ -34,12 +62,18 @@ public actor LocalConfigurationRepository: TerminalReaderConfigurationService {
     }
 
     public func configuration() throws -> TerminalReaderConfiguration {
-        try TerminalReaderConfiguration(responseData: Data(contentsOf: file))
+        if sharedReaders { return try SharedConfigurationStore(context: LibrarySelection.current()).readConfiguration() }
+        return try TerminalReaderConfiguration(responseData: Data(contentsOf: file))
     }
     public func availableConfiguration() throws -> TerminalReaderConfiguration { try configuration() }
 
     public func save(_ draft: TerminalReaderConfiguration, baseline: TerminalReaderConfiguration) throws -> TerminalReaderConfiguration {
         try draft.validate()
+        if sharedReaders {
+            let context = try LibrarySelection.current()
+            let latest = try SharedConfigurationStore(context: context).readConfiguration()
+            return try SharedReaderStore(context: context).save(draft, baseline: baseline, base: latest)
+        }
         var state = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(contentsOf: file))
         let latest = try configuration()
         // The existing editor's restored draft cache carries baseline values,
@@ -57,10 +91,15 @@ public actor LocalConfigurationRepository: TerminalReaderConfigurationService {
         return try configuration()
     }
 
-    /// Caller validates with the bundled authoritative configSchema before committing.
+    /// The native developer editor validates with NativeEngineConfiguration before committing.
     public func saveGlobalConfiguration(_ config: TerminalConfigurationValue, baselineRevision: String, replacePeople: Bool = false) throws {
+        if sharedReaders {
+            try SharedConfigurationStore(context: LibrarySelection.current()).saveGlobal(config, baselineRevision: baselineRevision)
+            return
+        }
         var state = try JSONDecoder().decode(TerminalConfigurationValue.self, from: Data(contentsOf: file))
-        guard state["configRevision"].string == baselineRevision else { throw TerminalReaderError("配置已变化，请重新载入后再保存。") }
+        let currentRevision = state["configRevision"].string
+        guard currentRevision == baselineRevision else { throw TerminalReaderError("配置已变化，请重新载入后再保存。") }
         try Self.rejectCredentials(config)
         try TerminalReaderConfiguration(value: config).validate()
         try Data(contentsOf: file).write(to: directory.appendingPathComponent("configuration.previous.json"), options: .atomic)
@@ -70,7 +109,10 @@ public actor LocalConfigurationRepository: TerminalReaderConfigurationService {
         try write(state)
     }
 
-    public func exportConfiguration() throws -> Data { try Data(contentsOf: file) }
+    public func exportConfiguration() throws -> Data {
+        if !sharedReaders { return try Data(contentsOf: file) }
+        return try JSONEncoder().encode(configuration().envelope)
+    }
 
     private func write(_ state: TerminalConfigurationValue) throws {
         let encoder = JSONEncoder()
