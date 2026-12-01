@@ -43,8 +43,8 @@ targets:
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         LSSupportsOpeningDocumentsInPlace: true
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "13"
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
         UISupportedInterfaceOrientations:
@@ -71,8 +71,8 @@ targets:
       path: Controls/Info.plist
       properties:
         CFBundleDisplayName: Narrason Local
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "13"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
