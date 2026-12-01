@@ -9,6 +9,13 @@ import UIKit
 /// Reserve enough width for the avatar controls, then give the remaining column to the ID.
 private struct ReaderIdentityHeaderLayout: Layout {
     private let spacing: CGFloat = 18
+    private func stacks(at width: CGFloat) -> Bool {
+        #if os(iOS)
+        width < 400
+        #else
+        false
+        #endif
+    }
     private func columns(_ width: CGFloat) -> (CGFloat, CGFloat) {
         let available = max(0, width - spacing)
         let left = min(max(194, available * 0.63), max(0, available - 104))
@@ -17,6 +24,11 @@ private struct ReaderIdentityHeaderLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.count == 2 else { return .zero }
         let width = proposal.width ?? 420
+        if stacks(at: width) {
+            let column = ProposedViewSize(width: width, height: nil)
+            return CGSize(width: width, height: subviews[0].sizeThatFits(column).height +
+                          spacing + subviews[1].sizeThatFits(column).height)
+        }
         let (left, right) = columns(width)
         let height = max(120, max(subviews[0].sizeThatFits(.init(width: left, height: nil)).height,
                                   subviews[1].sizeThatFits(.init(width: right, height: nil)).height))
@@ -24,6 +36,13 @@ private struct ReaderIdentityHeaderLayout: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
+        if stacks(at: bounds.width) {
+            let column = ProposedViewSize(width: bounds.width, height: nil)
+            subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: column)
+            let secondRow = CGPoint(x: bounds.minX, y: bounds.minY + subviews[0].sizeThatFits(column).height + spacing)
+            subviews[1].place(at: secondRow, anchor: .topLeading, proposal: column)
+            return
+        }
         let (left, right) = columns(bounds.width)
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
                           proposal: .init(width: left, height: nil))
@@ -62,6 +81,14 @@ public struct TerminalReaderManagementView: View {
     @State private var isReordering = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.self) private var environment
+
+    private var verticalBarEdge: Edge.Set {
+        if #available(iOS 27.1, *), let edge = environment.toolbarVerticalEdge {
+            return edge == .leading ? .leading : .trailing
+        }
+        return []
+    }
     #endif
 
     public var body: some View {
@@ -121,45 +148,67 @@ public struct TerminalReaderManagementView: View {
     @ViewBuilder private var content: some View {
             #if os(macOS)
             HSplitView {
-                directory.frame(minWidth: 190, idealWidth: 218, maxWidth: 280)
-                inspector.frame(minWidth: 470, maxWidth: .infinity, maxHeight: .infinity)
+                directory().frame(minWidth: 190, idealWidth: 218, maxWidth: 280)
+                inspector().frame(minWidth: 470, maxWidth: .infinity, maxHeight: .infinity)
             }
             #else
             GeometryReader { geometry in
                 let split = horizontalSizeClass == .regular && geometry.size.width >= 720
-                HStack(spacing: 0) {
-                    NavigationStack {
-                        directory
-                            .toolbar(.hidden, for: .navigationBar)
-                            .navigationDestination(isPresented: Binding(
-                                get: { editing && !split }, set: { editing = $0 }
-                            )) {
-                                inspector.navigationTitle(store.reader?.name ?? "朗读者")
-                                    .navigationBarTitleDisplayMode(.inline)
-                                    .toolbar(.visible, for: .navigationBar)
+                let edge = verticalBarEdge
+                let inset = edge == .leading ? geometry.safeAreaInsets.leading : geometry.safeAreaInsets.trailing
+                Group {
+                    if edge.isEmpty {
+                        HStack(spacing: 0) {
+                            NavigationStack {
+                                directory()
+                                    .toolbar(.hidden, for: .navigationBar)
+                                    .navigationDestination(isPresented: Binding(
+                                        get: { editing && !split }, set: { editing = $0 }
+                                    )) {
+                                        inspector().navigationTitle(store.reader?.name ?? "朗读者")
+                                            .navigationBarTitleDisplayMode(.inline)
+                                            .toolbar(.visible, for: .navigationBar)
+                                    }
                             }
-                    }
-                    .frame(maxWidth: split ? 290 : .infinity)
-                    if split {
-                        Divider()
-                        inspector.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(maxWidth: split ? 290 : .infinity)
+                            if split {
+                                Divider()
+                                inspector().frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                        }
+                    } else if split {
+                        HStack(spacing: 0) {
+                            directory(barEdge: edge, barInset: edge == .leading ? inset : 0).frame(width: 290)
+                            Divider()
+                            inspector(barEdge: edge, barInset: edge == .trailing ? inset : 0)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    } else if editing {
+                        inspector(barEdge: edge, barInset: inset, showsBack: true)
+                    } else {
+                        directory(barEdge: edge, barInset: inset)
                     }
                 }
+                .ignoresSafeArea(.container, edges: edge)
             }
             #endif
     }
 
-    private var inspector: some View {
+    private func inspector(barEdge: Edge.Set = [], barInset: CGFloat = 0, showsBack: Bool = false) -> some View {
         VStack(spacing: 0) {
             if let reader = store.reader {
-                header(reader)
+                header(reader, showsBack: showsBack)
+                    .padding(barEdge, barInset)
                 Divider()
                 Picker("朗读者内容", selection: $editor) {
                     Text("信息").tag(0); Text("表达").tag(1); Text("声音").tag(2)
                 }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.top, 16)
+                    .padding(barEdge, barInset)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if editor == 0 { identity(reader) }
+                        if editor == 0 {
+                            identity(reader, barEdge: barEdge, barInset: barInset, stacksFields: showsBack)
+                        }
                         else if editor == 1 { expression(reader) }
                         else { sounds(reader) }
                     }.padding(20).padding(.bottom, 170)
@@ -168,7 +217,7 @@ public struct TerminalReaderManagementView: View {
             } else if store.isBusy {
                 ProgressView("正在载入朗读者").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else { disconnected }
-        }
+        }.background(readerBackground)
     }
     private var disconnected: some View {
         ContentUnavailableView {
@@ -177,26 +226,42 @@ public struct TerminalReaderManagementView: View {
             Button("重新载入") { Task { await store.reload() } }
         }
     }
-    private var directory: some View {
+    private func directory(barEdge: Edge.Set = [], barInset: CGFloat = 0) -> some View {
         VStack(spacing: 0) {
             #if os(macOS)
             TextField("搜索朗读者或标签", text: $search).textFieldStyle(.roundedBorder).padding(12)
                 .disabled(isReordering)
             #endif
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 if isReordering {
                     Text("第一位为默认朗读者").font(.caption).foregroundStyle(.secondary)
                 } else {
                     Button { store.addReader(); editing = true } label: {
+                        #if os(iOS)
+                        Label("新建", systemImage: "plus")
+                        #else
                         Label("新建朗读者", systemImage: "plus")
-                    }.buttonStyle(.borderless).controlSize(.small)
+                        #endif
+                    }
+                        #if os(iOS)
+                        .buttonStyle(.bordered).controlSize(.regular)
+                        #else
+                        .buttonStyle(.borderless).controlSize(.small)
+                        #endif
                         .disabled(store.reader == nil || store.isBusy)
+                        .accessibilityLabel("新建朗读者")
                         .accessibilityIdentifier("reader-add-button")
                 }
                 Button {
                     if store.isDirty { confirmReload = true } else { Task { await store.reload() } }
-                } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).controlSize(.small)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        #if os(iOS)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                        #endif
+                }
+                    .buttonStyle(.borderless)
                     .help("从服务重新载入朗读者配置")
                     .accessibilityLabel("重新载入朗读者")
                     .accessibilityIdentifier("reader-reload-button")
@@ -213,15 +278,25 @@ public struct TerminalReaderManagementView: View {
                         isReordering = true
                     }
                 } label: {
+                    #if os(iOS)
+                    Label(isReordering ? "完成" : "排序", systemImage: isReordering ? "checkmark" : "arrow.up.arrow.down")
+                    #else
                     Label(isReordering ? "完成" : "调整顺序", systemImage: isReordering ? "checkmark" : "arrow.up.arrow.down")
+                    #endif
                 }
-                .buttonStyle(.borderless).controlSize(.small).disabled(store.isBusy || store.readers.count < 2)
+                #if os(iOS)
+                .buttonStyle(.bordered).controlSize(.regular)
+                #else
+                .buttonStyle(.borderless).controlSize(.small)
+                #endif
+                .disabled(store.isBusy || store.readers.count < 2)
+                .accessibilityLabel(isReordering ? "完成调整顺序" : "调整顺序")
                 .accessibilityIdentifier("reader-order-toggle")
             }.padding(.horizontal, 12).padding(.bottom, 8)
                 #if os(iOS)
-                .padding(.top, 12)
+                .padding(.top, 12).padding(barEdge, barInset)
                 #endif
-            readerList
+            readerList.padding(barEdge, isReordering ? barInset : 0)
             #if os(iOS)
             if store.readers.isEmpty {
                 if store.isBusy { ProgressView("正在载入朗读者") } else { disconnected }
@@ -302,9 +377,18 @@ public struct TerminalReaderManagementView: View {
         #endif
     }
     private var accent: Color { Color(red: 103 / 255, green: 86 / 255, blue: 232 / 255) }
-    private func header(_ reader: TerminalEditableReader) -> some View {
+    private func header(_ reader: TerminalEditableReader, showsBack: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
+                if showsBack {
+                    Button { editing = false } label: {
+                        Image(systemName: "chevron.backward")
+                            .frame(width: 32, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("返回朗读者列表")
+                }
                 avatarButton(reader, size: 44)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(reader.name).font(.title2.weight(.semibold)).lineLimit(1)
@@ -332,8 +416,11 @@ public struct TerminalReaderManagementView: View {
         }.padding(.horizontal, 24).padding(.vertical, 16)
     }
 
-    private func identity(_ reader: TerminalEditableReader) -> some View {
-        GroupBox("朗读者信息") {
+    private func identity(_ reader: TerminalEditableReader, barEdge: Edge.Set, barInset: CGFloat,
+                          stacksFields: Bool) -> some View {
+        let fields = stacksFields ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20)) :
+                                    AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return GroupBox("朗读者信息") {
             VStack(alignment: .leading, spacing: 20) {
                 ReaderIdentityHeaderLayout {
                     HStack(alignment: .center, spacing: 12) {
@@ -371,7 +458,7 @@ public struct TerminalReaderManagementView: View {
                         Text("双击 ID 编辑") .font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(minHeight: 120)
-                HStack(alignment: .top, spacing: 16) {
+                fields {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("名字和别称").font(.subheadline.weight(.medium))
                         readerChips(reader.orderedNames, kind: "names", reader: reader)
@@ -393,6 +480,7 @@ public struct TerminalReaderManagementView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }.padding(12)
+                .padding(barEdge, max(0, barInset - 44))
         }
     }
     @ViewBuilder private func readerField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
