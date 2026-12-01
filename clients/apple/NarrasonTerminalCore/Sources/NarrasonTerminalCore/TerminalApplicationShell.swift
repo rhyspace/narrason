@@ -6,6 +6,7 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
     @State private var readersOpened = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.self) private var environment
     #endif
     private let brand: Brand
     private let actions: Actions
@@ -28,8 +29,46 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
 
     public var body: some View {
         #if os(iOS)
+        NavigationStack {
+            iosContent
+                .toolbar {
+                    if #available(iOS 27.1, *), usesVerticalNavigation {
+                        verticalNavigation
+                    }
+                }
+                .toolbarVisibility(.hidden, for: .navigationBar)
+        }
+        .tint(Self.accent)
+        .onChange(of: section) { _, section in if section == .readers { readersOpened = true } }
+        #else
+        VStack(spacing: 0) {
+            #if os(macOS)
+            HStack(spacing: 24) { brand; navigation; Spacer(minLength: 8); actions }
+                .padding(.horizontal, 24).padding(.vertical, 14)
+            #else
+            VStack(spacing: 12) {
+                HStack { brand; Spacer(minLength: 8); actions }
+                navigation
+            }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+            #endif
+            Divider()
+            pages
+                .overlay(alignment: .bottom) { miniPlayer }
+        }
+        .tint(Self.accent)
+        .onChange(of: section) { _, section in if section == .readers { readersOpened = true } }
+        #endif
+    }
+
+    #if os(iOS)
+    private var usesVerticalNavigation: Bool {
+        if #available(iOS 27.1, *) { return environment.toolbarVerticalEdge != nil }
+        return false
+    }
+
+    private var iosContent: some View {
         GeometryReader { geometry in
-            let sidebar = horizontalSizeClass == .regular && geometry.size.width >= 1_000
+            let sidebar = !usesVerticalNavigation && horizontalSizeClass == .regular && geometry.size.width >= 1_000
             HStack(spacing: 0) {
                 if sidebar {
                     VStack(alignment: .leading, spacing: 24) {
@@ -58,35 +97,45 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
                     Divider()
                 }
                 VStack(spacing: 0) {
-                    if !sidebar {
+                    if !sidebar && !usesVerticalNavigation {
                         HStack(spacing: 10) { brand; Spacer(minLength: 0); navigation; actions }
                             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 10)
                         Divider()
                     }
                     pages
+                        .safeAreaInset(edge: .bottom, spacing: 0) { miniPlayer }
                 }
             }
         }
-        .tint(Self.accent)
-        .onChange(of: section) { _, section in if section == .readers { readersOpened = true } }
-        #else
-        VStack(spacing: 0) {
-            #if os(macOS)
-            HStack(spacing: 24) { brand; navigation; Spacer(minLength: 8); actions }
-                .padding(.horizontal, 24).padding(.vertical, 14)
-            #else
-            VStack(spacing: 12) {
-                HStack { brand; Spacer(minLength: 8); actions }
-                navigation
-            }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
-            #endif
-            Divider()
-            pages
-        }
-        .tint(Self.accent)
-        .onChange(of: section) { _, section in if section == .readers { readersOpened = true } }
-        #endif
     }
+
+    @available(iOS 27.1, *)
+    private var verticalNavigation: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            VStack(spacing: 0) {
+                brand.labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+                ForEach(TerminalApplicationSection.allCases) { destination in
+                    Button { section = destination } label: {
+                        Label(destination.title, systemImage: destination.systemImage)
+                            .labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(section == destination ? Self.accent : .primary)
+                    .accessibilityAddTraits(section == destination ? .isSelected : [])
+                    .accessibilityIdentifier("section-" + destination.rawValue)
+                }
+                actions
+            }
+            .padding(.vertical, 2)
+            .glassEffect(.clear, in: Capsule())
+        }
+        .sharedBackgroundVisibility(.hidden)
+        .axisBehavior(.verticalPreferred)
+    }
+    #endif
 
     private var pages: some View {
         ZStack {
@@ -95,9 +144,10 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
             settings.applicationPage(visible: section == .settings)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            TerminalMiniPlayerHost(isPlaying: isPlaying) { player }
-        }
+    }
+
+    private var miniPlayer: some View {
+        TerminalMiniPlayerHost(isPlaying: isPlaying) { player }
     }
 
     private var navigation: some View {
