@@ -9,6 +9,30 @@ enum ListeningTheme {
     static let libraryBackground = Color(uiColor: .systemBackground)
 }
 
+/// Lets the Duo toolbar float over the page. Passes the inset to controls that need it.
+struct NarrasonPageViewport<Content: View>: View {
+    @Environment(\.self) private var environment
+    @ViewBuilder var content: (Edge.Set, CGFloat) -> Content
+
+    var body: some View {
+        GeometryReader { geometry in
+            let edge = environment.narrasonVerticalBarEdge
+            let inset = edge == .leading ? geometry.safeAreaInsets.leading : geometry.safeAreaInsets.trailing
+            content(edge, edge.isEmpty ? 0 : inset)
+                .ignoresSafeArea(.container, edges: edge)
+        }
+    }
+}
+
+private extension EnvironmentValues {
+    var narrasonVerticalBarEdge: Edge.Set {
+        if #available(iOS 27.1, *), let edge = toolbarVerticalEdge {
+            return edge == .leading ? .leading : .trailing
+        }
+        return []
+    }
+}
+
 struct ContentView: View {
     @ObservedObject var manager: NarrationManager
     @ObservedObject private var player: AudioPlaybackManager
@@ -50,7 +74,10 @@ struct ContentView: View {
                     .accessibilityLabel("正在提取正文，完成后继续操作")
             }
         }
-        .background(ListeningTheme.libraryBackground)
+        .background {
+            (section == .library ? ListeningTheme.libraryBackground : ListeningTheme.background)
+                .ignoresSafeArea()
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
         .onChange(of: section) { _, section in
@@ -116,6 +143,7 @@ private struct NarrationLibrary: View {
     @State private var path: [UUID] = []
     @State private var selectedText = HistoryTextTab.original
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.self) private var environment
 
     init(manager: NarrationManager) {
         self.manager = manager
@@ -129,60 +157,92 @@ private struct NarrationLibrary: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let split = horizontalSizeClass == .regular && geometry.size.width >= 900
+            let columns = splitColumns(in: geometry)
+            let split = columns != nil
+            // A nested push takes over the vertical bar. Leave the shell in charge on Duo.
+            let usesNavigationStack = !split && environment.narrasonVerticalBarEdge.isEmpty
+            let selectedEntry = manager.historyEntries.first { $0.id == detailID }
+            let showsInlineDetail = !split && !usesNavigationStack && selectedEntry != nil
             HStack(spacing: 0) {
-                NavigationStack(path: $path) {
-                    libraryList(split: split)
+                ZStack {
+                    NavigationStack(path: $path) {
+                        NarrasonPageViewport { edge, inset in
+                            libraryList(split: split, usesNavigationStack: usesNavigationStack, barEdge: edge, barInset: inset)
+                        }
+                        .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: UUID.self) { id in
                             if let entry = manager.historyEntries.first(where: { $0.id == id }) {
-                                HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText) {
-                                    path = []
-                                    detailID = nil
-                                }
+                                HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText, onBack: closeDetail)
                             }
                         }
+                    }
+                    .opacity(showsInlineDetail ? 0 : 1)
+                    .allowsHitTesting(!showsInlineDetail)
+                    .accessibilityHidden(showsInlineDetail)
+                    if showsInlineDetail, let selectedEntry {
+                        HistoryEpisodeDetail(entry: selectedEntry, manager: manager, selectedText: $selectedText, onBack: closeDetail)
+                            .id(selectedEntry.id)
+                    }
                 }
-                .frame(maxWidth: split ? 380 : .infinity)
-                if split {
-                    Divider()
-                    NavigationStack {
-                        if let entry = manager.historyEntries.first(where: { $0.id == detailID }) {
-                            HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText) {
-                                detailID = nil
-                            }
+                .frame(width: columns?.listWidth)
+                if let columns {
+                    Divider().frame(width: columns.gap)
+                    Group {
+                        if let entry = selectedEntry {
+                            HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText)
                                 .id(entry.id)
                         } else {
                             ContentUnavailableView("选择一段讲述", systemImage: "text.book.closed", description: Text("在左侧打开记录，查看原文与口播稿。"))
-                                .safeAreaPadding(.bottom, 170)
                         }
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .onChange(of: manager.savedForLaterID) { _, id in
                 if id != nil { scope = .listenLater }
             }
-            .onChange(of: split) { _, wide in
-                path = wide ? [] : detailID.map { [$0] } ?? []
+            .onChange(of: usesNavigationStack) { _, usesNavigationStack in
+                path = usesNavigationStack ? detailID.map { [$0] } ?? [] : []
             }
             .onChange(of: path) { _, path in
-                if !split && path.isEmpty { detailID = nil }
+                if usesNavigationStack && path.isEmpty { detailID = nil }
             }
             .onChange(of: manager.historyEntries.map(\.id)) { _, ids in
-                if let detailID, !ids.contains(detailID) { self.detailID = nil; path = [] }
+                if let detailID, !ids.contains(detailID) { closeDetail() }
             }
         }
     }
 
-    private func openDetail(_ entry: TerminalHistoryEntry, split: Bool) {
-        if detailID != entry.id { selectedText = .original }
-        detailID = entry.id
-        if !split { path = [entry.id] }
+    private func splitColumns(in geometry: GeometryProxy) -> (listWidth: CGFloat, gap: CGFloat)? {
+        let width = geometry.size.width
+        if #available(iOS 27.1, *),
+           let hinge = geometry.reservedRegions(kind: .division, options: .includeInactive).first {
+            if hinge.isActive {
+                let fold = hinge.frame
+                guard fold.height > fold.width, fold.minX >= 260, width - fold.maxX >= 300 else { return nil }
+                return (fold.minX, max(1, fold.width))
+            }
+            guard width >= 560 else { return nil }
+            return (min(380, max(260, width * 0.44)), 1)
+        }
+        guard horizontalSizeClass == .regular, width >= 900 else { return nil }
+        return (380, 1)
     }
 
-    private func libraryList(split: Bool) -> some View {
+    private func openDetail(_ entry: TerminalHistoryEntry, usesNavigationStack: Bool) {
+        if detailID != entry.id { selectedText = .original }
+        detailID = entry.id
+        if usesNavigationStack { path = [entry.id] }
+    }
+
+    private func closeDetail() {
+        path = []
+        detailID = nil
+    }
+
+    private func libraryList(split: Bool, usesNavigationStack: Bool, barEdge: Edge.Set, barInset: CGFloat) -> some View {
         List {
-            librarySearch
+            librarySearch(barEdge: barEdge, barInset: barInset)
                 .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -192,14 +252,16 @@ private struct NarrationLibrary: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
-                    recentEpisode(latest, split: split)
+                    recentEpisode(latest, split: split) { openDetail(latest, usesNavigationStack: usesNavigationStack) }
+                        .padding(.leading, barEdge == .leading ? barInset : 0)
                         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 22, trailing: 20))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 }
             }
             Section {
-                episodeListHeading
+                episodeListHeading(split: split)
+                    .padding(barEdge, barInset)
                     .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 10, trailing: 20))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -208,12 +270,15 @@ private struct NarrationLibrary: View {
                         Task { do { try await manager.start(text: text) } catch { manager.historyError = error.localizedDescription } }
                     }
                     .id(manager.savedForLaterID)
+                    .padding(barEdge, barInset)
                 } else if manager.historyEntries.isEmpty && !favoritesOnly {
                     emptyLibrary
+                        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
                 } else if entries.isEmpty {
                     ContentUnavailableView(favoritesOnly && search.isEmpty ? "还没有收藏" : "没有找到相关讲述",
                         systemImage: favoritesOnly ? "star" : "magnifyingglass",
                         description: Text(favoritesOnly && search.isEmpty ? "点击列表或播放器中的星标，把讲述加入收藏夹。收藏不会被自动清理。" : "试试其他标题或内容关键词"))
+                        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } else {
@@ -223,8 +288,9 @@ private struct NarrationLibrary: View {
                             selected: manager.selectedHistoryID == entry.id,
                             isPlaying: player.isPlaying,
                             manager: manager,
-                            openDetail: { openDetail(entry, split: split) }
+                            openDetail: { openDetail(entry, usesNavigationStack: usesNavigationStack) }
                         )
+                        .padding(barEdge, barInset)
                         .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 16))
                         .listRowBackground(split && detailID == entry.id ? ListeningTheme.accent.opacity(0.06) : ListeningTheme.libraryBackground)
                     }
@@ -234,14 +300,12 @@ private struct NarrationLibrary: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(ListeningTheme.libraryBackground)
-        .toolbar(.hidden, for: .navigationBar)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaPadding(.bottom, 170)
     }
 
-    private var librarySearch: some View {
+    private func librarySearch(barEdge: Edge.Set, barInset: CGFloat) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("搜索标题或口播内容", text: $search)
@@ -252,10 +316,11 @@ private struct NarrationLibrary: View {
             }
         }
         .padding(10)
+        .padding(barEdge, barInset)
         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private var episodeListHeading: some View {
+    private func episodeListHeading(split: Bool) -> some View {
         HStack(spacing: 8) {
             TerminalLibraryScopePicker(scope: $scope)
                 .frame(maxWidth: 300)
@@ -271,8 +336,13 @@ private struct NarrationLibrary: View {
                     Text("最早在前").tag(false)
                 }
             } label: {
-                Label(newestFirst ? "最新在前" : "最早在前", systemImage: "arrow.up.arrow.down")
-                    .font(.caption.weight(.medium)).fixedSize()
+                if split {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .accessibilityLabel(newestFirst ? "最新在前" : "最早在前")
+                } else {
+                    Label(newestFirst ? "最新在前" : "最早在前", systemImage: "arrow.up.arrow.down")
+                        .font(.caption.weight(.medium)).fixedSize()
+                }
             }
         }
     }
@@ -309,7 +379,7 @@ private struct NarrationLibrary: View {
             .padding(.leading, 4)
     }
 
-    private func recentEpisode(_ entry: TerminalHistoryEntry, split: Bool) -> some View {
+    private func recentEpisode(_ entry: TerminalHistoryEntry, split: Bool, openDetail: @escaping () -> Void) -> some View {
         HStack(spacing: 16) {
             Button { manager.replayHistory(entry) } label: {
                 TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: manager.configuration), size: split ? 76 : 118)
@@ -326,7 +396,7 @@ private struct NarrationLibrary: View {
             .buttonStyle(.plain)
             .accessibilityLabel("播放 \(entry.readableTitle)")
 
-            Button { openDetail(entry, split: split) } label: {
+            Button(action: openDetail) {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(entry.readableTitle)
                         .font(.headline)
@@ -747,10 +817,10 @@ private struct HistoryEpisodeDetail: View {
     let entry: TerminalHistoryEntry
     @ObservedObject var manager: NarrationManager
     @Binding var selectedText: HistoryTextTab
-    let onBack: () -> Void
+    let onBack: (() -> Void)?
     @ObservedObject private var player: AudioPlaybackManager
 
-    init(entry: TerminalHistoryEntry, manager: NarrationManager, selectedText: Binding<HistoryTextTab>, onBack: @escaping () -> Void) {
+    init(entry: TerminalHistoryEntry, manager: NarrationManager, selectedText: Binding<HistoryTextTab>, onBack: (() -> Void)? = nil) {
         self.entry = entry
         self.manager = manager
         _selectedText = selectedText
@@ -772,16 +842,25 @@ private struct HistoryEpisodeDetail: View {
     }
 
     var body: some View {
+        NarrasonPageViewport { edge, inset in
+            readingPage(barEdge: edge, barInset: inset)
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func readingPage(barEdge: Edge.Set, barInset: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                if let onBack {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("返回播客库")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("返回播客库")
                 Picker("文字", selection: $selectedText) {
                     ForEach(HistoryTextTab.allCases) { tab in
                         Text(tab.rawValue).tag(tab)
@@ -806,6 +885,7 @@ private struct HistoryEpisodeDetail: View {
             .padding(.vertical, 8)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+            .padding(barEdge, barInset)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -826,13 +906,11 @@ private struct HistoryEpisodeDetail: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24)
-                .padding(.bottom, 170)
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
             }
         }
         .background(ListeningTheme.libraryBackground)
-        .toolbar(.hidden, for: .navigationBar)
     }
 }
 

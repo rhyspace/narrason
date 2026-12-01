@@ -35,9 +35,10 @@ public struct TerminalApplicationBrand: View {
 
     public var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                mark
+            Label {
                 Text("Narrason").font(.system(size: 17, weight: .bold)).fixedSize()
+            } icon: {
+                mark
             }
             mark
         }
