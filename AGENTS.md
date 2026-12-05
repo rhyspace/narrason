@@ -117,6 +117,10 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Bundle the complete Lucide icon font and codepoint map with iOS for offline history artwork. After a narration completes, select one icon from the whole article, validate its Lucide name, and persist that name with the immutable history package; older recordings use a stable book icon.
 - Show the actual recording duration beside the oralized character count in iOS history rows and the Continue Listening summary; keep the recording date/time separately visible.
 
+## iOS podcast row controls (2026-12-05)
+- In the iOS podcast list, use the narrator avatar as the play/pause target with the same lower-right badge as Continue Listening. Tapping the text opens the recording detail. Give the row's remaining width to the title and metadata and omit individual article covers and standalone playback and favorite buttons.
+- Put favorite and unfavorite on the leading swipe action and retain delete on the trailing swipe action.
+
 ## Obsidian mini-player restoration (2026-09-09)
 - The note-header mini-player uses a compact single line with character/time metadata and background accent fill for playback progress. Clicking the time toggles pause/resume. Do not replace it with native range inputs, system audio controls, a separate progress axis, or a three-button transport row; those overflow the header. This supersedes the older axis/transport layout instructions. Keep the Narrason mark independent and the three request options in the right-click/long-press menu. Ensure player DOM and CSS are changed together.
 
