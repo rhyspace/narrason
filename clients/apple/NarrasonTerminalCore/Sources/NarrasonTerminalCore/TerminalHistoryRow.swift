@@ -19,7 +19,7 @@ public extension TerminalHistoryEntry {
 import SwiftUI
 
 /// The same row on both Apple terminals: avatar and detail at left,
-/// article artwork with an independent playback action at right.
+/// with an independent playback action at right.
 public struct TerminalHistoryRow<ArticleArtwork: View>: View {
     private let entry: TerminalHistoryEntry
     private let configuration: TerminalConfiguration?
@@ -29,14 +29,14 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
     private let openDetail: () -> Void
     private let toggleFavorite: (() -> Void)?
     private let play: () -> Void
-    private let articleArtwork: ArticleArtwork
+    private let articleArtwork: ArticleArtwork?
 
     public init(
         entry: TerminalHistoryEntry, configuration: TerminalConfiguration?,
         isPlaying: Bool, canPlay: Bool = true, compact: Bool = false,
         openDetail: @escaping () -> Void, play: @escaping () -> Void,
         toggleFavorite: (() -> Void)? = nil,
-        @ViewBuilder articleArtwork: (CGFloat) -> ArticleArtwork
+        articleArtwork: ((CGFloat) -> ArticleArtwork)? = Optional<(CGFloat) -> EmptyView>.none
     ) {
         self.entry = entry
         self.configuration = configuration
@@ -46,7 +46,7 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
         self.openDetail = openDetail
         self.toggleFavorite = toggleFavorite
         self.play = play
-        self.articleArtwork = articleArtwork(compact ? 54 : 66)
+        self.articleArtwork = articleArtwork?(compact ? 54 : 66)
     }
 
     private var artworkSize: CGFloat { compact ? 54 : 66 }
@@ -83,8 +83,18 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
                 TerminalFavoriteButton(isFavorite: entry.isFavorite, action: toggleFavorite)
             }
             Button(action: play) {
-                TerminalHistoryPlaybackArtwork(size: artworkSize, isPlaying: isPlaying) {
-                    articleArtwork
+                if let articleArtwork {
+                    TerminalHistoryPlaybackArtwork(size: artworkSize, isPlaying: isPlaying) {
+                        articleArtwork
+                    }
+                } else {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.tint)
+                        .frame(width: 34, height: 34)
+                        .background(.tint.opacity(0.12), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .disabled(!canPlay)

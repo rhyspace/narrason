@@ -453,9 +453,7 @@ private struct HistoryEpisodeRow: View {
             isPlaying: selected && isPlaying,
             openDetail: openDetail, play: { manager.replayHistory(entry) },
             toggleFavorite: { manager.toggleFavorite(entry) }
-        ) { size in
-            EpisodeArtwork(entry: entry, size: size)
-        }
+        )
         .accessibilityElement(children: .contain)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
@@ -465,14 +463,6 @@ private struct HistoryEpisodeRow: View {
             }
             .accessibilityLabel("删除 \(entry.readableTitle)")
         }
-    }
-}
-
-private struct EpisodeArtwork: View {
-    let entry: TerminalHistoryEntry
-    let size: CGFloat
-    var body: some View {
-        LucideArtworkView(name: entry.iconName, id: entry.id, size: size)
     }
 }
 
