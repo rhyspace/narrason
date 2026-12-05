@@ -319,7 +319,7 @@ private struct NarrationLibrary: View {
                 } else if entries.isEmpty {
                     ContentUnavailableView(favoritesOnly && search.isEmpty ? "还没有收藏" : "没有找到相关讲述",
                         systemImage: favoritesOnly ? "star" : "magnifyingglass",
-                        description: Text(favoritesOnly && search.isEmpty ? "点击列表或播放器中的星标，把讲述加入收藏夹。收藏不会被自动清理。" : "试试其他标题或内容关键词"))
+                        description: Text(favoritesOnly && search.isEmpty ? "右滑列表中的讲述，或点击播放器中的星标，即可收藏。收藏不会被自动清理。" : "试试其他标题或内容关键词"))
                         .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -422,21 +422,16 @@ private struct NarrationLibrary: View {
     }
 
     private func recentEpisode(_ entry: TerminalHistoryEntry, split: Bool, openDetail: @escaping () -> Void) -> some View {
-        HStack(spacing: 16) {
+        let isPlaying = manager.selectedHistoryID == entry.id && player.isPlaying
+        return HStack(spacing: 16) {
             Button { manager.replayHistory(entry) } label: {
-                TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: manager.configuration), size: split ? 76 : 118)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: manager.selectedHistoryID == entry.id && player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(ListeningTheme.accent)
-                            .frame(width: 34, height: 34)
-                            .background(.white, in: Circle())
-                            .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
-                            .padding(7)
-                    }
+                TerminalHistoryAvatarPlaybackArtwork(
+                    avatar: entry.playerIdentity.avatar(in: manager.configuration),
+                    size: split ? 76 : 118, isPlaying: isPlaying, badgeSize: 34
+                )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("播放 \(entry.readableTitle)")
+            .accessibilityLabel(isPlaying ? "暂停 \(entry.readableTitle)" : "播放 \(entry.readableTitle)")
 
             Button(action: openDetail) {
                 VStack(alignment: .leading, spacing: 7) {
@@ -486,12 +481,16 @@ private struct HistoryEpisodeRow: View {
         TerminalHistoryRow(
             entry: entry, configuration: manager.configuration,
             isPlaying: selected && isPlaying,
-            openDetail: openDetail, play: { manager.replayHistory(entry) },
-            toggleFavorite: { manager.toggleFavorite(entry) }
-        ) { size in
-            EpisodeArtwork(entry: entry, size: size)
+            openDetail: openDetail, play: { manager.replayHistory(entry) }
+        )
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button {
+                manager.toggleFavorite(entry)
+            } label: {
+                Label(entry.isFavorite ? "取消收藏" : "收藏", systemImage: entry.isFavorite ? "star.slash" : "star")
+            }
+            .tint(ListeningTheme.accent)
         }
-        .accessibilityElement(children: .contain)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 manager.deleteHistory(entry)
@@ -500,14 +499,6 @@ private struct HistoryEpisodeRow: View {
             }
             .accessibilityLabel("删除 \(entry.readableTitle)")
         }
-    }
-}
-
-private struct EpisodeArtwork: View {
-    let entry: TerminalHistoryEntry
-    let size: CGFloat
-    var body: some View {
-        LucideArtworkView(name: entry.iconName, id: entry.id, size: size)
     }
 }
 

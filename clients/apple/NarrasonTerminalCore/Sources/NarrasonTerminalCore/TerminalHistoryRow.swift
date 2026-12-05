@@ -18,8 +18,7 @@ public extension TerminalHistoryEntry {
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// The same row on both Apple terminals: avatar and detail at left,
-/// article artwork with an independent playback action at right.
+/// Apple library row with separate playback and detail actions.
 public struct TerminalHistoryRow<ArticleArtwork: View>: View {
     private let entry: TerminalHistoryEntry
     private let configuration: TerminalConfiguration?
@@ -29,14 +28,14 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
     private let openDetail: () -> Void
     private let toggleFavorite: (() -> Void)?
     private let play: () -> Void
-    private let articleArtwork: ArticleArtwork
+    private let articleArtwork: ArticleArtwork?
 
     public init(
         entry: TerminalHistoryEntry, configuration: TerminalConfiguration?,
         isPlaying: Bool, canPlay: Bool = true, compact: Bool = false,
         openDetail: @escaping () -> Void, play: @escaping () -> Void,
         toggleFavorite: (() -> Void)? = nil,
-        @ViewBuilder articleArtwork: (CGFloat) -> ArticleArtwork
+        articleArtwork: ((CGFloat) -> ArticleArtwork)? = Optional<(CGFloat) -> EmptyView>.none
     ) {
         self.entry = entry
         self.configuration = configuration
@@ -46,16 +45,24 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
         self.openDetail = openDetail
         self.toggleFavorite = toggleFavorite
         self.play = play
-        self.articleArtwork = articleArtwork(compact ? 54 : 66)
+        self.articleArtwork = articleArtwork?(compact ? 54 : 66)
     }
 
     private var artworkSize: CGFloat { compact ? 54 : 66 }
+    private var avatar: TerminalAvatar { entry.playerIdentity.avatar(in: configuration) }
 
     public var body: some View {
         HStack(spacing: 12) {
+            if articleArtwork == nil {
+                playbackButton {
+                    TerminalHistoryAvatarPlaybackArtwork(avatar: avatar, size: artworkSize, isPlaying: isPlaying)
+                }
+            }
             Button(action: openDetail) {
                 HStack(spacing: 12) {
-                    TerminalPersonaAvatar(avatar: entry.playerIdentity.avatar(in: configuration), size: artworkSize)
+                    if articleArtwork != nil {
+                        TerminalPersonaAvatar(avatar: avatar, size: artworkSize)
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.readableTitle)
                             .font(.body.weight(.semibold))
@@ -75,6 +82,7 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -82,19 +90,56 @@ public struct TerminalHistoryRow<ArticleArtwork: View>: View {
             if let toggleFavorite {
                 TerminalFavoriteButton(isFavorite: entry.isFavorite, action: toggleFavorite)
             }
-            Button(action: play) {
-                TerminalHistoryPlaybackArtwork(size: artworkSize, isPlaying: isPlaying) {
-                    articleArtwork
+            if let articleArtwork {
+                playbackButton {
+                    TerminalHistoryPlaybackArtwork(size: artworkSize, isPlaying: isPlaying) {
+                        articleArtwork
+                    }
                 }
             }
-            .disabled(!canPlay)
-            .accessibilityLabel(isPlaying ? "暂停 \(entry.readableTitle)" : "播放 \(entry.readableTitle)")
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
     }
+
+    private func playbackButton<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        Button(action: play, label: label)
+            .disabled(!canPlay)
+            .accessibilityLabel(isPlaying ? "暂停 \(entry.readableTitle)" : "播放 \(entry.readableTitle)")
+    }
 }
+
+/// The avatar is the playback target, with the same corner badge at either list size.
+public struct TerminalHistoryAvatarPlaybackArtwork: View {
+    private let avatar: TerminalAvatar
+    private let size: CGFloat
+    private let isPlaying: Bool
+    private let badgeSize: CGFloat
+
+    public init(avatar: TerminalAvatar, size: CGFloat, isPlaying: Bool, badgeSize: CGFloat = 22) {
+        self.avatar = avatar
+        self.size = size
+        self.isPlaying = isPlaying
+        self.badgeSize = badgeSize
+    }
+
+    public var body: some View {
+        TerminalPersonaAvatar(avatar: avatar, size: size)
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: badgeSize * 0.36, weight: .bold))
+                    .foregroundStyle(.tint)
+                    .frame(width: badgeSize, height: badgeSize)
+                    .background(.white, in: Circle())
+                    .shadow(color: .black.opacity(0.16), radius: badgeSize * 0.18, y: badgeSize * 0.06)
+                    .padding(badgeSize * 0.2)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+    }
+}
+
 /// Playback badge stays in the corner so the article artwork remains visible.
 public struct TerminalHistoryPlaybackArtwork<Artwork: View>: View {
     private let size: CGFloat
