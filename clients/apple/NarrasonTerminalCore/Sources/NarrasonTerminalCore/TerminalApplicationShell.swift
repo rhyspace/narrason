@@ -7,6 +7,8 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.self) private var environment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var navigationGlass
     #endif
     private let brand: Brand
     private let actions: Actions
@@ -112,25 +114,42 @@ public struct TerminalApplicationShell<Brand: View, Actions: View, Library: View
     @available(iOS 27.1, *)
     private var verticalNavigation: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
-            VStack(spacing: 0) {
+            VStack(spacing: 4) {
                 brand.labelStyle(.iconOnly)
                     .frame(width: 44, height: 44)
                 ForEach(TerminalApplicationSection.allCases) { destination in
-                    Button { section = destination } label: {
+                    let selected = section == destination
+                    Button {
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
+                            section = destination
+                        }
+                    } label: {
                         Label(destination.title, systemImage: destination.systemImage)
                             .labelStyle(.iconOnly)
+                            .font(.system(size: 17, weight: .medium))
+                            // HIG default iOS control target; do not let glass
+                            // button padding enlarge the vertical rail's items.
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(section == destination ? Self.accent : .primary)
-                    .accessibilityAddTraits(section == destination ? .isSelected : [])
+                    .foregroundStyle(selected ? Self.accent : .primary)
+                    .background {
+                        if selected {
+                            Capsule()
+                                .fill(Color(uiColor: .secondarySystemFill))
+                                .matchedGeometryEffect(id: "selection", in: navigationGlass)
+                        }
+                    }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("section-" + destination.rawValue)
                 }
                 actions
             }
-            .padding(.vertical, 2)
-            .glassEffect(.clear, in: Capsule())
+            .padding(4)
+            // One optical surface for the entire rail. The selection moves
+            // inside it, rather than giving each item its own glass bezel.
+            .glassEffect(.clear.interactive(), in: Capsule())
         }
         .sharedBackgroundVisibility(.hidden)
         .axisBehavior(.verticalPreferred)

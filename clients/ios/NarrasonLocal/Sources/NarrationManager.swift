@@ -186,41 +186,31 @@ final class NarrationManager: ObservableObject {
     /// Read only during an explicit action. Control Center can still be closing
     /// when the app receives its intent; capture before presenting an activity.
     func clipboardTextForSaving() async throws -> String {
+        ClipboardControlDiagnostics.record("正在读取系统剪贴板")
         let board = UIPasteboard.general
         for attempt in 0..<12 {
             let candidates = [board.string, board.url?.absoluteString,
                 board.data(forPasteboardType: "public.utf8-plain-text").flatMap { String(data: $0, encoding: .utf8) }]
             if let text = candidates.compactMap({ $0 }).first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                ClipboardControlDiagnostics.record("已取得剪贴板内容")
                 return text
             }
             if attempt < 11 { try await Task.sleep(for: .milliseconds(100)) }
         }
         // An inaccessible background pasteboard can hide even its type flags.
         // Do not tell the user that their clipboard is empty based on those flags.
+        ClipboardControlDiagnostics.record("系统未提供剪贴板内容；未开始朗读或保存")
         throw ClipboardNarrationError.pasteUnavailable
     }
 
     func startClipboardNarration(saveForLater: Bool = false) async throws {
         clipboardNarrationError = nil
-        // Preserve the existing immediate-playback path. Save-for-later is a
-        // user-invoked background action; read once without activating the app.
-        if !saveForLater {
-            for _ in 0..<30 {
-                if UIApplication.shared.applicationState == .active { break }
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            guard UIApplication.shared.applicationState == .active else {
-                clipboardNarrationError = ClipboardNarrationError.requiresApp.localizedDescription
-                throw ClipboardNarrationError.requiresApp
-            }
+        // A control action may run in the app process while its UI is inactive.
+        // Capture immediately, before playback or Live Activity presentation.
+        do {
+            let text = try await clipboardTextForSaving()
+            try await handleIncomingText(text, saveForLater: saveForLater)
         }
-        guard let text = UIPasteboard.general.string,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            let error: ClipboardNarrationError = UIPasteboard.general.hasStrings ? .pasteUnavailable : .noText
-            clipboardNarrationError = error.localizedDescription
-            throw error
-        }
-        do { try await handleIncomingText(text, saveForLater: saveForLater) }
         catch { clipboardNarrationError = error.localizedDescription; throw error }
     }
 

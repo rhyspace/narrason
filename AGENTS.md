@@ -1,5 +1,8 @@
 # Prototype Instructions
 
+## iOS vertical navigation feedback (2026-12-04)
+- Use one continuous capsule-shaped Liquid Glass container for the system-style vertical navigation, following App Store tab/toolbar anatomy. Keep all buttons inside that shared pill; animate one internal selection highlight between items. Use the native interactive clear Liquid Glass variant on the shared container to keep the optical edges and backdrop visible. Never give each item its own Circle/glassEffect bezel or rely on separate circles merging when pressed. Keep iOS navigation targets at the HIG default 44 x 44 points, and let Control Center own ControlWidget sizing and resize presentation.
+
 ## Service streaming-mode selection (2026-10-05)
 - The global `server.synthesisMode` defaults to `duplex`: submit complete oralized sentences as they are ready. `single-input` waits for the whole oralized script and submits it once; returned provider audio still streams continuously.
 - A persona with emotion-control or paralinguistic tags enabled automatically uses `single-input`, regardless of the global default, because Qwen Audio rich-language tags require one text submission. Disabling both tag categories returns that persona to the global choice.
@@ -548,7 +551,7 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 ## iPhone Duo layout (2026-11-30)
 - Build with the iOS 27.1 SDK or later for edge-to-edge content on both Duo displays. In folded and unfolded layouts, let the Vertical Bar float above the page, like the App Store. Extend the scroll viewport, reading content, and card surfaces beneath it. Use the system inset for controls that need clearance and avoid adding a full-height inset to page content.
 - Put the Narrason identity and 播客 / 朗读 / 设置 in the system Vertical Bar, along the same edge as Dynamic Island and the status indicators. Stack these items in the native Liquid Glass toolbar and give the icons accessible titles.
-- On the unfolded inner display, keep the podcast list on the left and open the selected 原文 / 口播稿 on the right when both columns fit. On the folded Duo, keep the system Vertical Bar visible while opening a single-pane reading page. Other narrow windows use the reading navigation stack. Keep the selected recording and text tab across layout changes.
+- On the unfolded inner display in landscape, keep the podcast list on the left and open the selected 原文 / 口播稿 on the right when both columns fit. Inner-display portrait and the outer display use one pane: show the list first, open a full-width reading page when a recording is tapped, and return to the list when leaving the two-column layout. In every Duo pose, a tapped recording slides in from left to right, clipped to the right pane in the two-column layout. Preserve the selected recording and text tab across layout changes. Keep the system Vertical Bar visible wherever the system provides it, and use the reading navigation stack on other narrow devices.
 - On iPhone Duo, keep the system Vertical Bar visible over the full-width reader editor, including on the folded screen. Give the directory actions distinct touch targets. Stack the reader ID below the avatar controls when they cannot fit side by side.
 
 ## Unified Narrason name (2026-10-31)

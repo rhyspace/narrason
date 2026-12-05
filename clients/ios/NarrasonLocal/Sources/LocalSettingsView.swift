@@ -12,10 +12,12 @@ struct NarrasonSettingsPage: View {
     @State private var payg = ""
     @State private var token = ""
     @State private var folderName = TerminalHistoryStore.selectedFolderName
+    @AppStorage(ClipboardControlDiagnostics.resultKey) private var lastControlResult = "Narrason 后台尚未收到操作"
     var body: some View {
         NavigationStack {
-            NarrasonPageViewport { _, _ in
+            NarrasonPageViewport { barEdge, barInset in
                 settingsForm
+                    .padding(barEdge, barInset)
             }
             .toolbar(.hidden, for: .navigationBar)
             .tint(ListeningTheme.accent)
@@ -60,6 +62,11 @@ struct NarrasonSettingsPage: View {
             }
             Section("历史存储") {
                 TerminalHistorySettingsView(refreshKey: (folderName ?? "local") + manager.historyEntries.map { $0.id.uuidString }.joined(), protectedEntryID: manager.state == .idle ? nil : manager.selectedHistoryID, onLibraryChanged: manager.refreshHistory)
+            }
+            Section("控制中心") {
+                Text(lastControlResult).font(.subheadline).textSelection(.enabled)
+                Text("后台读取受系统粘贴授权限制。可在控制中心添加“快捷指令”，选择“获取剪贴板 → 现在读”的两步工作流；系统取好文字后，Narrason 在后台开始播放。稍后读使用同样的接入方式。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("关于") { LabeledContent("应用", value: "Narrason"); LabeledContent("版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") }
         }

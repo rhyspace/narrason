@@ -26,6 +26,10 @@ for (const [platform, variable, actions] of [
       for (const [name, opensApp] of Object.entries(actions)) {
         assert.ok(metadata.actions[name], `${path} must declare ${name}`);
         assert.equal(metadata.actions[name].openAppWhenRun, opensApp, `${name} foreground setting`);
+        if (platform === 'iOS') {
+          assert.equal(metadata.actions[name].supportedModes, 1, `${name} must support background execution only`);
+          assert.equal(metadata.actions[name].outputFlags & 6, 6, `${name} must declare a dialog and snippet result`);
+        }
       }
     }
     const resources = platform === 'macOS' ? join(content, 'Resources') : content;

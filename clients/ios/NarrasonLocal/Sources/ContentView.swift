@@ -140,6 +140,8 @@ struct ContentView: View {
 }
 
 private struct NarrationLibrary: View {
+    private static let detailAnimationDuration = 0.32
+
     @ObservedObject var manager: NarrationManager
     @ObservedObject private var player: AudioPlaybackManager
     @State private var search = ""
@@ -147,9 +149,11 @@ private struct NarrationLibrary: View {
     @State private var scope: TerminalLibraryScope = .recent
     private var favoritesOnly: Bool { scope == .favorites }
     @State private var detailID: UUID?
+    @State private var showsSinglePaneDetail = false
     @State private var path: [UUID] = []
     @State private var selectedText = HistoryTextTab.original
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.self) private var environment
 
     init(manager: NarrationManager) {
@@ -162,57 +166,73 @@ private struct NarrationLibrary: View {
         TerminalLibraryBrowsing.entries(manager.historyEntries, search: search, newestFirst: newestFirst, favoritesOnly: favoritesOnly)
     }
 
+    private var detailAnimation: Animation? {
+        reduceMotion ? nil : .smooth(duration: Self.detailAnimationDuration)
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            let columns = splitColumns(in: geometry)
+            let division: (frame: CGRect, isActive: Bool)? = if #available(iOS 27.1, *) {
+                geometry.reservedRegions(kind: .division, options: .includeInactive).first.map { ($0.frame, $0.isActive) }
+            } else {
+                nil
+            }
+            let columns = splitColumns(width: geometry.size.width, division: division)
             let split = columns != nil
-            // A nested push takes over the vertical bar. Leave the shell in charge on Duo.
-            let usesNavigationStack = !split && environment.narrasonVerticalBarEdge.isEmpty
+            let isDuoSplit = split && division != nil
+            // Keep Duo details in the shell so all display poses use the same slide.
+            let usesNavigationStack = !split && division == nil && environment.narrasonVerticalBarEdge.isEmpty
             let selectedEntry = manager.historyEntries.first { $0.id == detailID }
-            let showsInlineDetail = !split && !usesNavigationStack && selectedEntry != nil
+            let showsInlineDetail = !split && !usesNavigationStack && showsSinglePaneDetail && selectedEntry != nil
             HStack(spacing: 0) {
                 ZStack {
                     NavigationStack(path: $path) {
                         NarrasonPageViewport { edge, inset in
-                            libraryList(split: split, usesNavigationStack: usesNavigationStack, barEdge: edge, barInset: inset)
+                            libraryList(split: split, barEdge: edge, barInset: inset) { entry in
+                                withAnimation(detailAnimation) {
+                                    if detailID != entry.id { selectedText = .original }
+                                    detailID = entry.id
+                                    showsSinglePaneDetail = !isDuoSplit
+                                    if usesNavigationStack { path = [entry.id] }
+                                }
+                            }
                         }
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: UUID.self) { id in
                             if let entry = manager.historyEntries.first(where: { $0.id == id }) {
-                                HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText, onBack: closeDetail)
+                                detailPane(entry, onBack: closeDetail)
                             }
                         }
                     }
+                    // Keep the list visible behind the moving sheet, then hide its accessibility subtree.
                     .opacity(showsInlineDetail ? 0 : 1)
+                    .animation(showsInlineDetail && !reduceMotion ? .linear(duration: 0).delay(Self.detailAnimationDuration) : nil,
+                               value: showsInlineDetail)
                     .allowsHitTesting(!showsInlineDetail)
                     .accessibilityHidden(showsInlineDetail)
-                    if showsInlineDetail, let selectedEntry {
-                        HistoryEpisodeDetail(entry: selectedEntry, manager: manager, selectedText: $selectedText, onBack: closeDetail)
-                            .id(selectedEntry.id)
+                    if !split && !usesNavigationStack {
+                        detailPane(showsInlineDetail ? selectedEntry : nil, onBack: closeDetail)
+                            .allowsHitTesting(showsInlineDetail)
+                            .accessibilityHidden(!showsInlineDetail)
                     }
                 }
                 .frame(width: columns?.listWidth)
                 if let columns {
                     Divider().frame(width: columns.gap)
-                    Group {
-                        if let entry = selectedEntry {
-                            HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText)
-                                .id(entry.id)
-                        } else {
-                            ContentUnavailableView("选择一段讲述", systemImage: "text.book.closed", description: Text("在左侧打开记录，查看原文与口播稿。"))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    detailPane(selectedEntry, showsPlaceholder: true)
                 }
             }
             .onChange(of: manager.savedForLaterID) { _, id in
                 if id != nil { scope = .listenLater }
             }
+            .onChange(of: isDuoSplit) { _, isDuoSplit in
+                if isDuoSplit { showsSinglePaneDetail = false }
+            }
             .onChange(of: usesNavigationStack) { _, usesNavigationStack in
-                path = usesNavigationStack ? detailID.map { [$0] } ?? [] : []
+                path = usesNavigationStack && showsSinglePaneDetail ? detailID.map { [$0] } ?? [] : []
             }
             .onChange(of: path) { _, path in
-                if usesNavigationStack && path.isEmpty { detailID = nil }
+                if usesNavigationStack && path.isEmpty && showsSinglePaneDetail { closeDetail() }
             }
             .onChange(of: manager.historyEntries.map(\.id)) { _, ids in
                 if let detailID, !ids.contains(detailID) { closeDetail() }
@@ -220,13 +240,13 @@ private struct NarrationLibrary: View {
         }
     }
 
-    private func splitColumns(in geometry: GeometryProxy) -> (listWidth: CGFloat, gap: CGFloat)? {
-        let width = geometry.size.width
-        if #available(iOS 27.1, *),
-           let hinge = geometry.reservedRegions(kind: .division, options: .includeInactive).first {
-            if hinge.isActive {
-                let fold = hinge.frame
-                guard fold.height > fold.width, fold.minX >= 260, width - fold.maxX >= 300 else { return nil }
+    private func splitColumns(width: CGFloat, division: (frame: CGRect, isActive: Bool)?) -> (listWidth: CGFloat, gap: CGFloat)? {
+        if let division {
+            // The inner display's fold runs vertically in landscape, even when flat.
+            let fold = division.frame
+            guard fold.height > fold.width else { return nil }
+            if division.isActive {
+                guard fold.minX >= 260, width - fold.maxX >= 300 else { return nil }
                 return (fold.minX, max(1, fold.width))
             }
             guard width >= 560 else { return nil }
@@ -236,18 +256,33 @@ private struct NarrationLibrary: View {
         return (380, 1)
     }
 
-    private func openDetail(_ entry: TerminalHistoryEntry, usesNavigationStack: Bool) {
-        if detailID != entry.id { selectedText = .original }
-        detailID = entry.id
-        if usesNavigationStack { path = [entry.id] }
+    private func detailPane(_ entry: TerminalHistoryEntry?, showsPlaceholder: Bool = false, onBack: (() -> Void)? = nil) -> some View {
+        NarrasonPageViewport { edge, inset in
+            ZStack {
+                if let entry {
+                    HistoryEpisodeDetail(entry: entry, manager: manager, selectedText: $selectedText, barEdge: edge, barInset: inset, onBack: onBack)
+                        .id(entry.id)
+                        .transition(.asymmetric(insertion: .move(edge: .leading), removal: showsPlaceholder ? .identity : .move(edge: .leading)))
+                } else if showsPlaceholder {
+                    ContentUnavailableView("选择一段讲述", systemImage: "text.book.closed", description: Text("在左侧打开记录，查看原文与口播稿。"))
+                        .transition(.identity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+        }
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func closeDetail() {
-        path = []
-        detailID = nil
+        withAnimation(detailAnimation) {
+            showsSinglePaneDetail = false
+            path = []
+            detailID = nil
+        }
     }
 
-    private func libraryList(split: Bool, usesNavigationStack: Bool, barEdge: Edge.Set, barInset: CGFloat) -> some View {
+    private func libraryList(split: Bool, barEdge: Edge.Set, barInset: CGFloat, openDetail: @escaping (TerminalHistoryEntry) -> Void) -> some View {
         List {
             librarySearch(barEdge: barEdge, barInset: barInset)
                 .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
@@ -259,7 +294,7 @@ private struct NarrationLibrary: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
-                    recentEpisode(latest, split: split) { openDetail(latest, usesNavigationStack: usesNavigationStack) }
+                    recentEpisode(latest, split: split) { openDetail(latest) }
                         .padding(.leading, barEdge == .leading ? barInset : 0)
                         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 22, trailing: 20))
                         .listRowSeparator(.hidden)
@@ -295,7 +330,7 @@ private struct NarrationLibrary: View {
                             selected: manager.selectedHistoryID == entry.id,
                             isPlaying: player.isPlaying,
                             manager: manager,
-                            openDetail: { openDetail(entry, usesNavigationStack: usesNavigationStack) }
+                            openDetail: { openDetail(entry) }
                         )
                         .padding(barEdge, barInset)
                         .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 16))
@@ -824,13 +859,17 @@ private struct HistoryEpisodeDetail: View {
     let entry: TerminalHistoryEntry
     @ObservedObject var manager: NarrationManager
     @Binding var selectedText: HistoryTextTab
+    let barEdge: Edge.Set
+    let barInset: CGFloat
     let onBack: (() -> Void)?
     @ObservedObject private var player: AudioPlaybackManager
 
-    init(entry: TerminalHistoryEntry, manager: NarrationManager, selectedText: Binding<HistoryTextTab>, onBack: (() -> Void)? = nil) {
+    init(entry: TerminalHistoryEntry, manager: NarrationManager, selectedText: Binding<HistoryTextTab>, barEdge: Edge.Set, barInset: CGFloat, onBack: (() -> Void)?) {
         self.entry = entry
         self.manager = manager
         _selectedText = selectedText
+        self.barEdge = barEdge
+        self.barInset = barInset
         self.onBack = onBack
         self.player = manager.player
     }
@@ -849,13 +888,6 @@ private struct HistoryEpisodeDetail: View {
     }
 
     var body: some View {
-        NarrasonPageViewport { edge, inset in
-            readingPage(barEdge: edge, barInset: inset)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private func readingPage(barEdge: Edge.Set, barInset: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 if let onBack {

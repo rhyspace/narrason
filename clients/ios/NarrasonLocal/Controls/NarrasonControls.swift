@@ -18,7 +18,7 @@ struct NarrateClipboardControl: ControlWidget {
             }
         }
         .displayName("现在读")
-        .description("打开 Narrason 并朗读刚复制的文字。")
+        .description("在后台朗读刚复制的文字。")
     }
 }
 
